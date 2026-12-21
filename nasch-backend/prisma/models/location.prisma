@@ -1,0 +1,63 @@
+// Reference data. A thana (upazila) is deliverable only when it and its
+// district, division and country are all active.
+
+model Country {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String   @unique // ISO 3166-1 alpha-2
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  divisions Division[]
+
+  @@map("countries")
+}
+
+model Division {
+  id        String   @id @default(uuid())
+  countryId String
+  name      String
+  nameBn    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  country   Country    @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  districts District[]
+
+  @@unique([countryId, name])
+  @@map("divisions")
+}
+
+model District {
+  id         String   @id @default(uuid())
+  divisionId String
+  name       String
+  nameBn     String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  division Division @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+  thanas   Thana[]
+
+  @@unique([divisionId, name])
+  @@map("districts")
+}
+
+model Thana {
+  id         String   @id @default(uuid())
+  districtId String
+  name       String
+  nameBn     String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  district  District  @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  addresses Address[]
+
+  @@unique([districtId, name])
+  @@map("thanas")
+}

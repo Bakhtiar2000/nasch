@@ -1,26 +1,20 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* NASCH design tokens. Caramel on cream is 3.2:1 — fine for large display
+   text and borders, NOT for body copy (use cocoa/burgundy for that). */
+@theme {
+  --color-cocoa: #39251f;
+  --color-cream: #f4ebdd;
+  --color-caramel: #b87950;
+  --color-biscuit: #d8bda4;
+  --color-burgundy: #7a343d;
+  --color-sage: #89917a;
+  --color-ivory: #fbf7f0;
+  --font-sans: var(--font-inter), var(--font-bengali), system-ui, sans-serif;
+  --font-display: var(--font-cormorant), var(--font-bengali), Georgia, serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+html[lang="bn"] body {
+  font-family: var(--font-bengali), var(--font-inter), system-ui, sans-serif;
+  line-height: 1.7;
 }

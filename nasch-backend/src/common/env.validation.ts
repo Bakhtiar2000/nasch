@@ -1,0 +1,186 @@
+import { isLocalEnvironment } from './environment';
+
+/**
+ * The environment, checked once at boot (`ConfigModule.forRoot({ validate })`).
+ *
+ * Before this, a missing variable surfaced wherever it was first read: a
+ * missing `RESET_SECRET` was a 500 on the first password reset, a missing
+ * `BCRYPT_SALT_ROUNDS` was a 500 on the first registration, and a missing
+ * `FRONTEND_URL` was no error at all — every email and gateway return quietly
+ * linked to `http://localhost:3000`. A deployment that is going to fail should
+ * fail before it takes traffic, with every problem named at once.
+ *
+ * What is checked is deliberately narrow: presence of what the API cannot run
+ * without, and the *shape* of what it parses. Policy that already lives beside
+ * its reader stays there — a unit-less access lifetime still warns rather than
+ * fails (F-64), and an unset platform secret still leaves the shop trading
+ * (D-27).
+ */
+
+/** Read on every request or at startup; nothing works without them. */
+const ALWAYS_REQUIRED = [
+  'DATABASE_URL',
+  'ACCESS_SECRET',
+  'REFRESH_SECRET',
+  'SETTINGS_ENCRYPTION_KEY',
+  'BCRYPT_SALT_ROUNDS',
+  'S3_ENDPOINT',
+  'S3_BUCKET',
+  'S3_ACCESS_KEY',
+  'S3_SECRET_KEY',
+] as const;
+
+/**
+ * Required everywhere but a developer's machine or a test run. Unset, both
+ * fall back to localhost — right locally, and silently wrong anywhere else:
+ * receipts, reset links and gateway returns would all point at `localhost`.
+ */
+const REQUIRED_OUTSIDE_LOCAL = ['API_URL', 'FRONTEND_URL'] as const;
+
+/** Whole numbers, 0 or more. For the sweeps, 0 means "off". */
+const NON_NEGATIVE_INTEGERS = [
+  'PORT',
+  'TRUST_PROXY',
+  'SMTP_PORT',
+  'ORDER_UNPAID_EXPIRY_MINUTES',
+  'AUDIT_RETENTION_DAYS',
+  'NOTIFICATION_OUTBOX_INTERVAL_SECONDS',
+] as const;
+
+/** Byte limits: a positive whole number, or the default applies. */
+const POSITIVE_INTEGERS = [
+  'UPLOAD_MAX_IMAGE_BYTES',
+  'UPLOAD_MAX_VIDEO_BYTES',
+  'UPLOAD_MAX_DOCUMENT_BYTES',
+  'UPLOAD_MAX_ATTACHMENT_BYTES',
+] as const;
+
+/** Absolute http(s) URLs. */
+const URLS = [
+  'API_URL',
+  'FRONTEND_URL',
+  'S3_ENDPOINT',
+  'S3_PUBLIC_URL',
+  'REDIS_URL',
+] as const;
+
+/** bcrypt's own bounds. Below 4 it throws; above 31 it cannot represent. */
+const BCRYPT_MIN = 4;
+const BCRYPT_MAX = 31;
+
+type Environment = Record<string, unknown>;
+
+function valueOf(env: Environment, name: string): string | undefined {
+  const raw = env[name];
+  if (typeof raw !== 'string' && typeof raw !== 'number') return undefined;
+  const text = String(raw).trim();
+  return text === '' ? undefined : text;
+}
+
+function isWholeNumber(text: string): boolean {
+  return /^\d+$/.test(text);
+}
+
+function isUrl(text: string, protocols: readonly string[]): boolean {
+  try {
+    return protocols.includes(new URL(text).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** Every problem with the environment, in a stable order; empty when it is fine. */
+export function environmentProblems(env: Environment): string[] {
+  const problems: string[] = [];
+  const local = isLocalEnvironment(valueOf(env, 'NODE_ENV'));
+
+  for (const name of ALWAYS_REQUIRED) {
+    if (valueOf(env, name) === undefined) problems.push(`${name} is not set`);
+  }
+  if (!local) {
+    for (const name of REQUIRED_OUTSIDE_LOCAL) {
+      if (valueOf(env, name) === undefined) {
+        problems.push(
+          `${name} is not set (only development and test may default it to localhost)`,
+        );
+      }
+    }
+  }
+
+  for (const name of NON_NEGATIVE_INTEGERS) {
+    const value = valueOf(env, name);
+    if (value !== undefined && !isWholeNumber(value)) {
+      problems.push(`${name} must be a whole number, got "${value}"`);
+    }
+  }
+  for (const name of POSITIVE_INTEGERS) {
+    const value = valueOf(env, name);
+    if (value !== undefined && (!isWholeNumber(value) || Number(value) === 0)) {
+      problems.push(`${name} must be a positive whole number of bytes`);
+    }
+  }
+
+  const rounds = valueOf(env, 'BCRYPT_SALT_ROUNDS');
+  if (
+    rounds !== undefined &&
+    (!isWholeNumber(rounds) ||
+      Number(rounds) < BCRYPT_MIN ||
+      Number(rounds) > BCRYPT_MAX)
+  ) {
+    problems.push(
+      `BCRYPT_SALT_ROUNDS must be a whole number from ${BCRYPT_MIN} to ${BCRYPT_MAX}`,
+    );
+  }
+
+  const database = valueOf(env, 'DATABASE_URL');
+  if (
+    database !== undefined &&
+    !isUrl(database, ['postgres:', 'postgresql:'])
+  ) {
+    problems.push('DATABASE_URL must be a postgres:// or postgresql:// URL');
+  }
+  for (const name of URLS) {
+    const value = valueOf(env, name);
+    const protocols =
+      name === 'REDIS_URL' ? ['redis:', 'rediss:'] : ['http:', 'https:'];
+    if (value !== undefined && !isUrl(value, protocols)) {
+      problems.push(
+        `${name} must be an absolute ${protocols.map((p) => p.replace(':', '')).join(' or ')} URL`,
+      );
+    }
+  }
+
+  if (
+    valueOf(env, 'ACCESS_SECRET') !== undefined &&
+    valueOf(env, 'ACCESS_SECRET') === valueOf(env, 'REFRESH_SECRET')
+  ) {
+    problems.push('REFRESH_SECRET must differ from ACCESS_SECRET');
+  }
+
+  const sampleRate = valueOf(env, 'SENTRY_TRACES_SAMPLE_RATE');
+  if (sampleRate !== undefined) {
+    const rate = Number(sampleRate);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 1) {
+      problems.push('SENTRY_TRACES_SAMPLE_RATE must be a number from 0 to 1');
+    }
+  }
+
+  return problems;
+}
+
+/**
+ * `ConfigModule`'s `validate` hook: returns the environment unchanged, or
+ * throws once with every problem listed, so a deployment is fixed in one pass
+ * rather than one restart per missing variable.
+ */
+export function validateEnvironment(env: Environment): Environment {
+  const problems = environmentProblems(env);
+  if (problems.length > 0) {
+    throw new Error(
+      `The environment is not valid — the API will not start:\n${problems
+        .map((problem) => `  - ${problem}`)
+        .join('\n')}\nSee nasch-backend/.env.example.`,
+    );
+  }
+  return env;
+}

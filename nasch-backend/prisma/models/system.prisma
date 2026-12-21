@@ -1,0 +1,55 @@
+// ========================================
+// AUDIT, SETTINGS, INTEGRATIONS
+// ========================================
+
+// Append-only: a trigger (migration) refuses UPDATE and DELETE except under
+// `SET LOCAL nasch.audit_purge = 'on'` (the retention sweep only). Never written
+// with a password, token or hash (`audit-values.ts` strips them anyway).
+model AuditLog {
+  id         String      @id @default(uuid())
+  // Who acted. NULL is the system (a scheduler, a gateway callback) or an
+  // account since removed.
+  userId     String?
+  entityType String // Product, Order, User, Setting, ...
+  entityId   String?
+  action     AuditAction
+  // One line a person can read: "Order NS-1043: PENDING → CONFIRMED".
+  summary    String?
+  // The route as its pattern ("PATCH /orders/:id/status"), never a URL.
+  route      String?
+  oldValues  Json?
+  newValues  Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime    @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+// Operational knobs. Keys, types, bounds and defaults live in setting-registry.ts.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("settings")
+}
+
+// Third-party credentials, sealed with AES-256-GCM (lib/secret-box.ts).
+// Write-only through the API; only integration-config.service reads them.
+model Integration {
+  key          String   @id // e.g. "smtp", "sslcommerz", "sms"
+  config       Json // non-secret fields
+  secretSealed String? // sealed JSON of the secret fields
+  enabled      Boolean  @default(false)
+  updatedAt    DateTime @updatedAt
+  updatedBy    String?
+
+  @@map("integrations")
+}

@@ -1,0 +1,39 @@
+// Closed state machines are enums; open sets (roles, permissions, zones) are rows.
+
+enum UserRole {
+  CUSTOMER
+  STAFF // a team member: exactly the permissions of their TeamRole
+  OWNER // never restricted (D-06)
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+  INVITED // staff invited, password not yet chosen
+}
+
+enum Locale {
+  bn
+  en
+}
+
+enum OtpPurpose {
+  LOGIN
+  VERIFY_PHONE
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum AuditAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  LOGIN
+  // A wrong password for an account that has one; at most one per account per 15 minutes.
+  LOGIN_FAILED
+  LOGOUT
+  PURCHASE
+  REFUND
+}

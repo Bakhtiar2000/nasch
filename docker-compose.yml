@@ -1,0 +1,33 @@
+# Local development services. Production uses Neon (see docs/DEPLOYMENT.md).
+# Postgres :5433, Redis :6380, MinIO :9100 (console :9101), Mailpit :8026 (SMTP :1026).
+name: nasch-dev
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nasch
+      POSTGRES_PASSWORD: nasch
+      POSTGRES_DB: nasch
+    ports: ['5433:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nasch -d nasch']
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    ports: ['6380:6379']
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: nasch-minio
+      MINIO_ROOT_PASSWORD: nasch-minio-secret
+    ports: ['9100:9000', '9101:9001']
+    volumes: [miniodata:/data]
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ['8026:8025', '1026:1025']
+volumes:
+  pgdata:
+  miniodata:

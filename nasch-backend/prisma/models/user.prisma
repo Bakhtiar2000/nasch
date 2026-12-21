@@ -1,0 +1,155 @@
+// ========================================
+// IDENTITY, SESSIONS, ROLES, ADDRESSES
+// ========================================
+
+model User {
+  id               String        @id @default(uuid())
+  // Normalised E.164 (+8801XXXXXXXXX). Null for an email-only account.
+  phone            String?       @unique
+  // A guest's synthetic address is `<uuid>@guest.local` (D-20); the API never returns it.
+  email            String?       @unique
+  passwordHash     String?
+  fullName         String
+  role             UserRole      @default(CUSTOMER)
+  status           AccountStatus @default(ACTIVE)
+  isGuest          Boolean       @default(false)
+  locale           Locale        @default(bn)
+  emailVerifiedAt  DateTime?
+  phoneVerifiedAt  DateTime?
+  teamRoleId       String?
+  // Staff two-factor. The secret is AES-GCM sealed (lib/secret-box.ts).
+  totpSecretSealed String?
+  totpEnabledAt    DateTime?
+  lastActiveAt     DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  teamRole     TeamRole?        @relation(fields: [teamRoleId], references: [id], onDelete: Restrict)
+  sessions     RefreshSession[]
+  loginHistory LoginHistory[]
+  addresses    Address[]
+  invitesSent  StaffInvite[]    @relation("InviteInviter")
+  auditLogs    AuditLog[]
+
+  @@index([role, status])
+  @@index([teamRoleId])
+  @@map("users")
+}
+
+model TeamRole {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  // A preset the shop may rename or edit but not delete.
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // `resource.action` keys, validated against team/permissions.ts on save and
+  // filtered against it on read (a retired key is dropped, never honoured).
+  permissions String[]
+  members     User[]
+  invites     StaffInvite[]
+
+  @@map("team_roles")
+}
+
+model StaffInvite {
+  id          String    @id @default(uuid())
+  email       String
+  fullName    String
+  roleId      String
+  invitedById String
+  // SHA-256 of the token mailed; the token itself is never stored.
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  role      TeamRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  invitedBy User     @relation("InviteInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([email])
+  @@map("staff_invites")
+}
+
+// A refresh token is only as good as its session row (Xecom D-23).
+model RefreshSession {
+  id         String    @id @default(uuid()) // the token's `jti`
+  userId     String
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  expiresAt  DateTime
+  // Set when this token was rotated away (revokedAt is set too). A replaced token reused within the
+  // grace window is a racing tab; after it, theft (revoke every session).
+  replacedAt DateTime?
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
+
+model LoginHistory {
+  id         String   @id @default(uuid())
+  userId     String?
+  // What was typed (phone/email), kept for failed attempts on unknown accounts.
+  identifier String
+  success    Boolean
+  reason     String?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([identifier, createdAt])
+  @@map("login_history")
+}
+
+model OtpChallenge {
+  id         String     @id @default(uuid())
+  purpose    OtpPurpose
+  // Normalised phone or lower-cased email.
+  target     String
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  ip         String?
+  createdAt  DateTime   @default(now())
+
+  @@index([target, purpose, createdAt])
+  @@map("otp_challenges")
+}
+
+// An address an order used is never edited or deleted (Xecom D-50): an edit
+// writes a new row and archives the old one.
+model Address {
+  id            String    @id @default(uuid())
+  userId        String
+  label         String    @default("Home") // Home | Office | Other
+  recipientName String
+  phone         String
+  thanaId       String
+  area          String?
+  line1         String
+  landmark      String?
+  // Text, four digits in Bangladesh (leading zeros, other countries).
+  postalCode    String?
+  isDefault     Boolean   @default(false)
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thana Thana @relation(fields: [thanaId], references: [id], onDelete: Restrict)
+
+  @@index([userId, archivedAt])
+  @@index([thanaId])
+  @@map("addresses")
+}

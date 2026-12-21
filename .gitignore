@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+# Claude Code hook artefact (Windows path written as a file name)
+C:Users*
+.playwright-mcp/

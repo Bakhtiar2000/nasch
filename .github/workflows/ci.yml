@@ -1,0 +1,60 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: nasch-backend } }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: nasch, POSTGRES_PASSWORD: nasch, POSTGRES_DB: nasch }
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nasch" --health-interval 5s --health-timeout 5s --health-retries 10
+      minio:
+        image: bitnami/minio:latest
+        env: { MINIO_ROOT_USER: nasch-minio, MINIO_ROOT_PASSWORD: nasch-minio-secret }
+        ports: ["9100:9000"]
+      mailpit:
+        image: axllent/mailpit:latest
+        ports: ["8026:8025", "1026:1025"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: nasch-backend/package-lock.json }
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npx eslint src test
+      - run: npx jest --silent
+      - run: npm run build
+      - name: Create MinIO buckets
+        run: npm run storage:init
+        env:
+          S3_ENDPOINT: http://localhost:9100
+          S3_BUCKET: nasch-public
+          S3_PRIVATE_BUCKET: nasch-private
+          S3_ACCESS_KEY: nasch-minio
+          S3_SECRET_KEY: nasch-minio-secret
+      - name: End-to-end (local services only, never Neon)
+        run: npm run test:e2e
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: nasch-frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: nasch-frontend/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx eslint .
+      - run: npm test
+      - run: npx next build

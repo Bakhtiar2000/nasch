@@ -1,0 +1,101 @@
+import {
+  createApi,
+  fetchBaseQuery,
+  type BaseQueryFn,
+  type FetchArgs,
+  type FetchBaseQueryError,
+} from "@reduxjs/toolkit/query/react";
+import type { RootState } from "./store";
+import { signedOut, tokenRefreshed } from "./auth-slice";
+
+/** The browser only talks to its own origin; next.config rewrites /backend → the API. */
+export const API_BASE = "/backend";
+
+const raw = fetchBaseQuery({
+  baseUrl: API_BASE,
+  credentials: "include",
+  prepareHeaders: (headers, { getState }) => {
+    const token = (getState() as RootState).auth.accessToken;
+    if (token) headers.set("authorization", `Bearer ${token}`);
+    return headers;
+  },
+});
+
+/** The backend wraps everything as { data, message, … }; callers see `data`. */
+const unwrap = (r: unknown) =>
+  r && typeof r === "object" && "data" in r ? (r as { data: unknown }).data : r;
+
+let refreshing: Promise<string | null> | null = null;
+
+/** One refresh at a time: racing tabs/requests share it (the server also has a grace window). */
+export function refreshAccessToken(
+  call: (a: FetchArgs) => PromiseLike<{ data?: unknown }>,
+): Promise<string | null> {
+  refreshing ??= (async () => {
+    try {
+      const res = await call({ url: "/auth/refresh", method: "POST" });
+      return (
+        (res.data as { data?: { accessToken?: string } } | undefined)?.data
+          ?.accessToken ?? null
+      );
+    } finally {
+      setTimeout(() => (refreshing = null), 0);
+    }
+  })();
+  return refreshing;
+}
+
+const SKIP_REAUTH = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/otp",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/team/accept-invite",
+];
+
+const withReauth: BaseQueryFn<
+  string | FetchArgs,
+  unknown,
+  FetchBaseQueryError
+> = async (args, api, extra) => {
+  let result = await raw(args, api, extra);
+  const url = typeof args === "string" ? args : args.url;
+  if (
+    result.error?.status === 401 &&
+    !SKIP_REAUTH.some((p) => url.startsWith(p))
+  ) {
+    const token = await refreshAccessToken((a) => Promise.resolve(raw(a, api, extra)));
+    if (token) {
+      api.dispatch(tokenRefreshed(token));
+      result = await raw(args, api, extra);
+    } else {
+      api.dispatch(signedOut());
+    }
+  }
+  return result;
+};
+
+export const baseApi = createApi({
+  reducerPath: "api",
+  baseQuery: withReauth,
+  tagTypes: ["Me", "Addresses", "TeamMembers", "TeamRoles", "Settings"],
+  endpoints: () => ({}),
+});
+
+export { unwrap };
+
+/** The message to show for a failed call — the server's, never a stack. */
+export function apiMessage(error: unknown, fallback: string): string {
+  const e = error as FetchBaseQueryError | undefined;
+  const body = e && "data" in e ? (e.data as { message?: unknown }) : undefined;
+  const m = body?.message;
+  if (Array.isArray(m)) return String(m[0] ?? fallback);
+  return typeof m === "string" && m ? m : fallback;
+}
+
+export const apiStatus = (error: unknown): number | undefined => {
+  const s = (error as FetchBaseQueryError | undefined)?.status;
+  return typeof s === "number" ? s : undefined;
+};
