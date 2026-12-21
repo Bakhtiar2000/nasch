@@ -1,0 +1,25 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { OrderPanel } from "@/components/cart/order-panel";
+import { WithStore } from "@/components/store-provider";
+
+export const metadata: Metadata = { robots: { index: false } };
+
+async function Content({ params }: PageProps<"/[lang]/order/[number]">) {
+  const { number } = await params;
+  return (
+    <WithStore>
+      <OrderPanel number={decodeURIComponent(number).toUpperCase()} />
+    </WithStore>
+  );
+}
+
+export default function Page(props: PageProps<"/[lang]/order/[number]">) {
+  return (
+    <main>
+      <Suspense fallback={<p role="status">…</p>}>
+        <Content {...props} />
+      </Suspense>
+    </main>
+  );
+}

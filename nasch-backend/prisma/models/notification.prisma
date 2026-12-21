@@ -1,0 +1,21 @@
+// The outbox (M-28). A message is a row first; a sweeper sends it after the
+// response, retries with backoff, and a failure never touches the order.
+model Notification {
+  id            String              @id @default(uuid())
+  // One message per (thing, event, channel): a repeat inserts nothing.
+  dedupeKey     String              @unique
+  channel       NotificationChannel
+  recipient     String // email address or E.164 phone
+  template      String
+  locale        Locale              @default(bn)
+  data          Json
+  status        NotificationStatus  @default(PENDING)
+  attempts      Int                 @default(0)
+  nextAttemptAt DateTime            @default(now())
+  lastError     String?
+  sentAt        DateTime?
+  createdAt     DateTime            @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@map("notifications")
+}

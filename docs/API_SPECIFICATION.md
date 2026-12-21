@@ -21,7 +21,7 @@ Status use: 400 validation · 401 unauthenticated · 403 permission · 404 missi
 Unmatched route answers exactly `API Not Found`; a service's "Order not found" is never rewritten to it.
 
 - **Auth**: `Authorization: Bearer <access>`; refresh via HttpOnly `nasch_rt` cookie at `POST /auth/refresh` (`SameSite=Lax`, `Secure` outside dev). Cookie-authenticated mutations (`/auth/refresh`, `/auth/logout`) additionally require a same-origin `Origin` check (`assertSameOrigin`; a foreign Origin gets 403); Bearer-only routes are not CSRF-exposed.
-- **Guest cart**: `X-Guest-Token` header (never in the path).
+- **Guest cart**: `X-Cart-Token` header (64 hex chars, chosen by the browser, stored hashed; never in the path). Built in Phase 3 — the paths below marked *(as built)* differ from the first draft.
 - **Locale**: `Accept-Language: bn|en` or `?lang=`; responses include translated fields for that locale with bn→en fallback.
 - **Idempotency**: `Idempotency-Key` header on `POST /orders` and `POST /payments/:orderId/initiate`.
 - **Lists**: `pageNumber, pageSize (max 100), sortBy (allow-listed), sortOrder, searchTerm, fields (scalar only)` + resource filters. Public catalogue also `cursor`.
@@ -78,3 +78,19 @@ Unmatched route answers exactly `API Not Found`; a service's "Order not found" i
 6. Responses never include `cost`, password hashes, token digests, gateway raw payloads, internal notes (customer side) or the synthetic guest email.
 7. Public GETs may be cached; anything user-, order-, payment- or admin-scoped sends `Cache-Control: private, no-store`.
 8. Every documented route is exercised by the route-existence sweep and the response-shape test, so the frontend can never call a route that does not exist.
+
+
+## As built in Phases 2–3 (authority over the draft tables above)
+
+| Area | Routes | Guard |
+|---|---|---|
+| catalogue (public) | `GET /categories` · `/categories/tree` · `/categories/:slug` · `GET /products` · `/products/facets` · `/products/:slug` · `GET /search/suggest|popular` · `POST /search/click` · `GET /collections` · `/collections/:slug` | — |
+| catalogue (console) | `/admin/categories` · `/admin/attributes` · `/admin/attribute-options/:id` · `/admin/product-types` · `/admin/products` (GET/POST, `/:id` GET/PUT/DELETE=archive) · `/admin/collections` · `GET /admin/search/zero-results` | `products.view` / `products.manage` (`products.costs` for cost price) |
+| integrations | `/integrations` (owner only; secrets write-only) | owner |
+| cart | `GET /cart` · `POST /cart/items {variantId, quantity}` · `PATCH/DELETE /cart/items/:variantId` | optional auth + `X-Cart-Token` |
+| checkout | `POST /checkout/quote {thanaId, couponCode?}` · `POST /orders` (requires `Idempotency-Key`; COD only) | optional auth |
+| orders (customer) | `GET /orders` · `GET /orders/:orderNumber` · `POST /orders/:orderNumber/cancel` (PENDING only) · `GET /orders/track?number&phone` (guest, throttled) | auth / public |
+| orders (console) | `GET /admin/orders` (`status`, `searchTerm`, paging) · `GET /admin/orders/:id` (with `nextStatuses`) · `PATCH /admin/orders/:id/status {status, note}` | `orders.view` / `orders.manage` (+`orders.cancel` to cancel) |
+| coupons | `GET/POST /admin/coupons` · `PUT /admin/coupons/:id` | `marketing.manage` |
+| delivery | `GET/POST /admin/shipping-rates` · `PUT/DELETE /admin/shipping-rates/:id` | `shipping.manage` |
+| inventory | `GET /admin/inventory?low=` · `GET /admin/inventory/:variantId/movements` · `POST /admin/inventory/:variantId/adjust {expected, delta, reason}` | `inventory.view` / `inventory.adjust` |

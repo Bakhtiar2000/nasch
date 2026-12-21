@@ -22,6 +22,8 @@ const forced: Record<string, string> = {
   // No background sweeps and no shared Redis state between runs.
   REDIS_URL: '',
   THROTTLE_DISABLED: 'true',
+  // The outbox sweeper is driven by the tests, not a timer.
+  NOTIFICATIONS_SWEEP: 'off',
 };
 for (const [key, value] of Object.entries(forced)) process.env[key] = value;
 

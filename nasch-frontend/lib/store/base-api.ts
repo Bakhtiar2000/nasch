@@ -7,6 +7,7 @@ import {
 } from "@reduxjs/toolkit/query/react";
 import type { RootState } from "./store";
 import { signedOut, tokenRefreshed } from "./auth-slice";
+import { getCartToken } from "../cart/token";
 
 /** The browser only talks to its own origin; next.config rewrites /backend → the API. */
 export const API_BASE = "/backend";
@@ -17,6 +18,8 @@ const raw = fetchBaseQuery({
   prepareHeaders: (headers, { getState }) => {
     const token = (getState() as RootState).auth.accessToken;
     if (token) headers.set("authorization", `Bearer ${token}`);
+    const cart = getCartToken();
+    if (cart) headers.set("x-cart-token", cart);
     return headers;
   },
 });
@@ -66,7 +69,9 @@ const withReauth: BaseQueryFn<
     result.error?.status === 401 &&
     !SKIP_REAUTH.some((p) => url.startsWith(p))
   ) {
-    const token = await refreshAccessToken((a) => Promise.resolve(raw(a, api, extra)));
+    const token = await refreshAccessToken((a) =>
+      Promise.resolve(raw(a, api, extra)),
+    );
     if (token) {
       api.dispatch(tokenRefreshed(token));
       result = await raw(args, api, extra);
@@ -80,7 +85,23 @@ const withReauth: BaseQueryFn<
 export const baseApi = createApi({
   reducerPath: "api",
   baseQuery: withReauth,
-  tagTypes: ["Me", "Addresses", "TeamMembers", "TeamRoles", "Settings"],
+  tagTypes: [
+    "Me",
+    "Addresses",
+    "TeamMembers",
+    "TeamRoles",
+    "Settings",
+    "Products",
+    "Categories",
+    "Collections",
+    "Attributes",
+    "ProductTypes",
+    "Cart",
+    "Orders",
+    "Coupons",
+    "Shipping",
+    "Inventory",
+  ],
   endpoints: () => ({}),
 });
 

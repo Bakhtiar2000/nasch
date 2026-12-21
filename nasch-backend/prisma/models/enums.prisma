@@ -37,3 +37,97 @@ enum AuditAction {
   PURCHASE
   REFUND
 }
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+// STOCKED: a stock number is claimed. MADE_TO_ORDER: capacity/lead time apply (Phase 5).
+enum FulfilmentMode {
+  STOCKED
+  MADE_TO_ORDER
+}
+
+enum AttributeKind {
+  SELECT // one of a fixed set of options
+  NUMBER
+  TEXT
+  BOOLEAN
+}
+
+// VARIANT_AXIS picks one option per variant (size, pieces); DESCRIPTIVE filters and informs (cocoa %, allergens).
+enum AttributeRole {
+  VARIANT_AXIS
+  DESCRIPTIVE
+}
+
+enum CollectionKind {
+  MANUAL
+  SEASONAL
+}
+
+enum CouponType {
+  PERCENT
+  FIXED
+  FREE_DELIVERY
+}
+
+enum ShippingScope {
+  DEFAULT
+  DIVISION
+  DISTRICT
+  THANA
+}
+
+enum StockMovementType {
+  SALE
+  CANCEL_RESTORE
+  RESTOCK
+  ADJUSTMENT
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  PREPARING
+  READY_TO_SHIP
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+  REJECTED
+  RETURN_REQUESTED
+  RETURNED
+}
+
+enum PaymentMethod {
+  COD
+  SSLCOMMERZ
+  BKASH
+  NAGAD
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  AUTHORIZED
+  PAID
+  FAILED
+  CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}

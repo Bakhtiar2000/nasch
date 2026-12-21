@@ -4,7 +4,8 @@ import { bn } from "./messages/bn";
 import { en } from "./messages/en";
 
 describe("localePath", () => {
-  it("leaves Bengali unprefixed", () => expect(localePath("bn", "/login")).toBe("/login"));
+  it("leaves Bengali unprefixed", () =>
+    expect(localePath("bn", "/login")).toBe("/login"));
   it("prefixes English", () => {
     expect(localePath("en", "/login")).toBe("/en/login");
     expect(localePath("en", "/")).toBe("/en");
@@ -25,7 +26,9 @@ describe("messages", () => {
     expect(keys(bn).sort()).toEqual(keys(en).sort());
     for (const dict of [bn, en])
       for (const k of keys(dict)) {
-        const v = k.split(".").reduce<unknown>((a, p) => (a as Record<string, unknown>)[p], dict);
+        const v = k
+          .split(".")
+          .reduce<unknown>((a, p) => (a as Record<string, unknown>)[p], dict);
         expect(String(v).trim().length, k).toBeGreaterThan(0);
       }
   });

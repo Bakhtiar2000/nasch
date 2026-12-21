@@ -1,0 +1,278 @@
+// Catalogue (D-16, D-17). Translations are rows, attributes are typed rows.
+
+model Category {
+  id        String   @id @default(uuid())
+  parentId  String?
+  slug      String   @unique
+  imageUrl  String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parent       Category?             @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Category[]            @relation("CategoryTree")
+  translations CategoryTranslation[]
+  products     Product[]
+
+  @@index([parentId, sortOrder])
+  @@map("categories")
+}
+
+model CategoryTranslation {
+  id              String  @id @default(uuid())
+  categoryId      String
+  locale          Locale
+  name            String
+  description     String?
+  metaTitle       String?
+  metaDescription String?
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, locale])
+  @@map("category_translations")
+}
+
+model ProductType {
+  id        String   @id @default(uuid())
+  name      String   @unique // "Chocolate", "Cake"
+  nameBn    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  attributes ProductTypeAttribute[]
+  products   Product[]
+
+  @@map("product_types")
+}
+
+model Attribute {
+  id        String        @id @default(uuid())
+  key       String        @unique // "size", "cocoa_percent", "allergens"
+  name      String
+  nameBn    String?
+  kind      AttributeKind
+  role      AttributeRole
+  isMulti   Boolean       @default(false) // SELECT only: several options (allergens)
+  unit      String? // "g", "%", "pcs"
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  options    AttributeOption[]
+  types      ProductTypeAttribute[]
+  values     ProductAttributeValue[]
+  variantOpt VariantOption[]
+
+  @@map("attributes")
+}
+
+model AttributeOption {
+  id          String  @id @default(uuid())
+  attributeId String
+  value       String // stable code: "80g", "dark"
+  label       String
+  labelBn     String?
+  sortOrder   Int     @default(0)
+
+  attribute Attribute               @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  variants  VariantOption[]
+  values    ProductAttributeValue[]
+
+  @@unique([attributeId, value])
+  @@map("attribute_options")
+}
+
+model ProductTypeAttribute {
+  productTypeId String
+  attributeId   String
+  isRequired    Boolean @default(false)
+  isFilterable  Boolean @default(true)
+  sortOrder     Int     @default(0)
+
+  productType ProductType @relation(fields: [productTypeId], references: [id], onDelete: Cascade)
+  attribute   Attribute   @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+
+  @@id([productTypeId, attributeId])
+  @@map("product_type_attributes")
+}
+
+model Product {
+  id             String         @id @default(uuid())
+  slug           String         @unique
+  categoryId     String
+  productTypeId  String
+  status         ProductStatus  @default(DRAFT)
+  fulfilmentMode FulfilmentMode @default(STOCKED)
+  leadTimeHours  Int            @default(0)
+  shelfLifeDays  Int?
+  isFeatured     Boolean        @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  category     Category                @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  productType  ProductType             @relation(fields: [productTypeId], references: [id], onDelete: Restrict)
+  translations ProductTranslation[]
+  variants     ProductVariant[]
+  images       ProductImage[]
+  attributes   ProductAttributeValue[]
+  collections  CollectionProduct[]
+
+  @@index([status, createdAt])
+  @@index([categoryId, status])
+  @@index([isFeatured, status])
+  @@map("products")
+}
+
+model ProductTranslation {
+  id                  String  @id @default(uuid())
+  productId           String
+  locale              Locale
+  name                String
+  shortDescription    String?
+  description         String?
+  storageInstructions String?
+  metaTitle           String?
+  metaDescription     String?
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, locale])
+  @@map("product_translations")
+}
+
+model ProductVariant {
+  id                String        @id @default(uuid())
+  productId         String
+  sku               String        @unique
+  price             Decimal       @db.Decimal(12, 2)
+  compareAtPrice    Decimal?      @db.Decimal(12, 2)
+  costPrice         Decimal?      @db.Decimal(12, 2) // GLOBAL_OMIT: only the admin editor opts in
+  stockQuantity     Int? // null for made-to-order
+  lowStockThreshold Int           @default(5)
+  weightGrams       Int           @default(0)
+  isDefault         Boolean       @default(false)
+  status            ProductStatus @default(ACTIVE)
+  sortOrder         Int           @default(0)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  options        VariantOption[]
+  images         ProductImage[]
+  cartItems      CartItem[]
+  stockMovements StockMovement[]
+  orderItems     OrderItem[]
+
+  @@index([productId, sortOrder])
+  @@map("product_variants")
+}
+
+model VariantOption {
+  id          String @id @default(uuid())
+  variantId   String
+  attributeId String
+  optionId    String
+
+  variant   ProductVariant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  attribute Attribute       @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+  option    AttributeOption @relation(fields: [optionId], references: [id], onDelete: Restrict)
+
+  @@unique([variantId, attributeId])
+  @@index([optionId])
+  @@map("variant_options")
+}
+
+model ProductImage {
+  id        String  @id @default(uuid())
+  productId String
+  variantId String?
+  url       String
+  altEn     String?
+  altBn     String?
+  sortOrder Int     @default(0)
+
+  product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([productId, sortOrder])
+  @@map("product_images")
+}
+
+model ProductAttributeValue {
+  id          String   @id @default(uuid())
+  productId   String
+  attributeId String
+  optionId    String? // SELECT
+  valueNumber Decimal? @db.Decimal(12, 3)
+  valueText   String?
+  valueBool   Boolean?
+
+  product   Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attribute Attribute        @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+  option    AttributeOption? @relation(fields: [optionId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+  @@index([attributeId, optionId])
+  @@map("product_attribute_values")
+}
+
+model Collection {
+  id        String         @id @default(uuid())
+  slug      String         @unique
+  kind      CollectionKind @default(MANUAL)
+  imageUrl  String?
+  startsAt  DateTime?
+  endsAt    DateTime?
+  sortOrder Int            @default(0)
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  translations CollectionTranslation[]
+  products     CollectionProduct[]
+
+  @@map("collections")
+}
+
+model CollectionTranslation {
+  id           String  @id @default(uuid())
+  collectionId String
+  locale       Locale
+  name         String
+  description  String?
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, locale])
+  @@map("collection_translations")
+}
+
+model CollectionProduct {
+  collectionId String
+  productId    String
+  sortOrder    Int    @default(0)
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, productId])
+  @@index([productId])
+  @@map("collection_products")
+}
+
+// What shoppers typed and what they did next (D-16). No user id: this is demand data, not tracking.
+model SearchQuery {
+  id               String   @id @default(uuid())
+  query            String
+  locale           Locale
+  resultCount      Int
+  clickedProductId String?
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([query])
+  @@map("search_queries")
+}

@@ -87,6 +87,24 @@ Each decision has a number so docs and code comments can cite it.
 | D-24 | Courier adapters behind `CourierRegistry`; the courier's API is asked for status — a webhook is only a hint. Only "delivered" moves an order. A courier's delivered ≠ cash settled (COD settlement is separate). | Xecom D-49/D-58. |
 | D-25 | Optional features (loyalty, waiting room, WhatsApp, multi-location stock) are **feature flags in the settings registry**, default off, and gate their whole controller. | Prompt keeps these off until the business is ready; Xecom D-33/D-36 pattern without the per-shop registry. |
 
+### Phase 2 decisions (catalogue)
+- **D-13 Admin console is English-only.** Storefront is bn/en; staff screens are not translated yet. Product content has bn/en tabs.
+- **D-14 Search is precision-first.** Substring (ILIKE) matches on name/SKU/description win; trigram fuzzy (>= 0.3) only runs when nothing matches. Loose fuzzy returned everything.
+- **D-15 Listing sort/paging runs on the candidate set in memory** (prices come from `PricingService`, not a column). Fine for a confectionery catalogue; revisit past a few thousand products.
+- **D-16 `PricingService` is minimal in Phase 2** (`priceVariant`: price, compare-at, on-sale). Campaign/coupon pricing arrives in Phase 3 behind the same method.
+- **D-17 Categories and product types are seeded structure** (`db:seed`); the 12 sample products are `seed:dev` only.
+- **D-18 Storefront data is cached** (`'use cache'`, tag `catalogue`) and read inside `RuntimeOnly` so `next build` does not need the API.
+
+### Phase 3 decisions (cart and checkout)
+- **D-19 The basket is a server row.** Guests are found by a random 256-bit token the browser keeps (header `x-cart-token`, stored hashed); accounts by user id. The first request carrying both merges (sum, cap by stock) and retires the token.
+- **D-20 Checkout prices from the basket only.** The request carries no prices, totals or line items; unknown body fields are rejected (`forbidNonWhitelisted`). The page's totals come from `POST /checkout/quote`, which runs the same code as the charge.
+- **D-21 Idempotency.** `Idempotency-Key` header (16–64 chars) is unique on `orders`; a replay or a lost race returns the first order. The browser keeps one key per attempt in `sessionStorage` until success.
+- **D-22 One transaction places an order**: order number from a Postgres sequence, order + lines + first event, stock claims (variants sorted to avoid deadlocks), coupon claim under an advisory lock, basket cleared. Any failure rolls back everything.
+- **D-23 Guests find an order by number + phone** (`/orders/track`, throttled). Not a secret link; a proper signed tracking link is M-29.
+- **D-24 Coupon uses are freed on cancel/reject** (redemption deleted, `usedCount` decremented) in the same transaction as the restock.
+- **D-25 No default delivery rate is seeded in production.** `seed:dev` creates one. Until the owner sets a default rate, checkout answers "Delivery is not set up for this area yet".
+- **D-26 Online payment methods are refused server-side until M-24.** The order stores `paymentMethod`/`paymentStatus` already.
+
 ## 5. Deviations from the master prompt
 
 | Prompt said | We do | Reason |

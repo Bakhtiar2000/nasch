@@ -1,0 +1,105 @@
+/** The shop's filter state lives in the URL: shareable, back-button-safe, server-rendered. */
+export interface ListParams {
+  q?: string;
+  sort?: string;
+  page: number;
+  inStock?: boolean;
+  priceMin?: string;
+  priceMax?: string;
+  filters: Record<string, string[]>;
+}
+
+type SP = Record<string, string | string[] | undefined>;
+const first = (v: string | string[] | undefined) =>
+  Array.isArray(v) ? v[0] : v;
+export const SORTS = [
+  "featured",
+  "newest",
+  "price_asc",
+  "price_desc",
+  "name",
+] as const;
+
+const num = (v?: string) =>
+  v && /^\d{1,9}(\.\d{1,2})?$/.test(v) ? v : undefined;
+
+export function parseSearchParams(sp: SP): ListParams {
+  const filters: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(sp)) {
+    if (!k.startsWith("f_")) continue;
+    const vals = (Array.isArray(v) ? v.join(",") : (v ?? ""))
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => /^[\w.-]{1,41}$/.test(s));
+    if (vals.length && /^[a-z][a-z0-9_]{1,40}$/.test(k.slice(2)))
+      filters[k.slice(2)] = vals.slice(0, 20);
+  }
+  const sort = first(sp.sort);
+  const page = Number(first(sp.page));
+  return {
+    q: first(sp.q)?.trim().slice(0, 120) || undefined,
+    sort:
+      sort && (SORTS as readonly string[]).includes(sort) ? sort : undefined,
+    page: Number.isInteger(page) && page > 0 && page < 1000 ? page : 1,
+    inStock: first(sp.inStock) === "true" ? true : undefined,
+    priceMin: num(first(sp.priceMin)),
+    priceMax: num(first(sp.priceMax)),
+    filters,
+  };
+}
+
+/** Query string for the backend. `scope` is fixed by the page (category/collection/featured). */
+export function toApiQuery(
+  p: ListParams,
+  scope: { category?: string; collection?: string; featured?: boolean } = {},
+  pageSize = 24,
+): string {
+  const u = new URLSearchParams();
+  if (scope.category) u.set("category", scope.category);
+  if (scope.collection) u.set("collection", scope.collection);
+  if (scope.featured) u.set("featured", "true");
+  if (p.q) u.set("q", p.q);
+  if (p.sort) u.set("sort", p.sort);
+  if (p.inStock) u.set("inStock", "true");
+  if (p.priceMin) u.set("priceMin", p.priceMin);
+  if (p.priceMax) u.set("priceMax", p.priceMax);
+  for (const [k, v] of Object.entries(p.filters)) u.set(`f_${k}`, v.join(","));
+  u.set("pageNumber", String(p.page));
+  u.set("pageSize", String(pageSize));
+  return u.toString();
+}
+
+/** Query string for the page URL (no scope, no page size). */
+export function toUrlQuery(p: ListParams): string {
+  const u = new URLSearchParams();
+  if (p.q) u.set("q", p.q);
+  if (p.sort) u.set("sort", p.sort);
+  if (p.inStock) u.set("inStock", "true");
+  if (p.priceMin) u.set("priceMin", p.priceMin);
+  if (p.priceMax) u.set("priceMax", p.priceMax);
+  for (const [k, v] of Object.entries(p.filters)) u.set(`f_${k}`, v.join(","));
+  if (p.page > 1) u.set("page", String(p.page));
+  const s = u.toString();
+  return s ? `?${s}` : "";
+}
+
+/** Toggling a filter resets paging. */
+export function toggleFilter(
+  p: ListParams,
+  key: string,
+  value: string,
+): ListParams {
+  const cur = p.filters[key] ?? [];
+  const next = cur.includes(value)
+    ? cur.filter((v) => v !== value)
+    : [...cur, value];
+  const filters = { ...p.filters };
+  if (next.length) filters[key] = next;
+  else delete filters[key];
+  return { ...p, filters, page: 1 };
+}
+
+export const activeFilterCount = (p: ListParams) =>
+  Object.values(p.filters).reduce((n, v) => n + v.length, 0) +
+  (p.inStock ? 1 : 0) +
+  (p.priceMin || p.priceMax ? 1 : 0);

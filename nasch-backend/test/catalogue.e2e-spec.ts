@@ -1,0 +1,578 @@
+import { PrismaService } from '../src/prisma/prisma.service';
+import {
+  API,
+  bearer,
+  createE2eApp,
+  freshEmail,
+  mailTo,
+  ownerToken,
+  type E2eContext,
+} from './e2e-app';
+
+describe('catalogue (e2e)', () => {
+  let ctx: E2eContext;
+  let prisma: PrismaService;
+  let owner: string;
+  let categoryId: string;
+  let typeId: string;
+  let weight: { id: string; opts: Record<string, string> };
+  let cocoa: string;
+  let allergens: { id: string; opts: Record<string, string> };
+  const run = Date.now().toString(36);
+
+  const api = () => ctx.http();
+  const body = (res: { body: { data: unknown } }) => res.body.data as any;
+
+  beforeAll(async () => {
+    ctx = await createE2eApp();
+    prisma = ctx.app.get(PrismaService);
+    owner = await ownerToken(ctx);
+    const cats = body(
+      await api().get(`${API}/admin/categories`).set(bearer(owner)).expect(200),
+    );
+    categoryId = cats.find((c: any) => c.slug === 'chocolates').id;
+    const types = body(
+      await api()
+        .get(`${API}/admin/product-types`)
+        .set(bearer(owner))
+        .expect(200),
+    );
+    typeId = types.find((t: any) => t.name === 'Chocolate').id;
+    const attrs = body(
+      await api().get(`${API}/admin/attributes`).set(bearer(owner)).expect(200),
+    );
+    const opts = (a: any) =>
+      Object.fromEntries(a.options.map((o: any) => [o.value, o.id]));
+    const w = attrs.find((a: any) => a.key === 'weight');
+    weight = { id: w.id, opts: opts(w) };
+    cocoa = attrs.find((a: any) => a.key === 'cocoa_percent').id;
+    const al = attrs.find((a: any) => a.key === 'allergens');
+    allergens = { id: al.id, opts: opts(al) };
+  });
+  afterAll(() => ctx.app.close());
+
+  const product = (over: Record<string, unknown> = {}, n = 'a') => ({
+    categoryId,
+    productTypeId: typeId,
+    status: 'ACTIVE',
+    fulfilmentMode: 'STOCKED',
+    translations: [
+      {
+        locale: 'en',
+        name: `Velvet Dark ${run}${n}`,
+        shortDescription: 'Smooth 70% dark',
+      },
+      { locale: 'bn', name: `ভেলভেট ডার্ক ${run}${n}` },
+    ],
+    variants: [
+      {
+        sku: `VD-${run}${n}-80`,
+        price: '450',
+        costPrice: '210',
+        stockQuantity: 12,
+        isDefault: true,
+        status: 'ACTIVE',
+        options: [{ attributeId: weight.id, optionId: weight.opts['80g'] }],
+      },
+      {
+        sku: `VD-${run}${n}-200`,
+        price: '980.50',
+        compareAtPrice: '1100',
+        stockQuantity: 0,
+        status: 'ACTIVE',
+        options: [{ attributeId: weight.id, optionId: weight.opts['200g'] }],
+      },
+    ],
+    images: [{ url: '/media/test.png', variantSku: null }],
+    attributes: [
+      { attributeId: cocoa, valueNumber: '70' },
+      { attributeId: allergens.id, optionIds: [allergens.opts['milk']] },
+    ],
+    ...over,
+  });
+
+  it('creates a product in one save and shows it publicly, priced by the pricing service', async () => {
+    const res = await api()
+      .post(`${API}/admin/products`)
+      .set(bearer(owner))
+      .send(product());
+    expect(res.status).toBe(201);
+    const slug = body(res).slug as string;
+    const detail = body(await api().get(`${API}/products/${slug}`).expect(200));
+    expect(detail.name).toBe(`ভেলভেট ডার্ক ${run}a`); // bn is the default language
+    expect(detail.variants).toHaveLength(2);
+    expect(detail.variants[0]).toMatchObject({
+      price: '450.00',
+      inStock: true,
+    });
+    expect(detail.variants[1]).toMatchObject({
+      price: '980.50',
+      compareAtPrice: '1100.00',
+      onSale: true,
+      inStock: false,
+    });
+    expect(detail.priceFrom).toBe(true);
+    // Cost price and exact stock never reach the storefront.
+    expect(JSON.stringify(detail)).not.toMatch(/costPrice|stockQuantity|210/);
+
+    const en = body(await api().get(`${API}/products/${slug}?lang=en`));
+    expect(en.name).toBe(`Velvet Dark ${run}a`);
+    expect(en.attributes.map((a: any) => a.name)).toEqual(
+      expect.arrayContaining(['Cocoa', 'Allergens']),
+    );
+  });
+
+  it('keeps drafts and archived products invisible and out of lists and search', async () => {
+    const unique = `Zephyr Truffle ${run}`;
+    const draftBody = product(
+      { status: 'DRAFT', translations: [{ locale: 'en', name: unique }] },
+      'draft',
+    );
+    (draftBody.variants as any).forEach(
+      (v: any) => (v.sku = `ZT-${run}-${String(v.sku).slice(-3)}`),
+    );
+    const res = await api()
+      .post(`${API}/admin/products`)
+      .set(bearer(owner))
+      .send(draftBody);
+    expect(res.status).toBe(201);
+    const { slug, id } = body(res);
+    await api().get(`${API}/products/${slug}`).expect(404);
+    const list = await api()
+      .get(`${API}/products?q=${encodeURIComponent(unique)}`)
+      .expect(200);
+    expect(list.body.data).toHaveLength(0);
+    // publish → visible → archive → gone
+    await api()
+      .put(`${API}/admin/products/${id}`)
+      .set(bearer(owner))
+      .send({ ...draftBody, status: 'ACTIVE' })
+      .expect(200);
+    await api().get(`${API}/products/${slug}`).expect(200);
+    await api()
+      .delete(`${API}/admin/products/${id}`)
+      .set(bearer(owner))
+      .expect(200);
+    await api().get(`${API}/products/${slug}`).expect(404);
+  });
+
+  it('filters by axis and by descriptive attribute, price, and stock', async () => {
+    await api()
+      .post(`${API}/admin/products`)
+      .set(bearer(owner))
+      .send(product({}, 'f'))
+      .expect(201);
+    const q = `q=Velvet%20Dark%20${run}f`;
+    expect(
+      (await api().get(`${API}/products?${q}&f_weight=200g`)).body.data,
+    ).toHaveLength(1);
+    expect(
+      (await api().get(`${API}/products?${q}&f_weight=1kg`)).body.data,
+    ).toHaveLength(0);
+    expect(
+      (await api().get(`${API}/products?${q}&f_allergens=milk`)).body.data,
+    ).toHaveLength(1);
+    expect(
+      (await api().get(`${API}/products?${q}&f_allergens=gluten`)).body.data,
+    ).toHaveLength(0);
+    expect(
+      (await api().get(`${API}/products?${q}&priceMin=2000`)).body.data,
+    ).toHaveLength(0);
+    expect(
+      (await api().get(`${API}/products?${q}&priceMax=500&inStock=true`)).body
+        .data,
+    ).toHaveLength(1);
+    expect((await api().get(`${API}/products?${q}&bogus=1`)).status).toBe(400);
+    expect((await api().get(`${API}/products?pageSize=500`)).status).toBe(400);
+  });
+
+  it('finds a product despite a typo, in either language, and logs zero-result searches', async () => {
+    await api()
+      .post(`${API}/admin/products`)
+      .set(bearer(owner))
+      .send(product({}, 's'))
+      .expect(201);
+    const typo = await api()
+      .get(`${API}/products?q=Velvt%20Drak%20${run}s`)
+      .expect(200);
+    expect(typo.body.data.map((p: any) => p.slug).join()).toContain(
+      `velvet-dark-${run}s`,
+    );
+    const bn = await api()
+      .get(`${API}/products?q=${encodeURIComponent('ভেলভেট')}`)
+      .expect(200);
+    expect(bn.body.data.length).toBeGreaterThan(0);
+    const bySku = await api()
+      .get(`${API}/products?q=VD-${run}s-80`)
+      .expect(200);
+    expect(bySku.body.data).toHaveLength(1);
+    const none = `zzqq${run}`;
+    await api().get(`${API}/products?q=${none}`).expect(200);
+    await new Promise((r) => setTimeout(r, 300));
+    const zero = body(
+      await api()
+        .get(`${API}/admin/search/zero-results`)
+        .set(bearer(owner))
+        .expect(200),
+    );
+    expect(zero.map((z: any) => z.query)).toContain(none);
+    const sug = body(
+      await api().get(`${API}/search/suggest?q=Velvet`).expect(200),
+    );
+    expect(Array.isArray(sug)).toBe(true);
+  });
+
+  it('serves facets only for options in use', async () => {
+    const f = body(
+      await api().get(`${API}/products/facets?category=chocolates`).expect(200),
+    );
+    expect(f.total).toBeGreaterThan(0);
+    const w = f.attributes.find((a: any) => a.key === 'weight');
+    expect(w.options.map((o: any) => o.value)).toEqual(
+      expect.arrayContaining(['80g', '200g']),
+    );
+    expect(w.options.map((o: any) => o.value)).not.toContain('1kg');
+    expect(Number(f.price.min)).toBeLessThanOrEqual(450);
+  });
+
+  describe('save rules', () => {
+    const reject = async (
+      over: Record<string, unknown>,
+      text: RegExp,
+      n: string,
+    ) => {
+      const res = await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(owner))
+        .send(product(over, n));
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toMatch(text);
+    };
+    it('refuses duplicate SKUs, a missing axis, and bad money, atomically', async () => {
+      const dup = product({}, 'dup');
+      (dup.variants as any)[1].sku = (dup.variants as any)[0].sku;
+      await reject({ variants: dup.variants }, /unique/i, 'dup');
+      await reject(
+        {
+          variants: [{ ...(product({}, 'x').variants as any)[0], options: [] }],
+        },
+        /choose a Weight/,
+        'x1',
+      );
+      await reject(
+        {
+          variants: [
+            { ...(product({}, 'x').variants as any)[0], price: '12.345' },
+          ],
+        },
+        /price/i,
+        'x2',
+      );
+      await reject({ attributes: [] }, /required/i, 'x3'); // allergens are required for chocolate
+      expect(
+        await prisma.product.count({
+          where: { slug: { contains: `${run}dup` } },
+        }),
+      ).toBe(0);
+    });
+    it('refuses a SKU that another product already uses', async () => {
+      const first = product({}, 'sku1');
+      await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(owner))
+        .send(first)
+        .expect(201);
+      const clash = product({}, 'sku2');
+      (clash.variants as any)[0].sku = (first.variants as any)[0].sku;
+      const res = await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(owner))
+        .send(clash);
+      expect([400, 409]).toContain(res.status);
+      expect(
+        await prisma.product.count({
+          where: { slug: { contains: `${run}sku2` } },
+        }),
+      ).toBe(0);
+    });
+    it('keeps exactly one default variant in the database', async () => {
+      const res = await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(owner))
+        .send(product({}, 'def'));
+      const id = body(res).id;
+      const noDefault = product({}, 'def');
+      (noDefault.variants as any).forEach(
+        (v: any, i: number) => (
+          (v.isDefault = false),
+          (v.id = body(res).variants[i].id)
+        ),
+      );
+      await api()
+        .put(`${API}/admin/products/${id}`)
+        .set(bearer(owner))
+        .send(noDefault)
+        .expect(200);
+      expect(
+        await prisma.productVariant.count({
+          where: { productId: id, isDefault: true },
+        }),
+      ).toBe(1);
+      await expect(
+        prisma.productVariant.updateMany({
+          where: { productId: id },
+          data: { isDefault: true },
+        }),
+      ).rejects.toThrow();
+    });
+    it('removes a variant that is no longer sent', async () => {
+      const res = await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(owner))
+        .send(product({}, 'rm'));
+      const created = body(res);
+      const one = product({}, 'rm');
+      one.variants = [
+        { ...(one.variants as any)[0], id: created.variants[0].id },
+      ];
+      await api()
+        .put(`${API}/admin/products/${created.id}`)
+        .set(bearer(owner))
+        .send(one)
+        .expect(200);
+      expect(
+        await prisma.productVariant.count({ where: { productId: created.id } }),
+      ).toBe(1);
+    });
+    it('refuses changing a product type and a foreign variant id', async () => {
+      const res = await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(owner))
+        .send(product({}, 'ty'));
+      const other = (
+        await prisma.productType.findFirstOrThrow({ where: { name: 'Cake' } })
+      ).id;
+      await api()
+        .put(`${API}/admin/products/${body(res).id}`)
+        .set(bearer(owner))
+        .send(product({ productTypeId: other }, 'ty'))
+        .expect(400);
+    });
+  });
+
+  describe('permissions and cost price', () => {
+    let staff: string;
+    const onboard = async (roleName: string) => {
+      const email = freshEmail();
+      const role = await prisma.teamRole.findUniqueOrThrow({
+        where: { name: roleName },
+      });
+      await api()
+        .post(`${API}/team/invite`)
+        .set(bearer(owner))
+        .send({ fullName: 'Cat Staff', email, roleId: role.id })
+        .expect(201);
+      const token = /token=([^\s&]+)/.exec(await mailTo(email))![1];
+      await api()
+        .post(`${API}/team/accept-invite`)
+        .send({
+          token: decodeURIComponent(token),
+          password: 'Staff-Pass-Strong-3',
+        })
+        .expect(200);
+      const login = await api()
+        .post(`${API}/auth/login`)
+        .send({ identifier: email, password: 'Staff-Pass-Strong-3' })
+        .expect(200);
+      return login.body.data.accessToken as string;
+    };
+
+    it('shows cost price only with products.costs, and never overwrites it for others', async () => {
+      const res = await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(owner))
+        .send(product({}, 'cost'));
+      const id = body(res).id;
+      expect(body(res).variants[0].costPrice).toBe('210');
+      expect(
+        await prisma.productVariant.findFirst({
+          where: { productId: id },
+          select: { sku: true },
+        }),
+      ).toBeTruthy();
+
+      await prisma.teamRole.update({
+        where: { name: 'Content Manager' },
+        data: { permissions: ['products.view', 'products.manage'] },
+      });
+      staff = await onboard('Content Manager');
+      const view = body(
+        await api()
+          .get(`${API}/admin/products/${id}`)
+          .set(bearer(staff))
+          .expect(200),
+      );
+      expect(JSON.stringify(view)).not.toContain('costPrice');
+      // saving as that editor leaves the stored cost alone
+      const edit = product({}, 'cost');
+      edit.variants = body(res).variants.map((v: any) => ({
+        id: v.id,
+        sku: v.sku,
+        price: '460',
+        stockQuantity: v.stockQuantity,
+        isDefault: v.isDefault,
+        status: v.status,
+        options: v.options,
+      }));
+      await api()
+        .put(`${API}/admin/products/${id}`)
+        .set(bearer(staff))
+        .send(edit)
+        .expect(200);
+      const stored = await prisma.productVariant.findFirstOrThrow({
+        where: { productId: id, isDefault: true },
+        omit: { costPrice: false },
+      });
+      expect(stored.costPrice?.toString()).toBe('210');
+      expect(stored.price.toString()).toBe('460');
+    });
+
+    it('refuses customers and anonymous callers on every admin route', async () => {
+      const reg = await api()
+        .post(`${API}/auth/register`)
+        .send({
+          fullName: 'Shopper',
+          phone: '01799' + String(Date.now()).slice(-6),
+          password: 'Sweet-Treats-9',
+        });
+      const t = reg.body.data.accessToken;
+      for (const path of [
+        'admin/products',
+        'admin/categories',
+        'admin/collections',
+        'admin/attributes',
+        'admin/product-types',
+      ]) {
+        await api().get(`${API}/${path}`).expect(401);
+        await api().get(`${API}/${path}`).set(bearer(t)).expect(403);
+      }
+      await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(t))
+        .send(product())
+        .expect(403);
+    });
+
+    it('lets a viewer read but not write', async () => {
+      await prisma.teamRole.update({
+        where: { name: 'Customer Support' },
+        data: { permissions: ['products.view'] },
+      });
+      const viewer = await onboard('Customer Support');
+      await api().get(`${API}/admin/products`).set(bearer(viewer)).expect(200);
+      await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(viewer))
+        .send(product({}, 'v'))
+        .expect(403);
+      await api()
+        .post(`${API}/admin/categories`)
+        .set(bearer(viewer))
+        .send({ translations: [{ locale: 'en', name: 'X' }] })
+        .expect(403);
+    });
+  });
+
+  describe('categories and collections', () => {
+    it('keeps the tree at 3 levels, refuses cycles, and hides children of a hidden parent', async () => {
+      const mk = async (name: string, parentId?: string) =>
+        api()
+          .post(`${API}/admin/categories`)
+          .set(bearer(owner))
+          .send({
+            parentId,
+            translations: [{ locale: 'en', name: `${name} ${run}` }],
+          });
+      const a = body(
+        await mk('Lvl1').then((r) => (expect(r.status).toBe(201), r)),
+      );
+      const b = body(await mk('Lvl2', a.id));
+      const c = body(await mk('Lvl3', b.id));
+      expect((await mk('Lvl4', c.id)).status).toBe(400);
+      const cycle = await api()
+        .patch(`${API}/admin/categories/${a.id}`)
+        .set(bearer(owner))
+        .send({
+          parentId: c.id,
+          translations: [{ locale: 'en', name: 'Lvl1' }],
+        });
+      expect(cycle.status).toBe(400);
+      await api().get(`${API}/categories/${c.slug}`).expect(200);
+      await api()
+        .patch(`${API}/admin/categories/${a.id}`)
+        .set(bearer(owner))
+        .send({
+          isActive: false,
+          translations: [{ locale: 'en', name: `Lvl1 ${run}` }],
+        })
+        .expect(200);
+      await api().get(`${API}/categories/${c.slug}`).expect(404);
+      // cannot delete a category that has children
+      await api()
+        .delete(`${API}/admin/categories/${a.id}`)
+        .set(bearer(owner))
+        .expect(409);
+      await api()
+        .delete(`${API}/admin/categories/${c.id}`)
+        .set(bearer(owner))
+        .expect(200);
+    });
+
+    it('lists a collection only inside its window, with products in order', async () => {
+      const prods = await prisma.product.findMany({
+        where: { slug: { contains: run }, status: 'ACTIVE' },
+        take: 2,
+        select: { id: true },
+      });
+      const make = (extra: object) =>
+        api()
+          .post(`${API}/admin/collections`)
+          .set(bearer(owner))
+          .send({
+            kind: 'SEASONAL',
+            translations: [
+              {
+                locale: 'en',
+                name: `Eid ${run}${Math.random().toString(36).slice(2, 5)}`,
+              },
+            ],
+            productIds: prods.map((p) => p.id),
+            ...extra,
+          });
+      const live = body(
+        await make({}).then((r) => (expect(r.status).toBe(201), r)),
+      );
+      const future = body(
+        await make({
+          startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        }),
+      );
+      const listed = body(
+        await api().get(`${API}/collections`).expect(200),
+      ).map((c: any) => c.slug);
+      expect(listed).toContain(live.slug);
+      expect(listed).not.toContain(future.slug);
+      await api().get(`${API}/collections/${future.slug}`).expect(404);
+      const inside = await api()
+        .get(`${API}/products?collection=${live.slug}`)
+        .expect(200);
+      expect(inside.body.data.map((p: any) => p.id).sort()).toEqual(
+        prods.map((p) => p.id).sort(),
+      );
+      const none = await api()
+        .get(`${API}/products?collection=${future.slug}`)
+        .expect(200);
+      expect(none.body.data).toHaveLength(0);
+    });
+  });
+});

@@ -1,0 +1,198 @@
+// Phase 3: coupons, cart, shipping, stock movements, orders.
+
+model Coupon {
+  id               String     @id @default(uuid())
+  code             String     @unique // stored upper-case
+  type             CouponType
+  value            Decimal    @default(0) @db.Decimal(12, 2) // percent or taka
+  minSubtotal      Decimal?   @db.Decimal(12, 2)
+  maxDiscount      Decimal?   @db.Decimal(12, 2)
+  startsAt         DateTime?
+  endsAt           DateTime?
+  usageLimit       Int?
+  usedCount        Int        @default(0)
+  perCustomerLimit Int?
+  isActive         Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  redemptions CouponRedemption[]
+
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id        String   @id @default(uuid())
+  couponId  String
+  orderId   String   @unique
+  userId    String?
+  // Guests are counted by normalised phone (and email when given).
+  guestKey  String?
+  createdAt DateTime @default(now())
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  @@index([couponId, userId])
+  @@index([couponId, guestKey])
+  @@map("coupon_redemptions")
+}
+
+model Cart {
+  id         String   @id @default(uuid())
+  userId     String?  @unique
+  // Random 256-bit token the browser keeps; stored hashed.
+  guestToken String?  @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid())
+  cartId    String
+  variantId String
+  quantity  Int
+  createdAt DateTime @default(now())
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId])
+  @@map("cart_items")
+}
+
+// Most specific wins: thana > district > division > default.
+model ShippingRate {
+  id               String        @id @default(uuid())
+  scope            ShippingScope
+  divisionId       String?
+  districtId       String?
+  thanaId          String?
+  fee              Decimal       @db.Decimal(12, 2)
+  // Charged for each full kilogram beyond the first.
+  extraPerKg       Decimal       @default(0) @db.Decimal(12, 2)
+  freeOverSubtotal Decimal?      @db.Decimal(12, 2)
+  isActive         Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([scope, divisionId, districtId, thanaId])
+  @@map("shipping_rates")
+}
+
+model StockMovement {
+  id           String            @id @default(uuid())
+  variantId    String
+  type         StockMovementType
+  // Signed: negative takes stock out.
+  quantity     Int
+  balanceAfter Int
+  reason       String?
+  orderId      String?
+  actorId      String?
+  createdAt    DateTime          @default(now())
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([variantId, createdAt])
+  @@index([orderId])
+  @@map("stock_movements")
+}
+
+model Order {
+  id              String        @id @default(uuid())
+  orderNumber     String        @unique
+  userId          String?
+  customerName    String
+  customerPhone   String
+  customerEmail   String?
+  status          OrderStatus   @default(PENDING)
+  paymentMethod   PaymentMethod
+  paymentStatus   PaymentStatus @default(UNPAID)
+  currency        String        @default("BDT")
+  subtotal        Decimal       @db.Decimal(12, 2)
+  discountTotal   Decimal       @default(0) @db.Decimal(12, 2)
+  deliveryFee     Decimal       @default(0) @db.Decimal(12, 2)
+  total           Decimal       @db.Decimal(12, 2)
+  couponCode      String?
+  // Snapshot of where it goes: the order never follows later edits.
+  addressId       String?
+  thanaId         String
+  shippingAddress Json
+  notes           String?
+  // The language the customer ordered in; messages follow it.
+  locale          Locale        @default(bn)
+  idempotencyKey  String        @unique
+  placedAt        DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  items    OrderItem[]
+  events   OrderEvent[]
+  payments Payment[]
+
+  @@index([userId, placedAt])
+  @@index([status, placedAt])
+  @@index([customerPhone])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String  @id @default(uuid())
+  orderId     String
+  variantId   String
+  productId   String
+  productName String
+  variantName String?
+  sku         String
+  imageUrl    String?
+  unitPrice   Decimal @db.Decimal(12, 2)
+  quantity    Int
+  lineTotal   Decimal @db.Decimal(12, 2)
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([variantId])
+  @@map("order_items")
+}
+
+model OrderEvent {
+  id         String       @id @default(uuid())
+  orderId    String
+  type       String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus?
+  actorType  String // CUSTOMER | STAFF | SYSTEM
+  actorId    String?
+  note       String?
+  createdAt  DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
+}
+
+// Money received. Revenue is Σ amount where status = PAID (less refunds, M-27).
+model Payment {
+  id         String        @id @default(uuid())
+  orderId    String
+  method     PaymentMethod
+  status     PaymentStatus
+  amount     Decimal       @db.Decimal(12, 2)
+  currency   String        @default("BDT")
+  // Receipt / transaction / cash-sheet reference a person can look up.
+  reference  String?
+  recordedBy String?
+  createdAt  DateTime      @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([status, createdAt])
+  @@map("payments")
+}

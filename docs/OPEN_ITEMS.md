@@ -42,3 +42,6 @@ Open work only. When one closes, move it to `CLOSED_ITEMS.md` (created on first 
 7. Product media are uploaded to object storage; no external hotlinking.
 8. Search starts on Postgres; no external engine until measured need.
 9. No real credentials are used before explicit authorization; seeds never run on production data.
+| R-12 | **Neon unreachable from the build machine.** Every Postgres TLS connect (pooled and direct) resets or times out while TCP and HTTPS work, so it looks like a network-level block. Migrations were applied and tested only on local Docker Postgres. | High | From a network that reaches Neon: create a Neon branch, `prisma migrate deploy` every migration (includes `CREATE EXTENSION pg_trgm`), run a drift check, then `db:seed`. Until then nothing is Verified against Neon. |
+| R-13 | **No payment gateway sandbox credentials.** Online payment (M-24 to M-26) cannot be verified without them; orders are cash-on-delivery only. | High | Owner supplies SSLCommerz sandbox store id/password (entered in Integrations, never in chat); then build M-24 against the sandbox. |
+| R-14 | **Email/SMS not sent.** No notification outbox yet (M-28), so customers get no confirmation message; the confirmation page is the only receipt. | Medium | Build M-28 next; `NotificationService.notify` is called from order placement and status changes. |

@@ -29,3 +29,8 @@ export function permissionsOf(
   if (!isTeamMember(role)) return [];
   return normalisePermissions(saved ?? []);
 }
+
+/** Cost price is visible and editable only with `products.costs` (the owner has it). */
+export const canSeeCosts = (
+  user: { permissions?: readonly string[] } | undefined,
+): boolean => !!user?.permissions?.includes('products.costs');

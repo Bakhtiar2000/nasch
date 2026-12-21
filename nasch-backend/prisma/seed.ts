@@ -1,8 +1,9 @@
 /**
  * Bootstraps a clean environment, and only that (Xecom's rule): reference data
  * (Bangladesh, its divisions, districts and upazilas), the permission-preset
- * roles, and ONE owner account. No products, categories or brands — those are
- * the shop's content, and a seed that invents them leaves someone deleting fake
+ * roles, and ONE owner account. No products — those are
+ * the shop's content (the seven product families, their attributes and categories
+ * are the brand's structure and are seeded, idempotently), and a seed that invents them leaves someone deleting fake
  * products from a live catalogue (`seed:dev` is for development catalogues).
  *
  * Every write is an upsert, so re-running is safe. The owner is created only if
@@ -16,6 +17,7 @@ import { PrismaClient, UserRole, AccountStatus } from '../src/generated/prisma';
 import { BANGLADESH } from '../src/common/reference-data';
 import { PRESET_ROLES } from '../src/main/team/permissions';
 import { normaliseBdPhone } from '../src/common/bd-phone';
+import { seedCatalogueStructure } from './seed-catalogue';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL! }),
@@ -92,6 +94,7 @@ async function seedOwner() {
 async function main() {
   await seedLocations();
   await seedRoles();
+  await seedCatalogueStructure(prisma);
   await seedOwner();
 }
 

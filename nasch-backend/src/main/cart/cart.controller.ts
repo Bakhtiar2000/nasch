@@ -1,0 +1,112 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { resolveLocale } from 'src/common/translation';
+import { OptionalAuthGuard } from 'src/guard/optional-auth.guard';
+import sendResponse from 'src/utils/sendResponse';
+import { AddCartItemDto, SetCartItemDto } from './cart.dto';
+import { CartService } from './cart.service';
+
+const ok = (
+  res: Response,
+  message: string,
+  data: unknown,
+  statusCode = HttpStatus.OK,
+) =>
+  sendResponse(res, {
+    statusCode,
+    success: true,
+    message,
+    data,
+  });
+
+/** The browser's own cart token, kept in its storage and sent as a header. */
+export const cartToken = (req: Request) => {
+  const t = req.headers['x-cart-token'];
+  return typeof t === 'string' && /^[a-f0-9]{64}$/.test(t) ? t : undefined;
+};
+
+@Controller('cart')
+@UseGuards(OptionalAuthGuard)
+export class CartController {
+  constructor(private readonly cart: CartService) {}
+
+  @Get()
+  async get(@Req() req: Request, @Res() res: Response) {
+    ok(
+      res,
+      'Cart fetched successfully',
+      await this.cart.view(req.user?.id, cartToken(req), resolveLocale(req)),
+    );
+  }
+
+  @Post('items')
+  async add(
+    @Body() dto: AddCartItemDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(
+      res,
+      'Added to cart',
+      await this.cart.add(
+        req.user?.id,
+        cartToken(req),
+        dto.variantId,
+        dto.quantity,
+        resolveLocale(req),
+      ),
+      HttpStatus.CREATED,
+    );
+  }
+
+  @Patch('items/:variantId')
+  async set(
+    @Param('variantId', ParseUUIDPipe) variantId: string,
+    @Body() dto: SetCartItemDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(
+      res,
+      'Cart updated',
+      await this.cart.setQuantity(
+        req.user?.id,
+        cartToken(req),
+        variantId,
+        dto.quantity,
+        resolveLocale(req),
+      ),
+    );
+  }
+
+  @Delete('items/:variantId')
+  async remove(
+    @Param('variantId', ParseUUIDPipe) variantId: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(
+      res,
+      'Removed from cart',
+      await this.cart.remove(
+        req.user?.id,
+        cartToken(req),
+        variantId,
+        resolveLocale(req),
+      ),
+    );
+  }
+}

@@ -9,7 +9,10 @@ import { PrismaClient } from 'src/generated/prisma';
  * Exported so a test can pin it. `ProductVariant` arrives in Phase 2; the
  * entry is added with the model.
  */
-export const GLOBAL_OMIT = {} as const;
+export const GLOBAL_OMIT = {
+  // Cost price never leaves the database unless the admin product editor asks.
+  productVariant: { costPrice: true },
+} as const;
 
 @Injectable()
 export class PrismaService

@@ -13,7 +13,13 @@ const ratio = (a: string, b: string) => {
 };
 
 // Brand tokens (app/globals.css). Body text must reach 4.5:1 (WCAG AA).
-const T = { cocoa: "#39251f", cream: "#f4ebdd", ivory: "#fbf7f0", burgundy: "#7a343d", caramel: "#b87950" };
+const T = {
+  cocoa: "#39251f",
+  cream: "#f4ebdd",
+  ivory: "#fbf7f0",
+  burgundy: "#7a343d",
+  caramel: "#b87950",
+};
 
 describe("brand contrast", () => {
   it.each([
@@ -23,7 +29,8 @@ describe("brand contrast", () => {
     ["burgundy", "ivory"],
     ["ivory", "cocoa"], // primary button label
   ] as const)("%s on %s reaches 4.5:1", (fg, bg) =>
-    expect(ratio(T[fg], T[bg])).toBeGreaterThanOrEqual(4.5));
+    expect(ratio(T[fg], T[bg])).toBeGreaterThanOrEqual(4.5),
+  );
 
   it("caramel on cream is NOT body-text safe — large display and borders only", () =>
     expect(ratio(T.caramel, T.cream)).toBeLessThan(4.5));

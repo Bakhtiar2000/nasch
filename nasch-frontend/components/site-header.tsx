@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { CartLink } from "@/components/cart/cart-link";
+import { SearchBox } from "@/components/catalogue/search-box";
 import { useLocale } from "@/components/locale-provider";
 import { localePath } from "@/lib/i18n";
 import { isStaff } from "@/lib/permissions";
@@ -46,6 +48,11 @@ export function SiteHeader() {
         >
           {t.brand}
         </Link>
+        {pathname.includes("/admin") ? null : (
+          <div className="hidden flex-1 justify-center px-6 md:flex">
+            <SearchBox />
+          </div>
+        )}
         <nav className="flex items-center gap-2" aria-label="Main">
           <Button asChild variant="ghost" size="sm">
             <Link
@@ -56,6 +63,7 @@ export function SiteHeader() {
               {t.common.language}
             </Link>
           </Button>
+          {pathname.includes("/admin") ? null : <CartLink />}
           {status === "loading" ? null : user ? (
             <>
               {isStaff(user) ? (
@@ -63,6 +71,11 @@ export function SiteHeader() {
                   <Link href={localePath(locale, "/admin")}>{t.nav.admin}</Link>
                 </Button>
               ) : null}
+              <Button asChild variant="ghost" size="sm">
+                <Link href={localePath(locale, "/account/orders")}>
+                  {t.order.myOrders}
+                </Link>
+              </Button>
               <Button variant="outline" size="sm" onClick={signOut}>
                 {t.nav.signOut}
               </Button>
