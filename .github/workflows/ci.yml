@@ -27,7 +27,7 @@ jobs:
         image: axllent/mailpit:latest
         ports: ["8026:8025", "1026:1025"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: nasch-backend/package-lock.json }
       - run: npm ci
@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: nasch-frontend } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: nasch-frontend/package-lock.json }
       - run: npm ci
@@ -99,7 +99,7 @@ jobs:
       # accepts only this host, D-63); the suite itself uploads none.
       MEDIA_ORIGIN: http://localhost:9100/nasch-public
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
