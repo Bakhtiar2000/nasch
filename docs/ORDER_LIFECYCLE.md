@@ -50,9 +50,12 @@ stateDiagram-v2
 | RETURN_REQUESTED | A return is open | unchanged | Set by the return module only. |
 | RETURNED | Return completed (goods received, money refunded or none owed, every item back) | restocked per line policy | **Never settable by hand** — the map has no arrow a human can take. Perishable lines are not restocked (written off). |
 
-**Hold** is a flag (`orders.hold`, with reason and who/when), not a status. A held order can be confirmed or
-cancelled but not made up (`HELD_OUT_OF`). Used for address verification, suspected fake orders, awaiting
-customer reply on a custom cake.
+**Hold** is a flag (`holdReason`, `heldAt`, `heldById` on `orders`, all three or none by a check constraint), not a
+status (D-57). It can be placed from PENDING to READY_TO_SHIP; a held order can be confirmed, cancelled or
+rejected but not made up or sent (`canMove` in `order-status.ts`; the status update compare-and-sets on
+`heldAt IS NULL` for those moves). Cancelling or rejecting ends the hold in the same update. `HOLD_PLACED` /
+`HOLD_RELEASED` events record who and why; neither the reason nor those events appear in any customer view.
+Used for address verification, suspected fake orders, awaiting customer reply on a custom cake.
 
 Rules enforced by the transition service (`OrderStatusService.change`):
 

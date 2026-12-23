@@ -113,7 +113,11 @@ describe('catalogue (e2e)', () => {
     });
     expect(detail.priceFrom).toBe(true);
     // Cost price and exact stock never reach the storefront.
-    expect(JSON.stringify(detail)).not.toMatch(/costPrice|stockQuantity|210/);
+    // No cost or stock field, and the cost (210) as no value anywhere — matched
+    // as a JSON value, since ids and slugs may contain the digits.
+    expect(JSON.stringify(detail)).not.toMatch(
+      /costPrice|stockQuantity|:"?210(\.0+)?"?[,}\]]/,
+    );
 
     const en = body(await api().get(`${API}/products/${slug}?lang=en`));
     expect(en.name).toBe(`Velvet Dark ${run}a`);
@@ -215,11 +219,60 @@ describe('catalogue (e2e)', () => {
         .set(bearer(owner))
         .expect(200),
     );
-    expect(zero.map((z: any) => z.query)).toContain(none);
+    // Logged with no results (the report itself is a top 50 of a shared test DB).
+    expect(
+      await prisma.searchQuery.count({
+        where: { query: none, resultCount: 0 },
+      }),
+    ).toBe(1);
+    expect(zero.length).toBeGreaterThan(0);
+    expect(zero[0]).toEqual(
+      expect.objectContaining({
+        query: expect.any(String),
+        searches: expect.any(Number),
+      }),
+    );
     const sug = body(
       await api().get(`${API}/search/suggest?q=Velvet`).expect(200),
     );
     expect(Array.isArray(sug)).toBe(true);
+  });
+
+  it('lists only public pages in the sitemap feed', async () => {
+    const cat = await prisma.category.findFirstOrThrow({
+      where: { slug: 'chocolates' },
+    });
+    const type = await prisma.productType.findFirstOrThrow();
+    const make = (status: 'ACTIVE' | 'DRAFT') =>
+      prisma.product.create({
+        data: {
+          slug: `fixture-map-${status.toLowerCase()}-${run}`,
+          categoryId: cat.id,
+          productTypeId: type.id,
+          status,
+          translations: {
+            create: [{ locale: 'en', name: `Fixture ${status}` }],
+          },
+          variants: {
+            create: {
+              sku: `MAP-${status}-${run}`,
+              price: 100,
+              isDefault: true,
+            },
+          },
+        },
+      });
+    const live = await make('ACTIVE');
+    const draft = await make('DRAFT');
+    const map = body(await api().get(`${API}/catalogue/sitemap`).expect(200));
+    const slugs = map.products.map((p: any) => p.slug);
+    expect(slugs).toContain(live.slug);
+    expect(slugs).not.toContain(draft.slug);
+    expect(map.categories.map((c: any) => c.slug)).toContain('chocolates');
+    expect(map.products[0]).toEqual({
+      slug: expect.any(String),
+      updatedAt: expect.any(String),
+    });
   });
 
   it('serves facets only for options in use', async () => {
@@ -573,6 +626,68 @@ describe('catalogue (e2e)', () => {
         .get(`${API}/products?collection=${future.slug}`)
         .expect(200);
       expect(none.body.data).toHaveLength(0);
+    });
+  });
+  describe('listing order and pages (R-20)', () => {
+    it('pages the default and newest orders in the database, and still sorts by name', async () => {
+      const ids: string[] = [];
+      for (const n of ['s1', 's2', 's3']) {
+        const res = await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(product({}, n));
+        expect(res.status).toBe(201);
+        ids.push(body(res).id as string);
+      }
+      const [p1, p2, p3] = ids;
+      const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000);
+      await prisma.product.update({
+        where: { id: p1 },
+        data: { isFeatured: false, publishedAt: hoursAgo(3) },
+      });
+      await prisma.product.update({
+        where: { id: p2 },
+        data: { isFeatured: true, publishedAt: hoursAgo(2) },
+      });
+      await prisma.product.update({
+        where: { id: p3 },
+        data: { isFeatured: false, publishedAt: hoursAgo(1) },
+      });
+      const collection = body(
+        await api()
+          .post(`${API}/admin/collections`)
+          .set(bearer(owner))
+          .send({
+            kind: 'MANUAL',
+            translations: [{ locale: 'en', name: `Order ${run}` }],
+            productIds: ids,
+          })
+          .expect(201),
+      );
+      const list = async (query: string) => {
+        const r = await api()
+          .get(`${API}/products?collection=${collection.slug}&${query}`)
+          .expect(200);
+        return {
+          ids: r.body.data.map((p: any) => p.id),
+          meta: r.body.meta,
+        };
+      };
+
+      // Featured first, then newest.
+      const first = await list('pageSize=2&pageNumber=1');
+      expect(first.ids).toEqual([p2, p3]);
+      expect(first.meta).toMatchObject({ totalCount: 3, totalPages: 2 });
+      expect((await list('pageSize=2&pageNumber=2')).ids).toEqual([p1]);
+      expect((await list('sort=newest&pageSize=10')).ids).toEqual([p3, p2, p1]);
+      // Name order still sorts in memory, and pages the same way.
+      expect((await list('sort=name&pageSize=2&pageNumber=1')).ids).toEqual([
+        p1,
+        p2,
+      ]);
+      expect((await list('sort=name&pageSize=2&pageNumber=2')).ids).toEqual([
+        p3,
+      ]);
     });
   });
 });

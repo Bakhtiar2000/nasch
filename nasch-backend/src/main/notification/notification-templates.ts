@@ -6,6 +6,8 @@ export interface OrderMessageData {
   total: string;
   status?: string;
   reason?: string;
+  /** A signed link to the order page, when one could be made. */
+  link?: string;
 }
 
 export const TEMPLATES = [
@@ -92,7 +94,92 @@ const SUBJECT: Record<
   ]),
 ) as never;
 
+/** A back-in-stock alert: the customer asked for it, so it is not promotional. */
+export interface StockMessageData {
+  name: string;
+  product: string;
+  link: string;
+}
+
+/** The newsletter double opt-in email. */
+export interface ConfirmMessageData {
+  link: string;
+}
+
+/** A reminder about a basket left behind (promotional: consent-checked). */
+export interface CartMessageData {
+  name: string;
+  items: number;
+  link: string;
+  /** Required on email: every promotional email carries it. */
+  unsubscribe?: string;
+}
+
+export type MessageData =
+  OrderMessageData | StockMessageData | ConfirmMessageData | CartMessageData;
+
+export const CART_REMINDER = 'CART_REMINDER';
+
+function cartMessage(lang: Lang, d: CartMessageData) {
+  const off = d.unsubscribe
+    ? lang === 'bn'
+      ? `\nএমন বার্তা আর চান না? ${d.unsubscribe}`
+      : `\nNo more messages like this: ${d.unsubscribe}`
+    : '';
+  return lang === 'bn'
+    ? {
+        subject: 'আপনার ঝুড়িতে কিছু অপেক্ষা করছে',
+        text: `${d.name}, আপনার ঝুড়িতে ${new Intl.NumberFormat('bn-BD').format(d.items)}টি পণ্য রয়ে গেছে। দেখে নিন: ${d.link}${off}`,
+      }
+    : {
+        subject: 'Something is waiting in your basket',
+        text: `${d.name}, you left ${d.items} item${d.items === 1 ? '' : 's'} in your basket. Pick up where you left off: ${d.link}${off}`,
+      };
+}
+
+export const NEWSLETTER_CONFIRM = 'NEWSLETTER_CONFIRM';
+
+function confirmMessage(lang: Lang, d: ConfirmMessageData) {
+  return lang === 'bn'
+    ? {
+        subject: 'NASCH নিউজলেটার নিশ্চিত করুন',
+        text: `NASCH-এর খবর ও অফার পেতে নিচের লিংকে গিয়ে নিশ্চিত করুন। আপনি না চাইলে কিছু করতে হবে না; লিংকটি ৪৮ ঘণ্টা কাজ করবে।\n${d.link}`,
+      }
+    : {
+        subject: 'Confirm your NASCH newsletter',
+        text: `Confirm that you would like news and offers from NASCH by opening this link. If you did not ask for this, do nothing; the link works for 48 hours.\n${d.link}`,
+      };
+}
+
+export const STOCK_TEMPLATE = 'BACK_IN_STOCK';
+
+function stockMessage(lang: Lang, d: StockMessageData) {
+  return lang === 'bn'
+    ? {
+        subject: `${d.product} আবার পাওয়া যাচ্ছে`,
+        text: `${d.name}, আপনি যেটির অপেক্ষায় ছিলেন সেই ${d.product} আবার পাওয়া যাচ্ছে। সীমিত পরিমাণ।\nদেখুন: ${d.link}`,
+      }
+    : {
+        subject: `${d.product} is back`,
+        text: `${d.name}, ${d.product} is back in stock. Quantities are limited.\nSee it: ${d.link}`,
+      };
+}
+
 export function renderMessage(
+  template: string,
+  lang: Lang,
+  data: MessageData,
+): { subject: string; text: string } {
+  if (template === STOCK_TEMPLATE)
+    return stockMessage(lang, data as StockMessageData);
+  if (template === NEWSLETTER_CONFIRM)
+    return confirmMessage(lang, data as ConfirmMessageData);
+  if (template === CART_REMINDER)
+    return cartMessage(lang, data as CartMessageData);
+  return renderOrderMessage(template, lang, data as OrderMessageData);
+}
+
+function renderOrderMessage(
   template: string,
   lang: Lang,
   data: OrderMessageData,
@@ -100,7 +187,11 @@ export function renderMessage(
   if (!(TEMPLATES as readonly string[]).includes(template))
     throw new Error(`Unknown notification template "${template}"`);
   const t = template as Template;
-  return { subject: SUBJECT[t][lang](data), text: LINES[t][lang](data) };
+  const text = LINES[t][lang](data);
+  const link = data.link
+    ? `\n${lang === 'bn' ? 'অর্ডার দেখুন' : 'View your order'}: ${data.link}`
+    : '';
+  return { subject: SUBJECT[t][lang](data), text: text + link };
 }
 
 /** Retry schedule: 1 min, 5 min, 30 min, 2 h, then give up. */

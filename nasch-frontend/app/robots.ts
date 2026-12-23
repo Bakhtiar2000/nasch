@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { absolute } from "@/lib/seo";
 
 /** Keep private and transactional pages out of search; the shop itself is open. */
 export default function robots(): MetadataRoute.Robots {
@@ -18,9 +19,14 @@ export default function robots(): MetadataRoute.Robots {
         "/account",
         "/en/account",
         "/track",
+        "/newsletter/",
+        "/en/newsletter/",
         "/en/track",
         "/backend/",
+        "/search",
+        "/en/search",
       ],
     },
+    sitemap: absolute("/sitemap.xml"),
   };
 }

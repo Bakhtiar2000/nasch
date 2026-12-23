@@ -1,0 +1,77 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+/** What a browser may report. Money and leads are recorded by the server. */
+export const BROWSER_EVENTS = [
+  'page_view',
+  'view_item_list',
+  'view_item',
+  'search',
+  'select_item',
+  'add_to_wishlist',
+  'add_to_cart',
+  'remove_from_cart',
+  'view_cart',
+  'begin_checkout',
+  'add_shipping_info',
+  'add_payment_info',
+] as const;
+export type BrowserEvent = (typeof BROWSER_EVENTS)[number];
+
+const BROWSER_ID = /^[0-9a-f]{32}$/;
+
+export class TouchDto {
+  @IsOptional() @IsString() @MaxLength(200) source?: string;
+  @IsOptional() @IsString() @MaxLength(200) medium?: string;
+  @IsOptional() @IsString() @MaxLength(200) campaign?: string;
+  @IsOptional() @IsString() @MaxLength(200) content?: string;
+  @IsOptional() @IsString() @MaxLength(200) term?: string;
+  @IsOptional() @IsString() @MaxLength(2000) referrer?: string;
+  @IsOptional() @IsString() @MaxLength(2000) landingPath?: string;
+  @IsOptional() @IsString() @MaxLength(40) at?: string;
+}
+
+/** Sent with the order: who this browser is and how it got here. */
+export class AttributionDto {
+  @IsOptional() @Matches(BROWSER_ID) visitorId?: string;
+  @IsOptional() @Matches(BROWSER_ID) sessionId?: string;
+  @IsOptional() @ValidateNested() @Type(() => TouchDto) first?: TouchDto;
+  @IsOptional() @ValidateNested() @Type(() => TouchDto) last?: TouchDto;
+}
+
+export class BrowserEventDto {
+  @IsIn(BROWSER_EVENTS) name: BrowserEvent;
+  @IsOptional() @IsString() @MaxLength(2000) path?: string;
+  @IsOptional() @IsIn(['bn', 'en']) locale?: 'bn' | 'en';
+  @IsOptional() @IsUUID() productId?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(999) quantity?: number;
+  @IsOptional() @IsString() @MaxLength(100) searchTerm?: string;
+  @IsOptional() @IsString() @MaxLength(100) listName?: string;
+}
+
+export class EventBatchDto {
+  @Matches(BROWSER_ID) visitorId: string;
+  @Matches(BROWSER_ID) sessionId: string;
+  /** The session's last touch, stamped on every event for funnel filters. */
+  @IsOptional() @ValidateNested() @Type(() => TouchDto) touch?: TouchDto;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => BrowserEventDto)
+  events: BrowserEventDto[];
+}

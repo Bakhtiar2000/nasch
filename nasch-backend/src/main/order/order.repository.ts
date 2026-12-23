@@ -4,7 +4,14 @@ import { randomUUID } from 'crypto';
 import { Prisma, type OrderStatus } from 'src/generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { claimStock, restoreStock } from 'src/main/inventory/stock-ledger';
+import {
+  claimCapacity,
+  releaseCapacity,
+  type CapacityClaim,
+} from 'src/main/capacity/capacity-ledger';
+import { asDbDate } from 'src/common/dhaka-time';
 import type { Money } from 'src/utils/money';
+import { ALLOWED_WHILE_HELD, endsHold, HOLDABLE } from './order-status';
 
 export interface PlacementLine {
   variantId: string;
@@ -14,6 +21,7 @@ export interface PlacementLine {
   sku: string;
   imageUrl: string | null;
   unitPrice: Money;
+  campaignId: string | null;
   quantity: number;
   lineTotal: Money;
   madeToOrder: boolean;
@@ -36,9 +44,17 @@ export interface Placement {
   total: Money;
   notes: string | null;
   locale: 'bn' | 'en';
+  deliveryDate: string | null;
+  capacity: CapacityClaim[];
   coupon: { id: string; code: string; guestKey: string | null } | null;
   lines: PlacementLine[];
   cartId: string | null;
+  /** M-42: where the customer came from (normalised by AnalyticsService). */
+  attribution: Prisma.InputJsonValue | undefined;
+  trafficSource: string | null;
+  trafficMedium: string | null;
+  trafficCampaign: string | null;
+  visitorKey: string | null;
 }
 
 export const orderInclude = {
@@ -84,12 +100,14 @@ export class OrderRepository {
 
   async list(filter: {
     status?: OrderStatus;
+    held?: boolean;
     searchTerm?: string;
     skip: number;
     take: number;
   }) {
     const where: Prisma.OrderWhereInput = {
       ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.held ? { heldAt: { not: null } } : {}),
       ...(filter.searchTerm
         ? {
             OR: [
@@ -121,6 +139,99 @@ export class OrderRepository {
       this.prisma.order.count({ where }),
     ]);
     return { rows, total };
+  }
+
+  /** A staff note on the timeline: append-only like every event, never shown to the customer. */
+  /** Puts a hold on an order that has none and has not left; false if it moved. */
+  placeHold(orderId: string, actorId: string, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: orderId, heldAt: null, status: { in: [...HOLDABLE] } },
+        data: { holdReason: reason, heldAt: new Date(), heldById: actorId },
+      });
+      if (count !== 1) return false;
+      await tx.orderEvent.create({
+        data: {
+          orderId,
+          type: 'HOLD_PLACED',
+          actorType: 'STAFF',
+          actorId,
+          note: reason,
+        },
+      });
+      return true;
+    });
+  }
+
+  /** Takes the hold off; false if there was none. */
+  releaseHold(orderId: string, actorId: string, note: string | null) {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id: orderId, heldAt: { not: null } },
+        data: { holdReason: null, heldAt: null, heldById: null },
+      });
+      if (count !== 1) return false;
+      await tx.orderEvent.create({
+        data: {
+          orderId,
+          type: 'HOLD_RELEASED',
+          actorType: 'STAFF',
+          actorId,
+          note,
+        },
+      });
+      return true;
+    });
+  }
+
+  addNote(orderId: string, actorId: string, note: string) {
+    return this.prisma.orderEvent.create({
+      data: { orderId, type: 'NOTE', actorType: 'STAFF', actorId, note },
+    });
+  }
+
+  /** Orders placed in [from, to) for a spreadsheet, oldest first. */
+  forExport(filter: {
+    status?: OrderStatus;
+    from: Date;
+    to: Date;
+    take: number;
+  }) {
+    return this.prisma.order.findMany({
+      where: {
+        placedAt: { gte: filter.from, lt: filter.to },
+        ...(filter.status ? { status: filter.status } : {}),
+      },
+      orderBy: { placedAt: 'asc' },
+      take: filter.take,
+      select: {
+        orderNumber: true,
+        placedAt: true,
+        status: true,
+        paymentMethod: true,
+        paymentStatus: true,
+        customerName: true,
+        customerPhone: true,
+        customerEmail: true,
+        subtotal: true,
+        discountTotal: true,
+        deliveryFee: true,
+        total: true,
+        currency: true,
+        couponCode: true,
+        deliveryDate: true,
+        items: { select: { sku: true, quantity: true } },
+        shippingAddress: true,
+      },
+    });
+  }
+
+  /** Thana and district names for addresses that store only ids. */
+  thanaNames(ids: string[]) {
+    return this.prisma.thana.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true, district: { select: { name: true } } },
+    });
   }
 
   /**
@@ -162,7 +273,13 @@ export class OrderRepository {
           shippingAddress: p.shippingAddress,
           notes: p.notes,
           locale: p.locale,
+          deliveryDate: p.deliveryDate ? asDbDate(p.deliveryDate) : null,
           idempotencyKey: p.idempotencyKey,
+          attribution: p.attribution,
+          trafficSource: p.trafficSource,
+          trafficMedium: p.trafficMedium,
+          trafficCampaign: p.trafficCampaign,
+          visitorKey: p.visitorKey,
           items: {
             create: p.lines.map((l) => ({
               variantId: l.variantId,
@@ -172,6 +289,7 @@ export class OrderRepository {
               sku: l.sku,
               imageUrl: l.imageUrl,
               unitPrice: l.unitPrice,
+              campaignId: l.campaignId,
               quantity: l.quantity,
               lineTotal: l.lineTotal,
             })),
@@ -193,6 +311,9 @@ export class OrderRepository {
         .sort((a, b) => a.variantId.localeCompare(b.variantId));
       for (const l of stocked)
         await claimStock(tx, l.variantId, l.quantity, orderId, l.productName);
+
+      if (p.deliveryDate && p.capacity.length)
+        await claimCapacity(tx, orderId, p.deliveryDate, p.capacity);
 
       if (p.coupon) {
         const who = p.userId ?? p.coupon.guestKey ?? 'anonymous';
@@ -259,9 +380,20 @@ export class OrderRepository {
     note: string | null,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      // Compare-and-set on the hold too: a hold placed after the caller read
+      // the order still stops a move a held order may not make (D-57).
       const { count } = await tx.order.updateMany({
-        where: { id, status: from },
-        data: { status: to },
+        where: {
+          id,
+          status: from,
+          ...(ALLOWED_WHILE_HELD.includes(to) ? {} : { heldAt: null }),
+        },
+        data: {
+          status: to,
+          ...(endsHold(to)
+            ? { holdReason: null, heldAt: null, heldById: null }
+            : {}),
+        },
       });
       if (count !== 1) return false;
       await tx.orderEvent.create({
@@ -281,6 +413,7 @@ export class OrderRepository {
           a.variantId.localeCompare(b.variantId),
         ))
           await restoreStock(tx, i.variantId, i.quantity, id, actor.id);
+        await releaseCapacity(tx, id);
         // A cancelled order frees its coupon use.
         const used = await tx.couponRedemption.findUnique({
           where: { orderId: id },

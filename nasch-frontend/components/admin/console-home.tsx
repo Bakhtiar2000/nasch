@@ -8,7 +8,7 @@ export function ConsoleHome() {
   const user = useAppSelector((s) => s.auth.user);
   if (!user) return null;
   return (
-    <main className="space-y-4">
+    <div className="space-y-4">
       <h1 className="font-display text-3xl font-semibold">{t.admin.title}</h1>
       <p>
         {t.admin.welcome} <strong>{user.fullName}</strong>
@@ -34,6 +34,6 @@ export function ConsoleHome() {
           <p>{t.admin.none}</p>
         )}
       </section>
-    </main>
+    </div>
   );
 }

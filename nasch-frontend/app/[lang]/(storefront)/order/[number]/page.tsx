@@ -5,11 +5,21 @@ import { WithStore } from "@/components/store-provider";
 
 export const metadata: Metadata = { robots: { index: false } };
 
-async function Content({ params }: PageProps<"/[lang]/order/[number]">) {
+async function Content({
+  params,
+  searchParams,
+}: PageProps<"/[lang]/order/[number]">) {
   const { number } = await params;
+  const { t } = await searchParams;
+  // The signed link from the order SMS; anything else is ignored.
+  const token =
+    typeof t === "string" && /^[A-Za-z0-9_-]{22}$/.test(t) ? t : undefined;
   return (
     <WithStore>
-      <OrderPanel number={decodeURIComponent(number).toUpperCase()} />
+      <OrderPanel
+        number={decodeURIComponent(number).toUpperCase()}
+        token={token}
+      />
     </WithStore>
   );
 }

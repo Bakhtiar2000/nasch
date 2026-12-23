@@ -19,6 +19,7 @@ import { resolveLocale } from 'src/common/translation';
 import sendResponse from 'src/utils/sendResponse';
 import { SaveCollectionDto } from './collection.dto';
 import { CollectionService } from './collection.service';
+import { Revalidates } from 'src/main/revalidation/revalidation';
 
 const ok = (
   res: Response,
@@ -27,6 +28,7 @@ const ok = (
   status = HttpStatus.OK,
 ) => sendResponse(res, { statusCode: status, success: true, message, data });
 
+@Revalidates('catalogue')
 @Controller()
 export class CollectionController {
   constructor(private readonly collections: CollectionService) {}

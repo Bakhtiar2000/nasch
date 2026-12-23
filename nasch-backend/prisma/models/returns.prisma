@@ -1,0 +1,61 @@
+// M-27: returns and refunds. A return is the only road to RETURNED/REFUNDED.
+
+model ReturnRequest {
+  id             String       @id @default(uuid())
+  orderId        String
+  status         ReturnStatus @default(REQUESTED)
+  reason         ReturnReason
+  note           String?
+  // Opened by the customer (their user id) or by staff for a failed delivery.
+  openedBy       String?
+  openedByStaff  Boolean      @default(false)
+  refundDelivery Boolean      @default(false)
+  decisionNote   String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  order   Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  items   ReturnItem[]
+  refunds Refund[]
+
+  @@index([orderId])
+  @@index([status, createdAt])
+  @@map("return_requests")
+}
+
+model ReturnItem {
+  id          String  @id @default(uuid())
+  returnId    String
+  orderItemId String
+  quantity    Int
+  // Decided on receipt: perishables are written off, never put back on sale.
+  restocked   Boolean @default(false)
+
+  returnRequest ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItem     OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@unique([returnId, orderItemId])
+  @@index([orderItemId])
+  @@map("return_items")
+}
+
+model Refund {
+  id          String       @id @default(uuid())
+  orderId     String
+  returnId    String?
+  amount      Decimal      @db.Decimal(12, 2)
+  currency    String       @default("BDT")
+  method      RefundMethod
+  status      RefundStatus @default(PENDING)
+  reference   String?
+  recordedBy  String?
+  completedAt DateTime?
+  createdAt   DateTime     @default(now())
+
+  returnRequest ReturnRequest? @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  order         Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([status, completedAt])
+  @@map("refunds")
+}

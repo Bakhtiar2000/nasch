@@ -20,6 +20,8 @@ export interface ProductVariantView {
   price: string;
   compareAtPrice: string | null;
   onSale: boolean;
+  /** Set when a campaign priced it: when the price goes back. */
+  saleEndsAt: string | null;
   inStock: boolean;
   lowStock: boolean;
   weightGrams: number;
@@ -49,6 +51,38 @@ export interface ProductDetail extends ProductCard {
     values: string[];
   }[];
   breadcrumb: { slug: string; name: string }[];
+  /** Approved reviews only; `average` is a 2-decimal string, null with none. */
+  rating: { average: string | null; count: number };
+}
+
+export interface ReviewSummary {
+  average: string | null;
+  count: number;
+  distribution: Record<string, number>;
+}
+
+/** A published review as anyone sees it: first name and initial only. */
+export interface PublicReview {
+  id: string;
+  rating: number;
+  title: string | null;
+  body: string;
+  locale: string;
+  author: string;
+  verified: boolean;
+  createdAt: string;
+}
+
+/** The signed-in customer's own review, whatever its state. */
+export interface MyReview {
+  id: string;
+  rating: number;
+  title: string | null;
+  body: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  decisionNote: string | null;
+  verified: boolean;
+  createdAt: string;
 }
 
 export interface CategoryNode {
@@ -87,4 +121,10 @@ export interface CollectionView {
   description: string | null;
   imageUrl: string | null;
   productCount?: number;
+  /** The campaign running on it (detail view only). */
+  campaign?: {
+    discountType: "PERCENT" | "FIXED";
+    discountValue: string;
+    endsAt: string;
+  } | null;
 }

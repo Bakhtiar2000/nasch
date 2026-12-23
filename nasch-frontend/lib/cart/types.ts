@@ -36,6 +36,9 @@ export interface Quote {
   total: string;
   coupon: { applied: boolean; code: string; message: string | null } | null;
   canCheckout: boolean;
+  needsDeliveryDate: boolean;
+  /** Dhaka calendar days the kitchen can still make this basket for. */
+  deliveryDates: string[];
 }
 
 export interface OrderItem {
@@ -61,6 +64,7 @@ export interface OrderView {
   deliveryFee: string;
   total: string;
   couponCode: string | null;
+  deliveryDate: string | null;
   customerName: string;
   customerPhone: string;
   shippingAddress: {
@@ -80,4 +84,30 @@ export interface Place {
   id: string;
   name: string;
   nameBn: string | null;
+}
+
+export interface ReturnView {
+  id: string;
+  orderId: string;
+  status: "REQUESTED" | "APPROVED" | "REJECTED" | "RECEIVED" | "COMPLETED";
+  reason: string;
+  note: string | null;
+  decisionNote: string | null;
+  openedByStaff: boolean;
+  refundDelivery: boolean;
+  createdAt: string;
+  items: {
+    id: string;
+    orderItemId: string;
+    quantity: number;
+    restocked: boolean;
+  }[];
+  refunds?: {
+    id: string;
+    amount: string;
+    method: string;
+    reference: string | null;
+    status: string;
+    createdAt: string;
+  }[];
 }

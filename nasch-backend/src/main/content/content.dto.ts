@@ -1,0 +1,176 @@
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+import { BannerPlacement, ContentKind } from 'src/generated/prisma';
+import { SLUG_PATTERN } from 'src/main/category/category.dto';
+import { HOME_SECTIONS, MAX_BLOCKS } from './content-rules';
+
+const trim = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  );
+const lower = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  );
+/** Empty text clears an optional field. */
+const blankToNull = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim() === '' ? null : value,
+  );
+
+// Block contents are checked by `cleanBlocks` in the service: their shape
+// depends on the type, and images must be in this deployment's media bucket.
+
+export class CreateContentDto {
+  @IsEnum(ContentKind) kind: ContentKind;
+  @lower() @IsString() @MaxLength(80) @Matches(SLUG_PATTERN) slug: string;
+  @trim() @IsString() @MinLength(1) @MaxLength(160) titleBn: string;
+  @trim() @IsString() @MinLength(1) @MaxLength(160) titleEn: string;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(300) summaryBn?:
+    string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(300) summaryEn?:
+    string | null;
+  @IsArray() @ArrayMaxSize(MAX_BLOCKS) blocksBn: unknown[];
+  @IsArray() @ArrayMaxSize(MAX_BLOCKS) blocksEn: unknown[];
+  @IsOptional() @blankToNull() @IsString() @MaxLength(1000) coverUrl?:
+    string | null;
+  @IsOptional() @IsBoolean() showInFooter?: boolean;
+}
+
+export class UpdateContentDto {
+  @IsOptional()
+  @lower()
+  @IsString()
+  @MaxLength(80)
+  @Matches(SLUG_PATTERN)
+  slug?: string;
+  @IsOptional()
+  @trim()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  titleBn?: string;
+  @IsOptional()
+  @trim()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  titleEn?: string;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(300) summaryBn?:
+    string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(300) summaryEn?:
+    string | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(MAX_BLOCKS) blocksBn?: unknown[];
+  @IsOptional() @IsArray() @ArrayMaxSize(MAX_BLOCKS) blocksEn?: unknown[];
+  @IsOptional() @blankToNull() @IsString() @MaxLength(1000) coverUrl?:
+    string | null;
+  @IsOptional() @IsBoolean() showInFooter?: boolean;
+}
+
+export class ContentListQueryDto {
+  @IsOptional() @IsEnum(ContentKind) kind?: ContentKind;
+}
+
+export class PublishContentDto {
+  /** Omit to publish now; a future moment schedules it. */
+  @IsOptional() @IsDateString() publishAt?: string;
+}
+
+export class PostsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  pageNumber?: number;
+  /** The storefront sends the language with every read (resolveLocale). */
+  @IsOptional() @IsString() lang?: string;
+}
+
+export class CreateBannerDto {
+  @IsEnum(BannerPlacement) placement: BannerPlacement;
+  @trim() @IsString() @MinLength(1) @MaxLength(120) titleBn: string;
+  @trim() @IsString() @MinLength(1) @MaxLength(120) titleEn: string;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(300) textBn?:
+    string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(300) textEn?:
+    string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(40) ctaBn?: string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(40) ctaEn?: string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(500) href?: string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(1000) imageUrl?:
+    string | null;
+  @IsOptional() @blankToNull() @IsDateString() startsAt?: string | null;
+  @IsOptional() @blankToNull() @IsDateString() endsAt?: string | null;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(1000) sortOrder?: number;
+}
+
+export class UpdateBannerDto {
+  @IsOptional() @IsEnum(BannerPlacement) placement?: BannerPlacement;
+  @IsOptional()
+  @trim()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  titleBn?: string;
+  @IsOptional()
+  @trim()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  titleEn?: string;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(300) textBn?:
+    string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(300) textEn?:
+    string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(40) ctaBn?: string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(40) ctaEn?: string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(500) href?: string | null;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(1000) imageUrl?:
+    string | null;
+  @IsOptional() @blankToNull() @IsDateString() startsAt?: string | null;
+  @IsOptional() @blankToNull() @IsDateString() endsAt?: string | null;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(1000) sortOrder?: number;
+}
+
+export class HomeSectionDto {
+  @IsIn(HOME_SECTIONS) key: string;
+  @IsBoolean() isActive: boolean;
+}
+
+export class HomeSectionsDto {
+  @IsArray()
+  @ArrayMaxSize(HOME_SECTIONS.length)
+  @ValidateNested({ each: true })
+  @Type(() => HomeSectionDto)
+  sections: HomeSectionDto[];
+}
+
+export class CreateRedirectDto {
+  @trim() @IsString() @MinLength(2) @MaxLength(300) fromPath: string;
+  @trim() @IsString() @MinLength(1) @MaxLength(500) toPath: string;
+  @IsOptional() @IsBoolean() permanent?: boolean;
+}
+
+export class RedirectLookupDto {
+  @IsString() @MinLength(1) @MaxLength(600) path: string;
+  @IsOptional() @IsString() lang?: string;
+}

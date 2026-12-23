@@ -14,11 +14,18 @@ import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
+  useAddOrderNoteMutation,
   useAdminOrderQuery,
   useAdminOrdersQuery,
+  useBulkStatusMutation,
   useChangeOrderStatusMutation,
+  useExportOrdersMutation,
   useRecordCashMutation,
+  useHoldOrderMutation,
+  useReleaseHoldMutation,
 } from "@/lib/store/ops-api";
+import { StaffReturnForm } from "@/components/admin/returns-desk";
+import { methodLabel } from "@/lib/payment-labels";
 
 const STATUSES = [
   "PENDING",
@@ -46,17 +53,110 @@ const when = (iso: string) =>
     timeZone: "Asia/Dhaka",
   });
 
+/** Today's Dhaka calendar date, `YYYY-MM-DD`. */
+const dhakaToday = () =>
+  new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
+
+/** Statuses staff move many orders to at once; the server still checks each. */
+const BULK_TARGETS = [
+  "CONFIRMED",
+  "PROCESSING",
+  "READY_TO_SHIP",
+  "SHIPPED",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+];
+
+function ExportOrders({ status }: { status: string }) {
+  const [from, setFrom] = useState(dhakaToday);
+  const [to, setTo] = useState(dhakaToday);
+  const [run, state] = useExportOrdersMutation();
+  const [message, setMessage] = useState<string | null>(null);
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setMessage(null);
+        void run({ from, to, ...(status ? { status } : {}) })
+          .unwrap()
+          .then((csv) => {
+            const url = URL.createObjectURL(
+              new Blob([csv], { type: "text/csv;charset=utf-8" }),
+            );
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `nasch-orders-${from}-to-${to}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+          })
+          .catch((err) => setMessage(apiMessage(err, "Could not export")));
+      }}
+    >
+      <label className="space-y-1">
+        <span className="block text-cocoa/70">From (Dhaka day)</span>
+        <Input
+          type="date"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+      </label>
+      <label className="space-y-1">
+        <span className="block text-cocoa/70">To</span>
+        <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+      </label>
+      <Button type="submit" variant="outline" disabled={state.isLoading}>
+        Export CSV
+      </Button>
+      {message ? (
+        <p role="alert" className="w-full text-burgundy">
+          {message}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
 export function OrderList() {
   const { locale } = useLocale();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
+  const [heldOnly, setHeldOnly] = useState(false);
   const { data, isLoading, isError, error } = useAdminOrdersQuery({
     page,
     status: status || undefined,
     q: term || undefined,
+    held: heldOnly || undefined,
   });
+  const user = useAppSelector((s) => s.auth.user);
+  const may = can(user, "orders.manage");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [target, setTarget] = useState(BULK_TARGETS[0]);
+  const [bulk, bulkState] = useBulkStatusMutation();
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const toggle = (id: string) =>
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const applyBulk = async () => {
+    setOutcome(null);
+    try {
+      const r = await bulk({ ids: picked, status: target }).unwrap();
+      const why = r.results
+        .filter((x) => !x.ok)
+        .map((x) => {
+          const n = data?.data.find((o) => o.id === x.id)?.orderNumber ?? x.id;
+          return `${n}: ${x.message ?? "not moved"}`;
+        });
+      setOutcome(
+        `${r.updated} moved to ${label(target)}` +
+          (r.failed ? `; ${r.failed} not moved (${why.join("; ")})` : ""),
+      );
+      setPicked(r.results.filter((x) => !x.ok).map((x) => x.id));
+    } catch (e) {
+      setOutcome(apiMessage(e, "Could not update the orders"));
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -92,10 +192,61 @@ export function OrderList() {
             </option>
           ))}
         </Select>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={heldOnly}
+            onChange={(e) => {
+              setHeldOnly(e.target.checked);
+              setPage(1);
+            }}
+          />
+          On hold only
+        </label>
         <Button type="submit" variant="outline">
           Search
         </Button>
       </form>
+      <ExportOrders status={status} />
+      {may && picked.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-biscuit bg-ivory p-3 text-sm">
+          <span>{picked.length} selected</span>
+          <Select
+            aria-label="Move selected to"
+            className="w-48"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+          >
+            {BULK_TARGETS.map((s) => (
+              <option key={s} value={s}>
+                {label(s)}
+              </option>
+            ))}
+          </Select>
+          <Button
+            type="button"
+            size="sm"
+            disabled={bulkState.isLoading}
+            onClick={() => void applyBulk()}
+          >
+            Move selected
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setPicked([])}
+          >
+            Clear
+          </Button>
+        </div>
+      ) : null}
+      {outcome ? (
+        <p role="status" className="text-sm">
+          {outcome}
+        </p>
+      ) : null}
       {isLoading ? <p role="status">Loading…</p> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
@@ -107,6 +258,11 @@ export function OrderList() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-biscuit text-cocoa/70">
               <tr>
+                {may ? (
+                  <th className="w-8">
+                    <span className="sr-only">Select</span>
+                  </th>
+                ) : null}
                 <th className="py-2">Order</th>
                 <th>Customer</th>
                 <th>Placed</th>
@@ -117,6 +273,17 @@ export function OrderList() {
             <tbody>
               {data.data.map((o) => (
                 <tr key={o.id} className="border-b border-biscuit/60">
+                  {may ? (
+                    <td>
+                      <input
+                        type="checkbox"
+                        className="size-4"
+                        aria-label={`Select ${o.orderNumber}`}
+                        checked={picked.includes(o.id)}
+                        onChange={() => toggle(o.id)}
+                      />
+                    </td>
+                  ) : null}
                   <td className="py-2">
                     <Link
                       href={localePath(locale, `/admin/orders/${o.id}`)}
@@ -132,8 +299,9 @@ export function OrderList() {
                     </span>
                   </td>
                   <td>{when(o.placedAt)}</td>
-                  <td>
+                  <td className="space-x-1">
                     <Badge>{label(o.status)}</Badge>
+                    {o.heldAt ? <Badge>On hold</Badge> : null}
                   </td>
                   <td className="text-end">{formatMoney(o.total, "en")}</td>
                 </tr>
@@ -177,6 +345,12 @@ export function OrderDetail({ id }: { id: string }) {
   const { data: o, isLoading, isError, error } = useAdminOrderQuery(id);
   const [change, { isLoading: saving }] = useChangeOrderStatusMutation();
   const [cash, cashState] = useRecordCashMutation();
+  const [hold, holdState] = useHoldOrderMutation();
+  const [release, releaseState] = useReleaseHoldMutation();
+  const [holdReason, setHoldReason] = useState("");
+  const [addNote, noteState] = useAddOrderNoteMutation();
+  const [staffNote, setStaffNote] = useState("");
+  const { locale } = useLocale();
   const [ref, setRef] = useState("");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -203,7 +377,16 @@ export function OrderDetail({ id }: { id: string }) {
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-semibold">{o.orderNumber}</h1>
-        <Badge>{label(o.status)}</Badge>
+        <div className="flex items-center gap-3">
+          <Link
+            className="text-sm underline"
+            href={localePath(locale, `/admin/orders/${id}/print`)}
+          >
+            Invoice &amp; packing slip
+          </Link>
+          {o.heldAt ? <Badge>On hold</Badge> : null}
+          <Badge>{label(o.status)}</Badge>
+        </div>
       </div>
       <div className="grid gap-6 text-sm sm:grid-cols-3">
         <div>
@@ -226,9 +409,14 @@ export function OrderDetail({ id }: { id: string }) {
         <div>
           <h2 className="mb-1 font-medium">Payment</h2>
           <p>
-            {label(o.paymentMethod)} · {label(o.paymentStatus)}
+            {methodLabel(o.paymentMethod)} · {label(o.paymentStatus)}
           </p>
           {o.couponCode ? <p>Coupon {o.couponCode}</p> : null}
+          {o.deliveryDate ? (
+            <p className="font-medium">
+              Deliver on {o.deliveryDate.slice(0, 10)}
+            </p>
+          ) : null}
           {o.notes ? (
             <p className="mt-1 text-cocoa/70">Note: {o.notes}</p>
           ) : null}
@@ -289,6 +477,71 @@ export function OrderDetail({ id }: { id: string }) {
           </tr>
         </tfoot>
       </table>
+
+      {o.heldAt ? (
+        <section
+          className="space-y-2 rounded-lg border border-burgundy/40 bg-ivory p-5"
+          aria-labelledby="held"
+        >
+          <h2 id="held" className="font-medium">
+            On hold
+          </h2>
+          <p className="text-sm">{o.holdReason}</p>
+          <p className="text-xs text-cocoa/70">
+            Since {when(o.heldAt)}. It can be confirmed, cancelled or rejected,
+            but not made up or sent until the hold is released. The customer
+            does not see this.
+          </p>
+          {may ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={releaseState.isLoading}
+              onClick={() => {
+                setMessage(null);
+                release({ id })
+                  .unwrap()
+                  .catch((err) =>
+                    setMessage(apiMessage(err, "Could not release the hold")),
+                  );
+              }}
+            >
+              Release hold
+            </Button>
+          ) : null}
+        </section>
+      ) : may && o.canHold ? (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          aria-label="Put on hold"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setMessage(null);
+            hold({ id, reason: holdReason.trim() })
+              .unwrap()
+              .then(() => setHoldReason(""))
+              .catch((err) =>
+                setMessage(apiMessage(err, "Could not put the order on hold")),
+              );
+          }}
+        >
+          <Input
+            className="max-w-md flex-1"
+            aria-label="Reason for the hold (staff only)"
+            placeholder="Why it waits: address check, suspected fake, customer reply…"
+            value={holdReason}
+            onChange={(e) => setHoldReason(e.target.value)}
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            disabled={holdState.isLoading || holdReason.trim().length < 3}
+          >
+            Put on hold
+          </Button>
+        </form>
+      ) : null}
 
       {may && o.nextStatuses?.length ? (
         <section
@@ -357,10 +610,48 @@ export function OrderDetail({ id }: { id: string }) {
         </form>
       ) : null}
 
+      {can(user, "returns.manage") &&
+      ["SHIPPED", "OUT_FOR_DELIVERY", "DELIVERED"].includes(o.status) ? (
+        <StaffReturnForm order={o} />
+      ) : null}
+
       {message ? (
         <p role="alert" className="text-sm text-burgundy">
           {message}
         </p>
+      ) : null}
+
+      {may ? (
+        <form
+          className="flex flex-wrap items-start gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (staffNote.trim().length < 2) return;
+            void addNote({ id, note: staffNote.trim() })
+              .unwrap()
+              .then(() => setStaffNote(""))
+              .catch((err) =>
+                setMessage(apiMessage(err, "Could not add the note")),
+              );
+          }}
+        >
+          <Textarea
+            aria-label="Staff note (never shown to the customer)"
+            placeholder="Staff note (never shown to the customer)"
+            rows={2}
+            className="max-w-xl"
+            value={staffNote}
+            onChange={(e) => setStaffNote(e.target.value)}
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            disabled={noteState.isLoading || staffNote.trim().length < 2}
+          >
+            Add note
+          </Button>
+        </form>
       ) : null}
 
       <section aria-labelledby="tl">

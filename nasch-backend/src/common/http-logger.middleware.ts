@@ -1,5 +1,6 @@
 import { Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
+import { recordRequest } from './metrics';
 import { redactUrl } from './redact';
 
 /**
@@ -14,7 +15,8 @@ import { redactUrl } from './redact';
  * The URL goes through `redactUrl` because one route carries a bearer token in
  * its path — see `redact.ts`.
  *
- * Logged on `finish`, so the status and duration are the real ones.
+ * Logged on `finish`, so the status and duration are the real ones. The same
+ * numbers feed the request metrics (`metrics.ts`), labelled by route pattern.
  */
 @Injectable()
 export class HttpLoggerMiddleware implements NestMiddleware {
@@ -27,6 +29,7 @@ export class HttpLoggerMiddleware implements NestMiddleware {
     res.on('finish', () => {
       const ms = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
       const { statusCode } = res;
+      recordRequest(req, statusCode, ms / 1000);
       const length = res.getHeader('content-length') ?? '-';
 
       const line = `${method} ${redactUrl(originalUrl)} ${statusCode} ${ms.toFixed(1)}ms ${String(length)}b ${req.ip ?? '-'}`;

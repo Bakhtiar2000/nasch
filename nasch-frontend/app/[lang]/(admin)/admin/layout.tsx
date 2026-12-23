@@ -11,7 +11,7 @@ export default function AdminLayout({
       fallback={<div className="h-16 border-b border-biscuit bg-ivory" />}
     >
       <SiteHeader />
-      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-10">
+      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 print:max-w-none print:p-0">
         <AdminGate>
           <AdminShell>{children}</AdminShell>
         </AdminGate>

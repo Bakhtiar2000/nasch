@@ -1,5 +1,5 @@
 import { baseApi, unwrap } from "./base-api";
-import type { OrderView } from "../cart/types";
+import type { OrderView, ReturnView } from "../cart/types";
 
 const cast = <T>() => unwrap as (r: unknown) => T;
 
@@ -14,6 +14,10 @@ export interface AdminOrder extends OrderView {
   customerEmail: string | null;
   notes: string | null;
   nextStatuses?: string[];
+  /** On hold (D-57): staff only, never in the customer's view. */
+  holdReason?: string | null;
+  heldAt?: string | null;
+  canHold?: boolean;
   events: {
     id?: string;
     type: string;
@@ -23,6 +27,13 @@ export interface AdminOrder extends OrderView {
     note?: string | null;
     createdAt: string;
   }[];
+}
+export interface AdminReturn extends ReturnView {
+  order: { orderNumber: string; customerName: string; status: string };
+}
+export interface AdminReturnDetail extends ReturnView {
+  order: Omit<OrderView, "shippingAddress" | "events">;
+  refundDue: string;
 }
 export interface Coupon {
   id: string;
@@ -59,18 +70,35 @@ export interface StockRow {
   isLow: boolean;
 }
 
+export interface CapacityRule {
+  id: string;
+  name: string;
+  scope: "PRODUCT" | "PRODUCT_TYPE" | "CATEGORY";
+  productId: string | null;
+  productTypeId: string | null;
+  categoryId: string | null;
+  dailyMax: number;
+  isActive: boolean;
+}
+export interface Blackout {
+  id: string;
+  date: string;
+  reason: string;
+}
+
 export const opsApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     adminOrders: b.query<
       { data: AdminOrder[]; meta: Meta },
-      { page: number; status?: string; q?: string }
+      { page: number; status?: string; q?: string; held?: boolean }
     >({
-      query: ({ page, status, q }) => {
+      query: ({ page, status, q, held }) => {
         const p = new URLSearchParams({
           pageNumber: String(page),
           pageSize: "20",
         });
         if (status) p.set("status", status);
+        if (held) p.set("held", "true");
         if (q) p.set("searchTerm", q);
         return `/admin/orders?${p}`;
       },
@@ -97,6 +125,24 @@ export const opsApi = baseApi.injectEndpoints({
       transformResponse: cast<AdminOrder>(),
       invalidatesTags: ["Orders"],
     }),
+    holdOrder: b.mutation<AdminOrder, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/admin/orders/${id}/hold`,
+        method: "POST",
+        body: { reason },
+      }),
+      transformResponse: cast<AdminOrder>(),
+      invalidatesTags: ["Orders"],
+    }),
+    releaseHold: b.mutation<AdminOrder, { id: string; note?: string }>({
+      query: ({ id, note }) => ({
+        url: `/admin/orders/${id}/release`,
+        method: "POST",
+        body: note ? { note } : {},
+      }),
+      transformResponse: cast<AdminOrder>(),
+      invalidatesTags: ["Orders"],
+    }),
     recordCash: b.mutation<AdminOrder, { id: string; reference: string }>({
       query: ({ id, reference }) => ({
         url: `/admin/orders/${id}/cash`,
@@ -105,6 +151,32 @@ export const opsApi = baseApi.injectEndpoints({
       }),
       transformResponse: cast<AdminOrder>(),
       invalidatesTags: ["Orders"],
+    }),
+    capacityRules: b.query<CapacityRule[], void>({
+      query: () => "/admin/capacity-rules",
+      transformResponse: cast<CapacityRule[]>(),
+      providesTags: ["Capacity"],
+    }),
+    saveCapacityRule: b.mutation<unknown, { id?: string; body: unknown }>({
+      query: ({ id, body }) => ({
+        url: id ? `/admin/capacity-rules/${id}` : "/admin/capacity-rules",
+        method: id ? "PUT" : "POST",
+        body,
+      }),
+      invalidatesTags: ["Capacity"],
+    }),
+    blackouts: b.query<Blackout[], void>({
+      query: () => "/admin/blackout-dates",
+      transformResponse: cast<Blackout[]>(),
+      providesTags: ["Capacity"],
+    }),
+    addBlackout: b.mutation<unknown, { date: string; reason: string }>({
+      query: (body) => ({ url: "/admin/blackout-dates", method: "POST", body }),
+      invalidatesTags: ["Capacity"],
+    }),
+    removeBlackout: b.mutation<unknown, string>({
+      query: (id) => ({ url: `/admin/blackout-dates/${id}`, method: "DELETE" }),
+      invalidatesTags: ["Capacity"],
     }),
     coupons: b.query<Coupon[], void>({
       query: () => "/admin/coupons",
@@ -136,8 +208,11 @@ export const opsApi = baseApi.injectEndpoints({
       query: (id) => ({ url: `/admin/shipping-rates/${id}`, method: "DELETE" }),
       invalidatesTags: ["Shipping"],
     }),
-    inventory: b.query<StockRow[], boolean>({
-      query: (low) => `/admin/inventory?low=${low}`,
+    inventory: b.query<StockRow[], { low: boolean; q: string }>({
+      query: ({ low, q }) => ({
+        url: "/admin/inventory",
+        params: { low: String(low), ...(q.trim() ? { q: q.trim() } : {}) },
+      }),
       transformResponse: cast<StockRow[]>(),
       providesTags: ["Inventory"],
     }),
@@ -152,6 +227,95 @@ export const opsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Inventory"],
     }),
+    returns: b.query<AdminReturn[], string>({
+      query: (status) => ({
+        url: "/admin/returns",
+        params: status ? { status } : {},
+      }),
+      transformResponse: cast<AdminReturn[]>(),
+      providesTags: ["Returns"],
+    }),
+    adminReturn: b.query<AdminReturnDetail, string>({
+      query: (id) => `/admin/returns/${id}`,
+      transformResponse: cast<AdminReturnDetail>(),
+      providesTags: ["Returns"],
+    }),
+    openStaffReturn: b.mutation<
+      ReturnView,
+      {
+        orderId: string;
+        body: {
+          reason: string;
+          note?: string;
+          items: { orderItemId: string; quantity: number }[];
+        };
+      }
+    >({
+      query: ({ orderId, body }) => ({
+        url: `/admin/orders/${orderId}/returns`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: cast<ReturnView>(),
+      invalidatesTags: ["Returns", "Orders"],
+    }),
+    returnAction: b.mutation<
+      AdminReturnDetail,
+      {
+        id: string;
+        action: "approve" | "reject" | "receive" | "complete";
+        body: object;
+      }
+    >({
+      query: ({ id, action, body }) => ({
+        url: `/admin/returns/${id}/${action}`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: cast<AdminReturnDetail>(),
+      invalidatesTags: ["Returns", "Orders", "Inventory"],
+    }),
+    addOrderNote: b.mutation<AdminOrder, { id: string; note: string }>({
+      query: ({ id, note }) => ({
+        url: `/admin/orders/${id}/notes`,
+        method: "POST",
+        body: { note },
+      }),
+      transformResponse: cast<AdminOrder>(),
+      invalidatesTags: ["Orders"],
+    }),
+    bulkStatus: b.mutation<
+      {
+        updated: number;
+        failed: number;
+        results: { id: string; ok: boolean; message?: string }[];
+      },
+      { ids: string[]; status: string; note?: string }
+    >({
+      query: (body) => ({
+        url: "/admin/orders/bulk-status",
+        method: "POST",
+        body,
+      }),
+      transformResponse: cast<{
+        updated: number;
+        failed: number;
+        results: { id: string; ok: boolean; message?: string }[];
+      }>(),
+      invalidatesTags: ["Orders"],
+    }),
+    /** CSV text; the caller saves it as a file. */
+    exportOrders: b.mutation<
+      string,
+      { from: string; to: string; status?: string }
+    >({
+      query: (params) => ({
+        url: "/admin/orders/export",
+        method: "GET",
+        params,
+        responseHandler: "text",
+      }),
+    }),
   }),
 });
 
@@ -160,11 +324,25 @@ export const {
   useAdminOrderQuery,
   useChangeOrderStatusMutation,
   useRecordCashMutation,
+  useHoldOrderMutation,
+  useReleaseHoldMutation,
   useCouponsQuery,
+  useCapacityRulesQuery,
+  useSaveCapacityRuleMutation,
+  useBlackoutsQuery,
+  useAddBlackoutMutation,
+  useRemoveBlackoutMutation,
   useSaveCouponMutation,
   useShippingRatesQuery,
   useSaveShippingRateMutation,
   useDeleteShippingRateMutation,
   useInventoryQuery,
   useAdjustStockMutation,
+  useReturnsQuery,
+  useAdminReturnQuery,
+  useOpenStaffReturnMutation,
+  useReturnActionMutation,
+  useAddOrderNoteMutation,
+  useBulkStatusMutation,
+  useExportOrdersMutation,
 } = opsApi;

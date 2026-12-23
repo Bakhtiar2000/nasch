@@ -1,0 +1,133 @@
+// M-30 / M-31: lots, suppliers, purchases and stock takes.
+//
+// `ProductVariant.stockQuantity` stays the only number checkout compares.
+// Lots break it down for FEFO and expiry; a deferred constraint trigger keeps
+// Σ lot.remaining ≤ stockQuantity for every variant.
+
+model Supplier {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchases PurchaseRecord[]
+
+  @@index([isActive, name])
+  @@map("suppliers")
+}
+
+/// A delivery received from a supplier. Immutable once written: corrections are adjustments.
+model PurchaseRecord {
+  id            String   @id @default(uuid())
+  // PUR-1001…, from purchase_number_seq.
+  reference     String   @unique
+  supplierId    String
+  invoiceNumber String?
+  receivedAt    DateTime @default(now())
+  totalCost     Decimal  @db.Decimal(12, 2)
+  currency      String   @default("BDT")
+  notes         String?
+  createdBy     String
+  createdAt     DateTime @default(now())
+
+  supplier Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items    PurchaseItem[]
+
+  @@index([supplierId, receivedAt])
+  @@index([receivedAt])
+  @@map("purchase_records")
+}
+
+model PurchaseItem {
+  id         String  @id @default(uuid())
+  purchaseId String
+  variantId  String
+  quantity   Int
+  unitCost   Decimal @db.Decimal(12, 2)
+  lineCost   Decimal @db.Decimal(12, 2)
+
+  purchase PurchaseRecord  @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  variant  ProductVariant  @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  batch    InventoryBatch?
+
+  @@index([variantId])
+  @@index([purchaseId])
+  @@map("purchase_items")
+}
+
+/// A lot: units of one variant sharing a batch number and expiry.
+model InventoryBatch {
+  id             String    @id @default(uuid())
+  variantId      String
+  batchNumber    String?
+  manufacturedOn DateTime? @db.Date
+  expiresOn      DateTime? @db.Date
+  received       Int
+  remaining      Int
+  purchaseItemId String?   @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  variant      ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  purchaseItem PurchaseItem?     @relation(fields: [purchaseItemId], references: [id], onDelete: Restrict)
+  allocations  BatchAllocation[]
+
+  @@index([variantId, expiresOn])
+  @@index([expiresOn])
+  @@map("inventory_batches")
+}
+
+/// Units of a lot taken by an order (FEFO at placement); released on cancel.
+model BatchAllocation {
+  id         String    @id @default(uuid())
+  batchId    String
+  orderId    String
+  variantId  String
+  quantity   Int
+  releasedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  batch InventoryBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  order Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, variantId])
+  @@index([batchId])
+  @@map("batch_allocations")
+}
+
+/// A physical count. Committed all-or-none: if any counted variant moved since it was counted, nothing applies.
+model StockTake {
+  id          String          @id @default(uuid())
+  status      StockTakeStatus @default(OPEN)
+  note        String?
+  createdBy   String
+  committedBy String?
+  createdAt   DateTime        @default(now())
+  committedAt DateTime?
+
+  lines StockTakeLine[]
+
+  @@index([status, createdAt])
+  @@map("stock_takes")
+}
+
+model StockTakeLine {
+  id          String    @id @default(uuid())
+  stockTakeId String
+  variantId   String
+  // The system figure when the line was counted; the commit compares against it.
+  expected    Int
+  counted     Int?
+  countedAt   DateTime?
+
+  stockTake StockTake      @relation(fields: [stockTakeId], references: [id], onDelete: Cascade)
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@unique([stockTakeId, variantId])
+  @@map("stock_take_lines")
+}

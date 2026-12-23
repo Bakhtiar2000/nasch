@@ -178,6 +178,8 @@ export class GlobalErrorHandlerFilter implements ExceptionFilter {
         exception.expose === false ? 'Request rejected' : exception.message;
     }
 
+    if (prisma?.retryAfter)
+      response.setHeader('Retry-After', String(prisma.retryAfter));
     response.status(status).json({
       success: false,
       message,
@@ -204,7 +206,15 @@ export class GlobalErrorHandlerFilter implements ExceptionFilter {
     // `originalUrl`: an error thrown in middleware (an unknown shop, D-32)
     // sees `url` relative to the middleware's mount, i.e. "/".
     const where = `${request.method} ${redactUrl(request.originalUrl || request.url)}`;
-    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (prisma?.retryAfter) {
+      // The database is away: one line per request, not one stack. An outage
+      // under load would otherwise write thousands of identical traces.
+      const code = (exception as { code?: unknown }).code;
+      Logger.error(
+        `Database unavailable at ${where}${typeof code === 'string' ? ` (${code})` : ''}`,
+      );
+      reportException(exception, { where, statusCode: status });
+    } else if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       Logger.error(`Exception caught at ${where}`, exception);
 
       /**

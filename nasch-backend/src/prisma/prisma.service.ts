@@ -14,6 +14,18 @@ export const GLOBAL_OMIT = {
   productVariant: { costPrice: true },
 } as const;
 
+/**
+ * Pool size for this process (`DATABASE_POOL_MAX`, default 10, node-postgres's
+ * own default). In the M-47 load tests the pool was never the limit (30 did
+ * no better than 10; the database's CPU was), so raise it only with evidence.
+ * Keep instances × pool under what the database allows; Neon's pooled
+ * endpoint takes far more client connections than its direct one.
+ */
+export function poolOptions(env: Record<string, string | undefined>) {
+  const max = Number(env.DATABASE_POOL_MAX);
+  return Number.isInteger(max) && max > 0 ? { max } : {};
+}
+
 @Injectable()
 export class PrismaService
   extends PrismaClient
@@ -22,7 +34,10 @@ export class PrismaService
   constructor() {
     super({
       // Pooled URL at runtime (Neon's PgBouncer). Migrations use DIRECT_URL.
-      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
+      adapter: new PrismaPg({
+        connectionString: process.env.DATABASE_URL!,
+        ...poolOptions(process.env),
+      }),
       omit: GLOBAL_OMIT,
     });
   }

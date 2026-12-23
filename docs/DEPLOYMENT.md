@@ -60,7 +60,11 @@ Documented in `nasch-backend/.env.example` and `nasch-frontend/.env.example` (cr
 | `TURNSTILE_SECRET` | server-side captcha verification |
 | `ORDER_UNPAID_EXPIRY_MINUTES` | default 120 |
 | `AUDIT_RETENTION_DAYS` | default 365, floor 90 |
-| `RUN_SCHEDULERS` | `true` on exactly the instances that run sweeps |
+| `RUN_SCHEDULERS` | default `true`; `false` stops this instance's sweeps (outbox, reminders, stock alerts, retention). Sweeps are safe on several instances at once, so this only saves repeated work; campaign prices refresh everywhere regardless |
+| `METRICS_TOKEN` | enables `GET /metrics` (Prometheus, outside `/api/v1`); ≥ 32 characters; unset = the route answers 404 |
+| `MAX_IN_FLIGHT` | default `100`; requests one instance serves at once before it answers 503 + `Retry-After` (writes get 25 % more); `0` = no shedding. Measured in `docs/LOAD_TEST.md` |
+| `REVALIDATE_URL` + `REVALIDATE_SECRET` | set together or not at all; the storefront's `/api/revalidate` on its **internal** origin (e.g. `http://web:3000/api/revalidate`) and a shared secret ≥ 32 characters (same value as the web app's). A console change then refreshes the storefront's cached reads at once (D-55); unset = they expire on their own within minutes |
+| `DATABASE_POOL_MAX` | default `10` (pg); connections per instance. Keep instances × this under the database's connection limit; raising it did not add throughput in M-47 |
 | `SENTRY_DSN` | dormant when unset |
 | `SWAGGER_ENABLED` | explicit opt-in for `/docs` outside dev/test |
 | `CSP_REPORT_ONLY` | runtime CSP escape hatch |
@@ -71,17 +75,20 @@ Documented in `nasch-backend/.env.example` and `nasch-frontend/.env.example` (cr
 | `NEXT_PUBLIC_API_URL` | inlined at build; usually the same-origin `/backend` |
 | `API_INTERNAL_URL` | server-side API origin (container network) |
 | `NEXT_PUBLIC_SITE_URL` | canonical/OG/sitemap origin |
+| `REVALIDATE_SECRET` | runtime, not public; same value as the API's. Unset = `/api/revalidate` answers 404 and cached pages expire on their own (D-55). With more than one web instance, configure shared tag coordination first (OPEN_ITEMS R-21) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | captcha widget |
-| `NEXT_PUBLIC_GA_ID`, `NEXT_PUBLIC_GTM_ID`, `NEXT_PUBLIC_META_PIXEL_ID` | analytics, consent-gated |
+| `NEXT_PUBLIC_GA_ID` (G-…), `NEXT_PUBLIC_GTM_ID` (GTM-…), `NEXT_PUBLIC_META_PIXEL_ID` (digits) | third-party tags, inlined at build **and** baked into the CSP at build: changing one needs a rebuild. Loaded only after consent; a malformed id is ignored. Tags added inside a GTM container need their origins added to the CSP in `next.config.ts` |
 | `NEXT_PUBLIC_SENTRY_DSN` | inlined at build — setting it on a running deployment does nothing |
 
 Secrets live in the host's secret store (not in git, not in images). Rotation procedure for `SETTINGS_ENCRYPTION_KEY` in `RUNBOOK.md`.
 
 ## 5. CI/CD (`.github/workflows/ci.yml`)
 
-Jobs: `backend` (install, `prisma generate`, tsc, eslint, jest, `npm audit --omit=dev --audit-level=critical`), `backend-e2e` (Postgres service, migrate deploy,
-seed:dev guard, jest e2e), `frontend` (tsc, vitest, `next build`, eslint), `docker` (build images on `main`), `release` (manual approval → migrate on branch → `migrate deploy` →
-deploy → smoke `/health/ready`). Branch protection to be enabled before production (Xecom lesson: gates that don't block merges aren't gates).
+Built: `backend` (`npm audit --omit=dev --audit-level=critical`, `prisma generate`, tsc, eslint, jest, build, MinIO buckets, e2e against a
+Postgres service), `frontend` (audit gate, tsc, eslint, vitest, `next build`), `ui` (after both: builds the two apps, installs Chromium, runs the
+browser suite `npm run test:ui` against a throwaway `nasch_ui` database and Mailpit; report uploaded on failure). Not built yet: `docker` (build
+images on `main`) and `release` (manual approval → migrate on branch → `migrate deploy` → deploy → smoke `/health/ready`). None of it has run on
+GitHub yet (M-CI). Branch protection to be enabled before production (Xecom lesson: gates that don't block merges aren't gates).
 
 ## 6. Backups and recovery
 
@@ -97,9 +104,23 @@ RPO ≤ 24 h by dump, minutes by PITR; RTO target ≤ 2 h (to be confirmed by th
 
 ## 7. Observability and alerts
 
-Structured JSON logs with request id → platform log sink; Sentry (5xx); `/health` liveness, `/health/ready` readiness; uptime monitor on both; Prometheus metrics
-(request rate/latency/errors, DB pool, outbox lag, sweep last-run, payment callback failures) with alerts: error rate > 2 % for 5 min, p95 latency > 1.5 s, outbox lag > 10 min,
-dead-lettered notifications > 0, payment settle failures > 0, low disk/memory, certificate expiry. Built in M-48; minimal version (health + Sentry + uptime) at launch.
+Structured JSON logs with request id → platform log sink; Sentry (5xx); `/health` liveness, `/health/ready` readiness; uptime monitor on both.
+
+**Metrics (M-48, built).** `GET /metrics` on the API (outside `/api/v1`, so the storefront's `/backend` proxy never reaches it) serves Prometheus text when
+`METRICS_TOKEN` is set; scrape it with `Authorization: Bearer <METRICS_TOKEN>` as job `nasch-api`. A missing or wrong token gets the same 404 as an unset one.
+Exported: `nasch_http_requests_total{method,route,status}` and `nasch_http_request_duration_seconds` (route = the matched pattern, `unmatched` otherwise;
+never a raw URL), `nasch_job_runs_total{job,result}` and `nasch_job_last_success_timestamp_seconds{job}` for every background sweep,
+`nasch_notifications_pending` / `_failed` / `_due_lag_seconds` (read at scrape time, 2 s deadline), `nasch_metrics_database_up`, and the Node process
+defaults (memory, CPU, event-loop lag). Every sweep runs through one runner that logs and counts a failure instead of letting it escape: a rejected
+timer promise would otherwise end the process (Node's default for unhandled rejections), so one database blip during a sweep used to be able to
+take the API down. Checked live by stopping the local database under a running API: liveness stayed 200, readiness went 503 and back.
+
+**Alerts** are in `nasch-backend/ops/prometheus-alerts.yml` (load with `rule_files:`; a unit test fails if a rule names a metric the API does not
+export): API down 2 min, 5xx > 2 % for 5 min, p95 > 1.5 s for 10 min, outbox lag > 10 min, new dead letters, metrics cannot read the database,
+a job failing repeatedly, the notification sender or campaign-price reload stalled, a retention sweep stalled for two days, memory, event-loop lag,
+and the instance shedding load for 5 min (at capacity: add an instance; see `docs/LOAD_TEST.md`).
+Not covered by these rules: disk and certificate expiry (node/blackbox exporter on the host), and payment-gateway failures (no gateway is built
+yet; M-24 adds its counter and rule).
 
 ## 8. Release checklist (production)
 

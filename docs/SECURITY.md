@@ -40,12 +40,16 @@ Security rules are enforced by tests where possible (a rule only a document hold
 | Error output | Never forward Prisma messages/meta; only `meta.target` field names. Unknown Prisma codes are left alone → 500 without detail. |
 | Logging | `redactUrl` on every URL; bodies, headers, cookies never logged; payment payloads stored redacted. Guest cart token and tracking tokens never in a URL. |
 
+### Storefront cache refresh
+
+`POST /api/revalidate` on the web app (D-55) is called by the API only: `Authorization: Bearer <REVALIDATE_SECRET>` compared in constant
+time, 404 to anyone else and while the secret is unset, and it accepts only the four known cache tags. The worst a leaked secret allows is
+making the storefront re-read the API (a load nuisance, not a data exposure); rotate it on both apps together. The API never logs the URL
+it calls.
+
 ### Frontend CSP
 
-Per-request nonce set in `proxy.ts`: `script-src 'nonce-…' 'strict-dynamic'`, `connect-src 'self'` (+ analytics hosts once consent grants them),
-`img-src` = own bucket/CDN, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` + gateway hosts.
-Third-party scripts (GTM, Meta Pixel, Turnstile) load **only** with the nonce, **only after consent** where required. `CSP_REPORT_ONLY=true` is the runtime escape hatch.
-Open item R-01: verify the nonce approach with `cacheComponents`; fallback documented in `PROJECT_CONTEXT.md` D-12.
+Static policy from `next.config.ts` (D-12 outcome: a per-request nonce cannot coexist with the prerendered shell, so R-01 was settled against the nonce): `script-src 'self' 'unsafe-inline'`, `connect-src 'self'`, `img-src` = own bucket/CDN, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`. Third-party origins are added **only** for tags configured at build (`NEXT_PUBLIC_GA_ID` / `_GTM_ID` / `_META_PIXEL_ID`: googletagmanager.com and google-analytics.com; connect.facebook.net and facebook.com), and their scripts are injected **only after consent** (M-44, `lib/analytics/vendors.ts`). Gateway and Turnstile hosts get the same treatment when those land.
 
 ## 4. Payments
 
@@ -64,7 +68,7 @@ Open item R-01: verify the nonce approach with `cacheComponents`; fallback docum
 - Database least privilege: app role with DML only; migration role separate (`DIRECT_URL`); no superuser in the app. Neon IP allow-list / project-scoped roles for CI.
 - PII minimisation: analytics events carry hashed session ids, no phone/email; third-party analytics get no PII; Meta CAPI hashes per spec and only with consent.
 - Consent stored independently of account (append-only rows with source, timestamp, IP hash). Promotional send paths check it; unsubscribe link in every promotion.
-- Retention: audit 365 days (floor 90, deployment setting), notification bodies 90 days, OTP/session rows pruned, analytics events 13 months raw then aggregated; financial rows never deleted.
+- Retention: audit 365 days (floor 90, deployment setting), notification bodies 90 days (sent and given-up messages deleted daily; pending ones never), OTP/session rows pruned, analytics events 13 months raw then folded into Dhaka-day totals per event and source (`analytics_daily`, no visitor/session keys or paths) every 6 hours; financial rows never deleted. Each sweep reports to `/metrics` and has a stalled-sweep alert.
 - Customer data export and erasure workflow (P2): erasure replaces PII with a tombstone, keeps order/financial rows (legal retention) without direct identifiers.
 - Backups: Neon PITR + nightly logical dump to a separate bucket, encrypted, retained 30 days (+ monthly 12); **restore drill quarterly**, result recorded in `RUNBOOK.md`. A backup is not reliable until restored.
 

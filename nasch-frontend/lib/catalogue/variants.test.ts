@@ -18,6 +18,7 @@ const v = (
   price: "100",
   compareAtPrice: null,
   onSale: false,
+  saleEndsAt: null,
   inStock,
   lowStock: false,
   weightGrams: 0,

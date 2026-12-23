@@ -51,12 +51,22 @@ export class CartRepository {
       select: { id: true, stockQuantity: true },
     });
   }
-  upsertItem(cartId: string, variantId: string, quantity: number) {
-    return this.prisma.cartItem.upsert({
-      where: { cartId_variantId: { cartId, variantId } },
-      create: { cartId, variantId, quantity },
-      update: { quantity },
+  /** A change to the basket is activity: abandoned-cart timing starts from it. */
+  private touch(cartId: string) {
+    return this.prisma.cart.update({
+      where: { id: cartId },
+      data: { updatedAt: new Date() },
     });
+  }
+  upsertItem(cartId: string, variantId: string, quantity: number) {
+    return this.prisma.$transaction([
+      this.prisma.cartItem.upsert({
+        where: { cartId_variantId: { cartId, variantId } },
+        create: { cartId, variantId, quantity },
+        update: { quantity },
+      }),
+      this.touch(cartId),
+    ]);
   }
   currentQuantity(cartId: string, variantId: string) {
     return this.prisma.cartItem
@@ -64,7 +74,10 @@ export class CartRepository {
       .then((r) => r?.quantity ?? 0);
   }
   removeItem(cartId: string, variantId: string) {
-    return this.prisma.cartItem.deleteMany({ where: { cartId, variantId } });
+    return this.prisma.$transaction([
+      this.prisma.cartItem.deleteMany({ where: { cartId, variantId } }),
+      this.touch(cartId),
+    ]);
   }
   clear(cartId: string) {
     return this.prisma.cartItem.deleteMany({ where: { cartId } });
@@ -87,6 +100,7 @@ export class CartRepository {
       this.prisma.cartItem.createMany({
         data: lines.map((l) => ({ cartId, ...l })),
       }),
+      this.touch(cartId),
     ]);
   }
 }

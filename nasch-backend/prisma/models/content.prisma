@@ -1,0 +1,94 @@
+// M-45: content (D-51). Structured blocks, never HTML: a block is plain text
+// with a type, so there is nothing to sanitise and nothing a page can inject.
+// Pages live at /<slug>, posts at /blog/<slug>. Draft → published; a
+// published row whose publishAt is in the future is "scheduled".
+
+enum ContentKind {
+  PAGE
+  POST
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model ContentPage {
+  id           String        @id @default(uuid())
+  kind         ContentKind
+  // One namespace for pages and posts; storefront route names are reserved.
+  slug         String        @unique
+  status       ContentStatus @default(DRAFT)
+  // Set when published (now, or a future moment for a scheduled one).
+  publishAt    DateTime?
+  showInFooter Boolean       @default(false)
+  titleBn      String
+  titleEn      String
+  summaryBn    String?
+  summaryEn    String?
+  // Arrays of blocks (content-rules.ts); one language may be empty and then
+  // the other is shown.
+  blocksBn     Json          @default("[]")
+  blocksEn     Json          @default("[]")
+  coverUrl     String?
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([kind, status, publishAt])
+  @@map("content_pages")
+}
+
+enum BannerPlacement {
+  HERO
+  PROMO
+}
+
+model Banner {
+  id        String          @id @default(uuid())
+  placement BannerPlacement
+  titleBn   String
+  titleEn   String
+  textBn    String?
+  textEn    String?
+  ctaBn     String?
+  ctaEn     String?
+  // An internal path ("/shop") or an https address.
+  href      String?
+  imageUrl  String?
+  // Optional window; outside it the banner is not shown.
+  startsAt  DateTime?
+  endsAt    DateTime?
+  isActive  Boolean         @default(false)
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([placement, isActive])
+  @@map("banners")
+}
+
+// The homepage's sections in order; the keys are fixed in code
+// (HOME_SECTIONS), the migration inserts them, staff reorder and switch.
+model HomeSection {
+  key       String   @id
+  sortOrder Int
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@map("home_sections")
+}
+
+// An old address that moved. Paths are stored without the language prefix
+// and apply to both languages.
+model Redirect {
+  id        String   @id @default(uuid())
+  fromPath  String   @unique
+  toPath    String
+  permanent Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@map("redirects")
+}

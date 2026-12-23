@@ -23,11 +23,16 @@ import { Can } from 'src/guard/permission.guard';
 import { cartToken } from 'src/main/cart/cart.controller';
 import sendResponse from 'src/utils/sendResponse';
 import {
+  BulkStatusDto,
   CancelOrderDto,
   CheckoutDto,
   ChangeStatusDto,
   IDEMPOTENCY_KEY,
+  OrderExportQueryDto,
   OrderListQueryDto,
+  HoldOrderDto,
+  OrderNoteDto,
+  ReleaseHoldDto,
   QuoteDto,
   RecordCashDto,
   TrackQueryDto,
@@ -91,7 +96,7 @@ export class OrderController {
     ok(
       res,
       'Order fetched successfully',
-      await this.orders.track(q.number, q.phone),
+      await this.orders.track(q.number, { phone: q.phone, token: q.t }),
     );
   }
 
@@ -139,6 +144,49 @@ export class OrderController {
     ok(res, 'Orders fetched successfully', rows, HttpStatus.OK, meta);
   }
 
+  /**
+   * A spreadsheet of orders. The one route that answers with a file instead
+   * of the JSON envelope (D-33); errors still go through the global filter.
+   */
+  @Get('admin/orders/export')
+  @UseGuards(AuthGuard, Can('orders.view'))
+  async export(@Query() q: OrderExportQueryDto, @Res() res: Response) {
+    const { filename, csv, count } = await this.orders.exportCsv(q);
+    res
+      .status(HttpStatus.OK)
+      .setHeader('Content-Type', 'text/csv; charset=utf-8')
+      .setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+      .setHeader('Cache-Control', 'no-store')
+      .setHeader('X-Row-Count', String(count))
+      .send(csv);
+  }
+
+  @Post('admin/orders/bulk-status')
+  @UseGuards(AuthGuard, Can('orders.manage'))
+  async bulk(
+    @Body() dto: BulkStatusDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(res, 'Orders updated', await this.orders.bulkStatus(dto, req.user));
+  }
+
+  @Post('admin/orders/:id/notes')
+  @UseGuards(AuthGuard, Can('orders.manage'))
+  async note(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: OrderNoteDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(
+      res,
+      'Note added',
+      await this.orders.addNote(id, dto.note, req.user.id),
+      HttpStatus.CREATED,
+    );
+  }
+
   @Get('admin/orders/:id')
   @UseGuards(AuthGuard, Can('orders.view'))
   async adminOne(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
@@ -154,6 +202,28 @@ export class OrderController {
     @Res() res: Response,
   ) {
     ok(res, 'Order updated', await this.orders.changeStatus(id, dto, req.user));
+  }
+
+  @Post('admin/orders/:id/hold')
+  @UseGuards(AuthGuard, Can('orders.manage'))
+  async hold(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: HoldOrderDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(res, 'Order put on hold', await this.orders.hold(id, dto, req.user));
+  }
+
+  @Post('admin/orders/:id/release')
+  @UseGuards(AuthGuard, Can('orders.manage'))
+  async release(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReleaseHoldDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(res, 'Hold released', await this.orders.releaseHold(id, dto, req.user));
   }
 
   @Post('admin/orders/:id/cash')

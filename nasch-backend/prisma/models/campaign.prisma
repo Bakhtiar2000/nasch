@@ -1,0 +1,32 @@
+// M-41: a campaign is a timed price effect on a collection (D-47). The
+// collection is the landing page (products, translations, image, SEO); the
+// campaign says how much off and when. Prices come only from PricingService,
+// which reads running campaigns from a cache refreshed on every change.
+
+enum CampaignDiscountType {
+  PERCENT
+  FIXED
+}
+
+model Campaign {
+  id            String               @id @default(uuid())
+  name          String
+  collectionId  String
+  discountType  CampaignDiscountType
+  // PERCENT: 1–90. FIXED: taka off each unit (never makes a price 0 or less).
+  discountValue Decimal              @db.Decimal(12, 2)
+  startsAt      DateTime
+  endsAt        DateTime
+  // Staff switch; a campaign prices nothing until it is on.
+  isActive      Boolean              @default(false)
+  createdBy     String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  collection Collection  @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  orderItems OrderItem[]
+
+  @@index([isActive, endsAt])
+  @@index([collectionId])
+  @@map("campaigns")
+}

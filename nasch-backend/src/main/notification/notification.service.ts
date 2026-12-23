@@ -14,9 +14,11 @@ import {
   MAX_ATTEMPTS,
   nextAttempt,
   renderMessage,
-  type OrderMessageData,
+  type MessageData,
 } from './notification-templates';
 import { NotificationRepository } from './notification.repository';
+import { runJob } from 'src/common/metrics';
+import { runsSchedulers } from 'src/common/schedulers';
 
 export interface NotifyInput {
   /** `order:{id}:status:CONFIRMED:sms` — one message per key, ever. */
@@ -25,11 +27,12 @@ export interface NotifyInput {
   to: string;
   template: string;
   locale: Locale;
-  data: OrderMessageData;
+  data: MessageData;
 }
 
 const SWEEP_MS = 15_000;
 const LEASE_MS = 2 * 60_000;
+const BATCH = 20;
 
 /**
  * The only way a message leaves the system. `notify` writes a row and returns;
@@ -54,7 +57,11 @@ export class NotificationService
   onApplicationBootstrap() {
     // Tests drive `dispatchDue` themselves.
     if (this.config.get<string>('NOTIFICATIONS_SWEEP') === 'off') return;
-    this.timer = setInterval(() => void this.dispatchDue(), SWEEP_MS);
+    if (!runsSchedulers(this.config)) return;
+    this.timer = setInterval(
+      () => void runJob('notifications', this.logger, () => this.dispatchDue()),
+      SWEEP_MS,
+    );
     this.timer.unref();
   }
   onApplicationShutdown() {
@@ -84,31 +91,43 @@ export class NotificationService
     this.running = true;
     let sent = 0;
     try {
-      const rows = await this.repo.claimDue(20, now, LEASE_MS);
-      for (const row of rows) {
-        try {
-          const msg = renderMessage(
-            row.template,
-            row.locale,
-            row.data as unknown as OrderMessageData,
-          );
-          if (row.channel === 'EMAIL')
-            await this.mail.send(row.recipient, msg.subject, msg.text);
-          else await this.sms.send(row.recipient, msg.text);
-          await this.repo.markSent(row.id, new Date());
-          sent += 1;
-        } catch (e) {
-          const attempts = row.attempts + 1;
-          await this.repo.markFailed(
-            row.id,
-            attempts,
-            e instanceof Error ? e.message : String(e),
-            attempts >= MAX_ATTEMPTS ? null : nextAttempt(attempts, new Date()),
-          );
-        }
+      // Drain up to 10 batches a tick so a burst does not wait minutes.
+      for (let batch = 0; batch < 10; batch++) {
+        const rows = await this.repo.claimDue(BATCH, now, LEASE_MS);
+        sent += await this.sendAll(rows);
+        if (rows.length < BATCH) break;
       }
     } finally {
       this.running = false;
+    }
+    return sent;
+  }
+
+  private async sendAll(
+    rows: Awaited<ReturnType<NotificationRepository['claimDue']>>,
+  ): Promise<number> {
+    let sent = 0;
+    for (const row of rows) {
+      try {
+        const msg = renderMessage(
+          row.template,
+          row.locale,
+          row.data as unknown as MessageData,
+        );
+        if (row.channel === 'EMAIL')
+          await this.mail.send(row.recipient, msg.subject, msg.text);
+        else await this.sms.send(row.recipient, msg.text);
+        await this.repo.markSent(row.id, new Date());
+        sent += 1;
+      } catch (e) {
+        const attempts = row.attempts + 1;
+        await this.repo.markFailed(
+          row.id,
+          attempts,
+          e instanceof Error ? e.message : String(e),
+          attempts >= MAX_ATTEMPTS ? null : nextAttempt(attempts, new Date()),
+        );
+      }
     }
     return sent;
   }

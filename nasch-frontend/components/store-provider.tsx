@@ -61,7 +61,7 @@ function StoreProvider({ children }: { children: React.ReactNode }) {
 /**
  * Redux creates its store with Math.random(), which Next refuses in the
  * prerendered shell (cacheComponents). So the store lives only in these
- * dynamic islands � header, forms, console � never around server content.
+ * dynamic islands — header, forms, console — never around server content.
  */
 export function WithStore({
   children,

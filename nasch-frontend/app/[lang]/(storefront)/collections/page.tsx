@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -5,6 +6,7 @@ import { RuntimeOnly } from "@/components/runtime-only";
 import { getCollections } from "@/lib/catalogue/server";
 import { isLocale, localePath, type Locale } from "@/lib/i18n";
 import { getMessages } from "@/lib/messages";
+import { localeAlternates } from "@/lib/seo";
 
 async function List({ lang }: { lang: Locale }) {
   const cols = await getCollections(lang).catch(() => []);
@@ -25,6 +27,17 @@ async function List({ lang }: { lang: Locale }) {
       ))}
     </ul>
   );
+}
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/[lang]/collections">): Promise<Metadata> {
+  const { lang } = await params;
+  if (!isLocale(lang)) return {};
+  return {
+    title: getMessages(lang).home.collections,
+    alternates: localeAlternates("/collections", lang),
+  };
 }
 
 async function Content({ params }: PageProps<"/[lang]/collections">) {

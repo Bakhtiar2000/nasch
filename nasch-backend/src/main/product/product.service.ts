@@ -12,6 +12,7 @@ import {
   Prisma,
   ProductStatus,
 } from 'src/generated/prisma';
+import { isLive } from 'src/main/collection/collection.service';
 import { slugify, uniqueSlug } from 'src/common/slug';
 import { pickTranslation } from 'src/common/translation';
 import { AuditService } from 'src/main/audit/audit.service';
@@ -147,6 +148,9 @@ export class ProductService {
         fulfilmentMode: dto.fulfilmentMode,
         leadTimeHours: dto.leadTimeHours ?? 0,
         shelfLifeDays: dto.shelfLifeDays ?? null,
+        // Lots only make sense for stock on a shelf.
+        trackBatches:
+          dto.fulfilmentMode !== 'MADE_TO_ORDER' && (dto.trackBatches ?? false),
         isFeatured: dto.isFeatured ?? false,
         publishedAt,
       },
@@ -227,6 +231,7 @@ export class ProductService {
       fulfilmentMode: p.fulfilmentMode,
       leadTimeHours: p.leadTimeHours,
       shelfLifeDays: p.shelfLifeDays,
+      trackBatches: p.trackBatches,
       isFeatured: p.isFeatured,
       publishedAt: p.publishedAt,
       translations: p.translations,
@@ -371,7 +376,7 @@ export class ProductService {
     const def = variants.find((v) => v.isDefault) ?? variants[0];
     const priced = variants.map((v) => ({
       v,
-      p: this.pricing.priceVariant(v),
+      p: this.pricing.priceVariant(v, p.id),
     }));
     const cheapest = priced.sort((a, b) => a.p.price.comparedTo(b.p.price))[0];
     const distinct = new Set(priced.map((x) => x.p.price.toString())).size > 1;
@@ -395,6 +400,34 @@ export class ProductService {
       isFeatured: p.isFeatured,
       fulfilmentMode: p.fulfilmentMode,
     };
+  }
+
+  /** Public cards for these ids, in the order given; unpublished ones drop out. */
+  async cardsFor(ids: string[], locale: Locale) {
+    if (!ids.length) return [];
+    const byId = new Map((await this.repo.cards(ids)).map((c) => [c.id, c]));
+    return ids.flatMap((id) =>
+      byId.has(id) ? [this.card(byId.get(id)!, locale)] : [],
+    );
+  }
+
+  /** Recently viewed: the browser keeps the slugs, prices always come from here. */
+  async cardsBySlugs(raw: string, locale: Locale) {
+    const slugs = [
+      ...new Set(
+        raw
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter((s) => /^[a-z0-9-]{1,120}$/.test(s)),
+      ),
+    ].slice(0, 12);
+    if (!slugs.length) return [];
+    const found = await this.repo.idsBySlugs(slugs);
+    const id = new Map(found.map((f) => [f.slug, f.id]));
+    return this.cardsFor(
+      slugs.flatMap((s) => (id.has(s) ? [id.get(s)!] : [])),
+      locale,
+    );
   }
 
   /** Where-clause for the public listing (everything except search ids). */
@@ -511,6 +544,20 @@ export class ProductService {
       (where.AND as Prisma.ProductWhereInput[]).push({ id: { in: ranked } });
     }
 
+    const sort = q.sort ?? (ranked ? undefined : 'featured');
+    // The common listings (shop, category, collection pages) page in SQL.
+    // Name and price orders still sort the matching set here: they need the
+    // name in the shopper's language and the lowest variant price (R-20).
+    if (!ranked && (sort === 'featured' || sort === 'newest')) {
+      const { ids, total } = await this.repo.pageIds(
+        where,
+        sort,
+        (page - 1) * size,
+        size,
+      );
+      return this.pageOf(ids, total, page, size, locale);
+    }
+
     const found = await this.repo.candidates(where);
     const prices = await this.repo.minPrices(found.map((f) => f.id));
     const name = (f: (typeof found)[number]) =>
@@ -520,7 +567,6 @@ export class ProductService {
     const newest = (a: (typeof found)[number], b: (typeof found)[number]) =>
       +(b.publishedAt ?? b.createdAt) - +(a.publishedAt ?? a.createdAt);
 
-    const sort = q.sort ?? (ranked ? undefined : 'featured');
     found.sort((a, b) => {
       if (!sort && ranked) return (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0);
       switch (sort) {
@@ -539,14 +585,25 @@ export class ProductService {
 
     const total = found.length;
     const slice = found.slice((page - 1) * size, page * size).map((f) => f.id);
-    const cards = await this.repo.cards(slice);
-    const byId = new Map(cards.map((c) => [c.id, c]));
     if (term && term.length >= 2)
       void this.repo
         .logSearch(term.toLowerCase().slice(0, 120), locale, total)
         .catch(() => undefined);
+    return this.pageOf(slice, total, page, size, locale);
+  }
+
+  /** Cards for one page of ids, in that order. */
+  private async pageOf(
+    ids: string[],
+    total: number,
+    page: number,
+    size: number,
+    locale: Locale,
+  ) {
+    const cards = await this.repo.cards(ids);
+    const byId = new Map(cards.map((c) => [c.id, c]));
     return {
-      data: slice.flatMap((id) =>
+      data: ids.flatMap((id) =>
         byId.has(id) ? [this.card(byId.get(id)!, locale)] : [],
       ),
       meta: {
@@ -607,17 +664,23 @@ export class ProductService {
       storageInstructions: t?.storageInstructions ?? null,
       shelfLifeDays: p.shelfLifeDays,
       leadTimeHours: p.leadTimeHours,
+      rating: {
+        average: p.ratingAverage?.toFixed(2) ?? null,
+        count: p.ratingCount,
+      },
       metaTitle: t?.metaTitle ?? t?.name ?? null,
       metaDescription: t?.metaDescription ?? t?.shortDescription ?? null,
       defaultVariantId: def.id,
       variants: p.variants.map((v) => {
-        const priced = this.pricing.priceVariant(v);
+        const priced = this.pricing.priceVariant(v, p.id);
         return {
           id: v.id,
           sku: v.sku,
           price: priced.price.toFixed(2),
           compareAtPrice: priced.compareAtPrice?.toFixed(2) ?? null,
           onSale: priced.onSale,
+          // When a campaign set the price: the moment it goes back.
+          saleEndsAt: priced.campaign?.endsAt ?? null,
           inStock: inStock(v),
           lowStock:
             v.stockQuantity !== null &&
@@ -735,6 +798,18 @@ export class ProductService {
       query.trim().toLowerCase().slice(0, 120),
       productId,
     );
+  }
+
+  /** Published products, active categories and live collections. */
+  async sitemap() {
+    const { products, categories, collections } = await this.repo.sitemap();
+    return {
+      products,
+      categories,
+      collections: collections
+        .filter((c) => isLive(c))
+        .map((c) => ({ slug: c.slug, updatedAt: c.updatedAt })),
+    };
   }
 
   zeroResults(days = 30) {

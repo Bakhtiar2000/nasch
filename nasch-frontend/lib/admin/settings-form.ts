@@ -1,0 +1,48 @@
+import type { AdminSetting, SettingValue } from "../store/settings-api";
+
+/** Section titles for the key prefixes; anything else goes under "Other". */
+export const SECTIONS: Record<string, string> = {
+  store: "Store",
+  order: "Orders",
+  checkout: "Checkout",
+  delivery: "Delivery",
+  returns: "Returns",
+  cartReminder: "Basket reminders",
+  segments: "Customer segments",
+  auth: "Sign-in and security",
+  feature: "Features",
+};
+
+export function groupSettings(settings: AdminSetting[]) {
+  const groups = new Map<string, AdminSetting[]>();
+  for (const s of settings) {
+    const prefix = s.key.split(".")[0];
+    const title = SECTIONS[prefix] ?? "Other";
+    groups.set(title, [...(groups.get(title) ?? []), s]);
+  }
+  return [...groups.entries()].map(([title, items]) => ({ title, items }));
+}
+
+/**
+ * The typed value to send for what was typed, or a message saying why it
+ * cannot be saved. Mirrors the registry's bounds; the server checks again.
+ */
+export function parseSetting(
+  s: AdminSetting,
+  raw: string | boolean,
+): { value: SettingValue } | { problem: string } {
+  if (s.type === "boolean") return { value: raw === true || raw === "true" };
+  const text = String(raw).trim();
+  if (s.type === "text") {
+    if (s.maxLength !== undefined && text.length > s.maxLength)
+      return { problem: `At most ${s.maxLength} characters` };
+    return { value: text };
+  }
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return { problem: "Enter a number" };
+  const n = Number(text);
+  if (s.integer && !Number.isInteger(n))
+    return { problem: "Enter a whole number" };
+  if (s.min !== undefined && n < s.min) return { problem: `At least ${s.min}` };
+  if (s.max !== undefined && n > s.max) return { problem: `At most ${s.max}` };
+  return { value: n };
+}

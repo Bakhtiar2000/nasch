@@ -4,6 +4,7 @@ import { isLocale, LOCALES } from "@/lib/i18n";
 import { getMessages } from "@/lib/messages";
 import { LocaleProvider } from "@/components/locale-provider";
 import "../globals.css";
+import { SITE_URL } from "@/lib/seo";
 
 const inter = localFont({
   src: "../fonts/inter-latin-wght-normal.woff2",
@@ -46,6 +47,8 @@ export default async function RootLayout({
 }
 
 export const metadata = {
-  title: { default: "NASCH", template: "%s � NASCH" },
+  // Canonical, hreflang and Open Graph paths resolve against the public origin.
+  metadataBase: new URL(SITE_URL),
+  title: { default: "NASCH", template: "%s · NASCH" },
   description: "A little bite of delight",
 };

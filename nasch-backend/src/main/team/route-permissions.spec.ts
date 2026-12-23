@@ -71,6 +71,13 @@ const PUBLIC = new Set([
   'LocationController.thanas',
   // Guests find their order by number + the phone it was placed with (throttled).
   'OrderController.track',
+  // Website inquiries (throttled, honeypot).
+  'LeadController.inquire',
+  // Newsletter double opt-in and signed unsubscribe links (throttled).
+  'ConsentController.subscribe',
+  'ConsentController.confirm',
+  'ConsentController.unsubscribe',
+  'AnalyticsController.events',
   'CategoryController.list',
   'CategoryController.tree',
   'CategoryController.bySlug',
@@ -78,12 +85,22 @@ const PUBLIC = new Set([
   'CollectionController.one',
   'ProductController.list',
   'ProductController.facets',
+  'ProductController.sitemap',
+  'ProductController.recent',
+  'ReviewController.list',
   'ProductController.detail',
   'ProductController.suggest',
   'ProductController.popular',
   'ProductController.click',
   'HealthController.liveness',
   'HealthController.readiness',
+  'ContentController.home',
+  'ContentController.footer',
+  'ContentController.page',
+  'ContentController.posts',
+  'ContentController.post',
+  'ContentController.redirect',
+  'ContentController.sitemap',
 ]);
 
 /** Permissions whose routes arrive in a later phase. Remove as they are used. */
@@ -92,13 +109,6 @@ const NOT_YET_ROUTED = new Set<string>([
   'orders.override',
   'payments.view',
   'payments.refund',
-  'returns.manage',
-  'inventory.manage',
-  'customers.view',
-  'customers.manage',
-  'customers.export',
-  'reviews.moderate',
-  'crm.manage',
 ]);
 
 /** Permissions that shape a response instead of opening a route. */

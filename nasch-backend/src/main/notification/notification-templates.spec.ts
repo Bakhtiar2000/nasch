@@ -57,3 +57,49 @@ describe('retry schedule', () => {
     expect(nextAttempt(MAX_ATTEMPTS, now)).toBeNull();
   });
 });
+
+describe('back-in-stock message', () => {
+  const d = {
+    name: 'Nadia',
+    product: 'Hazelnut Truffles',
+    link: 'https://nasch.example/en/product/truffles',
+  };
+  it('names the product and links to it, in both languages', () => {
+    for (const lang of ['en', 'bn'] as const) {
+      const m = renderMessage('BACK_IN_STOCK', lang, d);
+      expect(m.subject).toContain('Hazelnut Truffles');
+      expect(m.text).toContain(d.link);
+    }
+  });
+});
+
+describe('newsletter confirmation message', () => {
+  it('carries the link in both languages', () => {
+    for (const lang of ['en', 'bn'] as const)
+      expect(
+        renderMessage('NEWSLETTER_CONFIRM', lang, {
+          link: 'https://x/confirm?t=1',
+        }).text,
+      ).toContain('https://x/confirm?t=1');
+  });
+});
+
+describe('basket reminder message', () => {
+  it('links to the basket and carries the unsubscribe link when given', () => {
+    const d = {
+      name: 'Nadia',
+      items: 2,
+      link: 'https://x/cart',
+      unsubscribe: 'https://x/u',
+    };
+    for (const lang of ['en', 'bn'] as const) {
+      const m = renderMessage('CART_REMINDER', lang, d);
+      expect(m.text).toContain('https://x/cart');
+      expect(m.text).toContain('https://x/u');
+    }
+    expect(
+      renderMessage('CART_REMINDER', 'en', { ...d, unsubscribe: undefined })
+        .text,
+    ).not.toContain('No more');
+  });
+});

@@ -1,0 +1,52 @@
+// M-32: how much the kitchen can make per Dhaka day, and when it is closed.
+
+model ProductionCapacityRule {
+  id            String        @id @default(uuid())
+  name          String
+  scope         CapacityScope
+  productId     String?
+  productTypeId String?
+  categoryId    String?
+  // Units per delivery day across every order the rule covers.
+  dailyMax      Int
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  uses ProductionCapacityUse[]
+
+  @@index([scope, isActive])
+  @@map("production_capacity_rules")
+}
+
+model ProductionCapacityUse {
+  ruleId String
+  date   DateTime @db.Date
+  used   Int      @default(0)
+
+  rule ProductionCapacityRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, date])
+  @@map("production_capacity_uses")
+}
+
+// What an order took, so a cancel gives back exactly that.
+model OrderCapacityClaim {
+  id       String   @id @default(uuid())
+  orderId  String
+  ruleId   String
+  date     DateTime @db.Date
+  quantity Int
+
+  @@index([orderId])
+  @@map("order_capacity_claims")
+}
+
+model BlackoutDate {
+  id        String   @id @default(uuid())
+  date      DateTime @unique @db.Date
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@map("blackout_dates")
+}

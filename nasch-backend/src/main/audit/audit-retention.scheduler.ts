@@ -5,8 +5,9 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { errorMessage } from 'src/common/errors';
 import { AuditService } from './audit.service';
+import { jobFailed, jobSucceeded } from 'src/common/metrics';
+import { runsSchedulers } from 'src/common/schedulers';
 
 export const DEFAULT_AUDIT_RETENTION_DAYS = 365;
 /**
@@ -74,6 +75,7 @@ export class AuditRetentionScheduler
     );
     if (warning) this.logger.warn(warning);
     this.days = days;
+    if (!runsSchedulers(this.config)) return;
     this.first = setTimeout(() => void this.tick(), FIRST_RUN_DELAY_MS);
     this.timer = setInterval(() => void this.tick(), SWEEP_EVERY_MS);
     this.first.unref();
@@ -97,10 +99,14 @@ export class AuditRetentionScheduler
           `Audit retention: ${purged} entr${purged === 1 ? 'y' : 'ies'} older than ${this.days} days deleted`,
         );
       }
+      jobSucceeded('audit-retention');
       return purged;
     } catch (error) {
-      this.logger.error(
-        `Audit retention sweep failed: ${errorMessage(error, 'unknown error')}`,
+      jobFailed(
+        'audit-retention',
+        this.logger,
+        error,
+        'Audit retention sweep failed',
       );
       return 0;
     } finally {

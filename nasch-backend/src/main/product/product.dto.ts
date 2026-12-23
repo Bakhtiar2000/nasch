@@ -104,6 +104,8 @@ export class SaveProductDto {
   @IsOptional() @IsInt() @Min(0) @Max(24 * 60) leadTimeHours?: number;
   @IsOptional() @IsInt() @Min(1) @Max(3650) shelfLifeDays?: number | null;
   @IsOptional() @IsBoolean() isFeatured?: boolean;
+  /** Receive and sell this product by lot (FEFO, expiry). Stocked products only. */
+  @IsOptional() @IsBoolean() trackBatches?: boolean;
 
   @IsArray()
   @ArrayMinSize(1)
@@ -169,5 +171,10 @@ export class PublicProductQueryDto {
   featured?: boolean;
   @IsOptional() @IsString() sort?:
     'newest' | 'featured' | 'price_asc' | 'price_desc' | 'name';
+  @IsOptional() @IsString() lang?: string;
+}
+
+export class RecentProductsQueryDto {
+  @IsString() @MaxLength(1600) slugs: string;
   @IsOptional() @IsString() lang?: string;
 }

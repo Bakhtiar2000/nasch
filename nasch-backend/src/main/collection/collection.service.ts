@@ -8,6 +8,7 @@ import { AuditAction, Locale } from 'src/generated/prisma';
 import { slugify, uniqueSlug } from 'src/common/slug';
 import { pickTranslation } from 'src/common/translation';
 import { AuditService } from 'src/main/audit/audit.service';
+import { PricingService } from 'src/main/pricing/pricing.service';
 import { SaveCollectionDto } from './collection.dto';
 import { CollectionRepository } from './collection.repository';
 
@@ -27,6 +28,7 @@ export class CollectionService {
   constructor(
     private readonly repo: CollectionRepository,
     private readonly audit: AuditService,
+    private readonly pricing: PricingService,
   ) {}
 
   private view(c: Row, locale: Locale, count?: number) {
@@ -58,7 +60,18 @@ export class CollectionService {
   async publicOne(slug: string, locale: Locale) {
     const c = await this.repo.bySlug(slug);
     if (!c || !isLive(c)) throw new NotFoundException('Collection not found');
-    return this.view(c, locale);
+    // The landing page of a running campaign (D-47) says what is off, and until when.
+    const campaign = this.pricing.runningOn(c.id);
+    return {
+      ...this.view(c, locale),
+      campaign: campaign
+        ? {
+            discountType: campaign.discountType,
+            discountValue: campaign.discountValue.toString(),
+            endsAt: campaign.endsAt,
+          }
+        : null,
+    };
   }
 
   async adminList() {
@@ -137,6 +150,8 @@ export class CollectionService {
       })),
       dto.productIds,
     );
+    // Membership decides which products a campaign prices.
+    await this.pricing.refresh();
     await this.audit.record({
       entityType: 'Collection',
       entityId: row.id,
@@ -149,6 +164,10 @@ export class CollectionService {
   async remove(id: string) {
     const c = await this.repo.byId(id);
     if (!c) throw new NotFoundException('Collection not found');
+    if (await this.repo.campaignCount(id))
+      throw new ConflictException(
+        'This collection has campaigns. Delete or move them first.',
+      );
     await this.repo.delete(id);
     await this.audit.record({
       entityType: 'Collection',

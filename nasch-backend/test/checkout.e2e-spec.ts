@@ -189,6 +189,56 @@ describe('cart and checkout (e2e)', () => {
       .expect(404);
   });
 
+  it('opens an order from its signed link, and from nothing else', async () => {
+    const v = await makeVariant(150, 5);
+    const tok = token();
+    await addToCart(v, 1, tok);
+    const o = data(await place(tok, checkoutBody()).expect(201));
+    const byPhone = data(
+      await api()
+        .get(`${API}/orders/track`)
+        .query({ number: o.orderNumber, phone: '01712345678' })
+        .expect(200),
+    );
+    const t = byPhone.trackingToken as string;
+    expect(t).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const byLink = data(
+      await api()
+        .get(`${API}/orders/track`)
+        .query({ number: o.orderNumber, t })
+        .expect(200),
+    );
+    expect(byLink.id).toBe(o.id);
+    // A token is bound to its order; a tweaked one, or none, finds nothing.
+    const other = data(
+      await place(
+        await (async () => {
+          const k = token();
+          await addToCart(v, 1, k);
+          return k;
+        })(),
+        checkoutBody(),
+      ).expect(201),
+    );
+    await api()
+      .get(`${API}/orders/track`)
+      .query({ number: other.orderNumber, t })
+      .expect(404);
+    const flipped = (t[0] === 'A' ? 'B' : 'A') + t.slice(1);
+    await api()
+      .get(`${API}/orders/track`)
+      .query({ number: o.orderNumber, t: flipped })
+      .expect(404);
+    await api()
+      .get(`${API}/orders/track`)
+      .query({ number: o.orderNumber, t: 'short' })
+      .expect(400);
+    await api()
+      .get(`${API}/orders/track`)
+      .query({ number: o.orderNumber })
+      .expect(400);
+  });
+
   it('needs an Idempotency-Key and refuses an empty basket', async () => {
     const tok = token();
     await api()
@@ -266,14 +316,154 @@ describe('cart and checkout (e2e)', () => {
     await addToCart(v, 1, token()).expect(409);
   });
 
-  it('does not claim stock for made-to-order items', async () => {
+  /** The first date the server offers this basket. */
+  const firstDate = async (tok: string) => {
+    const q = data(
+      await api()
+        .post(`${API}/checkout/quote`)
+        .set('x-cart-token', tok)
+        .send({ thanaId })
+        .expect(200),
+    );
+    expect(q.needsDeliveryDate).toBe(true);
+    return q.deliveryDates as string[];
+  };
+
+  it('does not claim stock for made-to-order items, and needs a delivery date', async () => {
     const v = await makeVariant(1200, null, { mode: 'MADE_TO_ORDER' });
     const tok = token();
     await addToCart(v, 3, tok).expect(201);
-    const o = data(await place(tok, checkoutBody()).expect(201));
+    await place(tok, checkoutBody()).expect(400); // no date
+    const dates = await firstDate(tok);
+    const o = data(
+      await place(tok, checkoutBody({ deliveryDate: dates[0] })).expect(201),
+    );
+    expect(o.deliveryDate.slice(0, 10)).toBe(dates[0]);
     expect(await prisma.stockMovement.count({ where: { orderId: o.id } })).toBe(
       0,
     );
+  });
+
+  describe('production capacity and delivery dates', () => {
+    const makeMade = async () => {
+      const v = await makeVariant(900, null, { mode: 'MADE_TO_ORDER' });
+      const row = await prisma.productVariant.findUniqueOrThrow({
+        where: { id: v },
+      });
+      return { v, productId: row.productId };
+    };
+    const rule = async (productId: string, dailyMax: number) =>
+      data(
+        await api()
+          .post(`${API}/admin/capacity-rules`)
+          .set(bearer(owner))
+          .send({
+            name: `Cakes ${randomBytes(2).toString('hex')}`,
+            scope: 'PRODUCT',
+            productId,
+            dailyMax,
+          })
+          .expect(201),
+      );
+
+    it('refuses too-soon and closed days, and offers only days with room', async () => {
+      const { v, productId } = await makeMade();
+      await rule(productId, 3);
+      const tok = token();
+      await addToCart(v, 3, tok);
+      const dates = await firstDate(tok);
+      const today = new Date(Date.now() + 6 * 3_600_000)
+        .toISOString()
+        .slice(0, 10);
+      await place(tok, checkoutBody({ deliveryDate: today })).expect(422);
+      await place(tok, checkoutBody({ deliveryDate: '2026-02-30' })).expect(
+        400,
+      );
+
+      // Close the first offered day: it disappears and is refused.
+      const closed = data(
+        await api()
+          .post(`${API}/admin/blackout-dates`)
+          .set(bearer(owner))
+          .send({ date: dates[0], reason: 'Staff holiday' })
+          .expect(201),
+      );
+      try {
+        expect(await firstDate(tok)).not.toContain(dates[0]);
+        await place(tok, checkoutBody({ deliveryDate: dates[0] })).expect(422);
+      } finally {
+        await api()
+          .delete(`${API}/admin/blackout-dates/${closed.id}`)
+          .set(bearer(owner))
+          .expect(200);
+      }
+
+      // Fill the day: 3 of 3 → the day is no longer offered to the next basket.
+      await place(tok, checkoutBody({ deliveryDate: dates[0] })).expect(201);
+      const t2 = token();
+      await addToCart(v, 1, t2);
+      expect(await firstDate(t2)).not.toContain(dates[0]);
+      await place(t2, checkoutBody({ deliveryDate: dates[0] })).expect(409);
+    });
+
+    it('never overbooks: 6 parallel buyers for 2 cakes a day → exactly 2, and a cancel frees one', async () => {
+      const { v, productId } = await makeMade();
+      const r = await rule(productId, 2);
+      const buyers = Array.from({ length: 6 }, () => token());
+      for (const t of buyers) await addToCart(v, 1, t).expect(201);
+      const date = (await firstDate(buyers[0]))[0];
+      const results = await Promise.all(
+        buyers.map((t) => place(t, checkoutBody({ deliveryDate: date }))),
+      );
+      const won = results.filter((x) => x.status === 201);
+      expect(won).toHaveLength(2);
+      expect(results.filter((x) => x.status === 409)).toHaveLength(4);
+      const usage = data(
+        await api()
+          .get(`${API}/admin/capacity-rules/${r.id}/usage`)
+          .query({ from: date, to: date })
+          .set(bearer(owner))
+          .expect(200),
+      );
+      expect(usage.days).toEqual([{ date, used: 2, left: 0 }]);
+
+      await api()
+        .patch(`${API}/admin/orders/${data(won[0]).id}/status`)
+        .set(bearer(owner))
+        .send({ status: 'CANCELLED', note: 'Customer asked' })
+        .expect(200);
+      const after = data(
+        await api()
+          .get(`${API}/admin/capacity-rules/${r.id}/usage`)
+          .query({ from: date, to: date })
+          .set(bearer(owner))
+          .expect(200),
+      );
+      expect(after.days[0].used).toBe(1);
+      const t = token();
+      await addToCart(v, 1, t);
+      await place(t, checkoutBody({ deliveryDate: date })).expect(201);
+    });
+
+    it('is managed with inventory permissions only', async () => {
+      const customer = await api()
+        .post(`${API}/auth/register`)
+        .send({
+          fullName: 'Rafi Ahmed',
+          phone: freshPhone(),
+          password: 'Sweet-Treats-9',
+        })
+        .expect(201);
+      await api()
+        .get(`${API}/admin/capacity-rules`)
+        .set(bearer(data(customer).accessToken))
+        .expect(403);
+      await api()
+        .post(`${API}/admin/capacity-rules`)
+        .set(bearer(owner))
+        .send({ name: 'Bad', scope: 'PRODUCT', dailyMax: 1 })
+        .expect(400);
+    });
   });
 
   it('refuses an area we do not deliver to', async () => {
@@ -561,6 +751,98 @@ describe('cart and checkout (e2e)', () => {
       );
     });
 
+    it('holds an order: only confirm or end it until released, and the customer never sees why (D-57)', async () => {
+      const v = await makeVariant(100, 5);
+      const tok = token();
+      await addToCart(v, 1, tok);
+      const o = data(await place(tok, checkoutBody()).expect(201));
+      const url = `${API}/admin/orders/${o.id}`;
+      const patch = (status: string, note?: string) =>
+        api().patch(`${url}/status`).set(bearer(owner)).send({ status, note });
+
+      await api()
+        .post(`${url}/hold`)
+        .set(bearer(owner))
+        .send({ reason: 'x' })
+        .expect(400); // a reason, please
+      const held = data(
+        await api()
+          .post(`${url}/hold`)
+          .set(bearer(owner))
+          .send({ reason: 'Call to check the address' })
+          .expect(200),
+      );
+      expect(held.holdReason).toBe('Call to check the address');
+      expect(held.canHold).toBe(false);
+      expect(held.nextStatuses).toEqual(['CONFIRMED', 'REJECTED', 'CANCELLED']);
+      await api()
+        .post(`${url}/hold`)
+        .set(bearer(owner))
+        .send({ reason: 'Again' })
+        .expect(409);
+
+      // Confirming is allowed; making it up is not.
+      await patch('CONFIRMED').expect(200);
+      const refused = await patch('PROCESSING').expect(409);
+      expect(refused.body.message).toContain('on hold');
+      const afterRefusal = data(
+        await api().get(url).set(bearer(owner)).expect(200),
+      );
+      expect(afterRefusal.nextStatuses).toEqual(['CANCELLED']);
+
+      // The customer sees the order, never the hold.
+      const tracked = data(
+        await api()
+          .get(`${API}/orders/track`)
+          .query({ number: o.orderNumber, phone: '01712345678' })
+          .expect(200),
+      );
+      expect(tracked).not.toHaveProperty('holdReason');
+      expect(tracked).not.toHaveProperty('heldAt');
+      expect(JSON.stringify(tracked)).not.toContain('check the address');
+      expect(tracked.events.map((e: any) => e.type)).not.toContain(
+        'HOLD_PLACED',
+      );
+
+      // Released, it moves on; the timeline keeps both steps.
+      await api()
+        .post(`${url}/release`)
+        .set(bearer(owner))
+        .send({ note: 'Address confirmed by phone' })
+        .expect(200);
+      await api()
+        .post(`${url}/release`)
+        .set(bearer(owner))
+        .send({})
+        .expect(409);
+      await patch('PROCESSING').expect(200);
+      const types = data(
+        await api().get(url).set(bearer(owner)).expect(200),
+      ).events.map((e: any) => e.type);
+      expect(types).toEqual(
+        expect.arrayContaining(['HOLD_PLACED', 'HOLD_RELEASED']),
+      );
+
+      // Ending a held order ends the hold with it.
+      await api()
+        .post(`${url}/hold`)
+        .set(bearer(owner))
+        .send({ reason: 'Customer asked us to wait' })
+        .expect(200);
+      await patch('CANCELLED', 'Customer cancelled by phone').expect(200);
+      const row = await prisma.order.findUniqueOrThrow({ where: { id: o.id } });
+      expect(row.heldAt).toBeNull();
+      expect(row.holdReason).toBeNull();
+
+      // The database refuses half a hold.
+      await expect(
+        prisma.order.update({
+          where: { id: o.id },
+          data: { heldAt: new Date() },
+        }),
+      ).rejects.toThrow();
+    });
+
     it('the ledger and timeline are append-only', async () => {
       const row = await prisma.stockMovement.findFirstOrThrow();
       await expect(
@@ -628,14 +910,27 @@ describe('cart and checkout (e2e)', () => {
       await adj({ expected: 10, delta: 5, reason: 'Stale screen' }).expect(409);
       await adj({ expected: 15, delta: -20, reason: 'Too much' }).expect(400);
       expect(await stockOf(v)).toBe(15);
+      const { sku } = await prisma.productVariant.findUniqueOrThrow({
+        where: { id: v },
+      });
       const list = data(
         await api()
           .get(`${API}/admin/inventory`)
-          .query({ low: 'false' })
+          .query({ low: 'false', q: sku })
           .set(bearer(owner))
           .expect(200),
       );
-      expect(list.find((r: any) => r.variantId === v).stock).toBe(15);
+      expect(list).toEqual([
+        expect.objectContaining({ variantId: v, stock: 15 }),
+      ]);
+      const low = data(
+        await api()
+          .get(`${API}/admin/inventory`)
+          .query({ low: 'true', q: sku })
+          .set(bearer(owner))
+          .expect(200),
+      );
+      expect(low).toEqual([]); // 15 is above the default alert level
     });
   });
 
@@ -664,12 +959,15 @@ describe('cart and checkout (e2e)', () => {
       expect(queued.map((n) => n.channel).sort()).toEqual(['EMAIL', 'SMS']);
       expect(queued.every((n) => n.status === 'PENDING')).toBe(true);
 
-      await notifications.dispatchDue();
+      while ((await notifications.dispatchDue()) > 0);
       const text = await mailTo(email);
       expect(text).toContain(o.orderNumber);
       expect(
         ctx.sms.sent.some(
-          (s) => s.phone === `+88${phone}` && s.text.includes(o.orderNumber),
+          (s) =>
+            s.phone === `+88${phone}` &&
+            s.text.includes(o.orderNumber) &&
+            /\/order\/NSC-\d+\?t=[A-Za-z0-9_-]{22}/.test(s.text),
         ),
       ).toBe(true);
       expect(
@@ -760,6 +1058,121 @@ describe('cart and checkout (e2e)', () => {
         .get(`${API}/admin/notifications`)
         .set(bearer(owner))
         .expect(200);
+    });
+  });
+
+  describe('console: notes, bulk changes, export', () => {
+    const placeOne = async (name = 'Ayesha Rahman') => {
+      const v = await makeVariant(200, 5);
+      const tok = token();
+      await addToCart(v, 1, tok);
+      return data(
+        await place(tok, checkoutBody({ customerName: name })).expect(201),
+      );
+    };
+
+    it('keeps staff notes on the timeline and away from the customer', async () => {
+      const o = await placeOne();
+      await api()
+        .post(`${API}/admin/orders/${o.id}/notes`)
+        .set(bearer(owner))
+        .send({ note: 'x' })
+        .expect(400);
+      const after = data(
+        await api()
+          .post(`${API}/admin/orders/${o.id}/notes`)
+          .set(bearer(owner))
+          .send({ note: 'Customer asked for a 5pm call' })
+          .expect(201),
+      );
+      expect(
+        after.events.some(
+          (e: any) =>
+            e.type === 'NOTE' && e.note === 'Customer asked for a 5pm call',
+        ),
+      ).toBe(true);
+      const seen = data(
+        await api()
+          .get(`${API}/orders/track`)
+          .query({ number: o.orderNumber, phone: '01712345678' })
+          .expect(200),
+      );
+      expect(seen.events.some((e: any) => e.type === 'NOTE')).toBe(false);
+      expect(JSON.stringify(seen)).not.toContain('5pm call');
+    });
+
+    it('moves many orders at once, each by the status map', async () => {
+      const a = await placeOne();
+      const b = await placeOne();
+      await api()
+        .patch(`${API}/admin/orders/${b.id}/status`)
+        .set(bearer(owner))
+        .send({ status: 'CONFIRMED' })
+        .expect(200);
+      const res = data(
+        await api()
+          .post(`${API}/admin/orders/bulk-status`)
+          .set(bearer(owner))
+          .send({ ids: [a.id, b.id], status: 'CONFIRMED' })
+          .expect(200),
+      );
+      expect(res.updated).toBe(1);
+      expect(res.failed).toBe(1);
+      expect(res.results.find((r: any) => r.id === b.id).ok).toBe(false);
+      expect(
+        (await prisma.order.findUniqueOrThrow({ where: { id: a.id } })).status,
+      ).toBe('CONFIRMED');
+      await api()
+        .post(`${API}/admin/orders/bulk-status`)
+        .set(bearer(owner))
+        .send({ ids: [], status: 'CONFIRMED' })
+        .expect(400);
+    });
+
+    it('exports a Dhaka-day range as safe CSV', async () => {
+      const o = await placeOne('=HYPERLINK("evil")');
+      const today = new Date(Date.now() + 6 * 3_600_000)
+        .toISOString()
+        .slice(0, 10);
+      const res = await api()
+        .get(`${API}/admin/orders/export`)
+        .query({ from: today, to: today })
+        .set(bearer(owner))
+        .expect(200);
+      expect(res.headers['content-type']).toContain('text/csv');
+      expect(res.headers['content-disposition']).toContain('attachment');
+      const text = res.text;
+      expect(text.charCodeAt(0)).toBe(0xfeff);
+      const line = text.split('\r\n').find((l) => l.startsWith(o.orderNumber));
+      expect(line).toBeDefined();
+      expect(line).toContain(`"'=HYPERLINK(""evil"")"`);
+      await api()
+        .get(`${API}/admin/orders/export`)
+        .query({ from: today, to: '2020-01-01' })
+        .set(bearer(owner))
+        .expect(400);
+      await api()
+        .get(`${API}/admin/orders/export`)
+        .query({ from: '2026-01-01', to: '2026-12-31' })
+        .set(bearer(owner))
+        .expect(400);
+      const user = (
+        data(
+          await api()
+            .post(`${API}/auth/register`)
+            .send({
+              fullName: 'Nadia Karim',
+              phone: freshPhone(),
+              password: 'Sweet-Treats-9',
+            })
+            .expect(201),
+        ) as { accessToken: string }
+      ).accessToken;
+      await api()
+        .get(`${API}/admin/orders/export`)
+        .query({ from: today, to: today })
+        .set(bearer(user))
+        .expect(403);
     });
   });
 });

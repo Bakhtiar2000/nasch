@@ -1,0 +1,30 @@
+// M-34: product reviews. One per customer per product; moderated before it
+// shows; what the customer wrote is never edited (trigger) — staff decide
+// whether it shows, not what it says.
+
+model Review {
+  id           String       @id @default(uuid())
+  productId    String
+  userId       String
+  // Set when the customer had a delivered order with this product: the "verified" badge.
+  orderId      String?
+  rating       Int
+  title        String?
+  body         String
+  locale       Locale       @default(bn)
+  status       ReviewStatus @default(PENDING)
+  moderatedBy  String?
+  moderatedAt  DateTime?
+  // Shown to the customer when a review is not published.
+  decisionNote String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, productId])
+  @@index([productId, status, createdAt])
+  @@index([status, createdAt])
+  @@map("reviews")
+}

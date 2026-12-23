@@ -14,7 +14,9 @@ import { Can } from 'src/guard/permission.guard';
 import sendResponse from 'src/utils/sendResponse';
 import { UpdateSettingsDto } from './setting.dto';
 import { SettingService } from './setting.service';
+import { Revalidates } from 'src/main/revalidation/revalidation';
 
+@Revalidates('settings')
 @Controller('settings')
 export class SettingController {
   constructor(private readonly settings: SettingService) {}

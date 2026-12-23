@@ -17,6 +17,7 @@ export interface IntegrationView {
     key: string;
     label: string;
     secret: boolean;
+    required: boolean;
     /** Plain fields only. Secrets are never returned — only whether one is set. */
     value: string | null;
     isSet: boolean;
@@ -57,6 +58,7 @@ export class IntegrationService {
           key: f.key,
           label: f.label,
           secret: !!f.secret,
+          required: !!f.required,
           value: f.secret ? null : (config[f.key] ?? null),
           isSet: f.secret ? !!secrets[f.key] : !!config[f.key],
         })),

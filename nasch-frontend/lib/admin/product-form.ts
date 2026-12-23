@@ -32,6 +32,7 @@ export const emptyProduct = (): ProductForm => ({
   fulfilmentMode: "STOCKED",
   leadTimeHours: "0",
   shelfLifeDays: "",
+  trackBatches: false,
   isFeatured: false,
   translations: { bn: emptyT(), en: emptyT() },
   variants: [emptyVariant(true)],
@@ -67,6 +68,7 @@ export function fromServer(p: Rec): ProductForm {
     fulfilmentMode: p.fulfilmentMode,
     leadTimeHours: String(p.leadTimeHours ?? 0),
     shelfLifeDays: p.shelfLifeDays ? String(p.shelfLifeDays) : "",
+    trackBatches: !!p.trackBatches,
     isFeatured: !!p.isFeatured,
     translations: { bn: tr("bn"), en: tr("en") },
     variants: (p.variants as Rec[]).map((v) => ({
@@ -142,6 +144,7 @@ export function toPayload(
     leadTimeHours: Number(f.leadTimeHours) || 0,
     shelfLifeDays: blank(f.shelfLifeDays) ? null : Number(f.shelfLifeDays),
     isFeatured: f.isFeatured,
+    trackBatches: f.fulfilmentMode === "STOCKED" && f.trackBatches,
     translations,
     variants: f.variants.map((v) => ({
       ...(v.id && { id: v.id }),

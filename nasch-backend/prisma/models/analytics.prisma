@@ -1,0 +1,71 @@
+// M-42: first-party analytics (D-23). Anonymous: the browser's random visitor
+// and session ids are stored only as keyed hashes; no user id, phone or email.
+// Browser events describe behaviour; purchase, refund, generate_lead and
+// subscribe_newsletter are written by the server only, so money and leads in
+// reports never depend on what a browser says. Append-only (trigger); rows
+// may be deleted only by the retention sweep.
+
+enum AnalyticsEventName {
+  page_view
+  view_item_list
+  view_item
+  search
+  select_item
+  add_to_wishlist
+  add_to_cart
+  remove_from_cart
+  view_cart
+  begin_checkout
+  add_shipping_info
+  add_payment_info
+  purchase
+  refund
+  generate_lead
+  subscribe_newsletter
+}
+
+model AnalyticsEvent {
+  id         String             @id @default(uuid())
+  name       AnalyticsEventName
+  // Server time: a browser clock is not trusted.
+  occurredAt DateTime           @default(now())
+  visitorKey String?
+  sessionKey String?
+  path       String?
+  locale     Locale?
+  productId  String?
+  orderId    String?
+  quantity   Int?
+  value      Decimal?           @db.Decimal(12, 2)
+  currency   String?
+  searchTerm String?
+  listName   String?
+  // The session's last-touch traffic source, for funnel filters.
+  source     String?
+  medium     String?
+  campaign   String?
+
+  @@index([occurredAt])
+  @@index([name, occurredAt])
+  @@index([sessionKey])
+  @@map("analytics_events")
+}
+
+/// Events older than 13 months, folded into one row per Dhaka day, event and
+/// traffic source (SECURITY.md retention). Written only by the retention sweep;
+/// "no source" is stored as '' so the key has no NULLs. Visitors and sessions
+/// are distinct within that day and group only: summing them over several days
+/// counts a returning visitor once per day.
+model AnalyticsDaily {
+  day      DateTime           @db.Date
+  name     AnalyticsEventName
+  source   String             @default("")
+  medium   String             @default("")
+  campaign String             @default("")
+  events   Int
+  visitors Int
+  sessions Int
+
+  @@id([day, name, source, medium, campaign])
+  @@map("analytics_daily")
+}

@@ -166,7 +166,7 @@ describe('GlobalErrorHandlerFilter', () => {
     });
 
     it('an unmapped code stays a 500 rather than being guessed at', () => {
-      const sent = run(known('P2037'), { method: 'POST' });
+      const sent = run(known('P2030'), { method: 'POST' });
 
       expect(sent.statusCode).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
       expect(sent.message).toBe('Internal server error');

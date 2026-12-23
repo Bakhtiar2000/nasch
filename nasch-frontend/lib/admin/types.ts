@@ -106,6 +106,7 @@ export interface ProductForm {
   fulfilmentMode: "STOCKED" | "MADE_TO_ORDER";
   leadTimeHours: string;
   shelfLifeDays: string;
+  trackBatches: boolean;
   isFeatured: boolean;
   translations: Record<Locale2, ProductTranslationForm>;
   variants: VariantForm[];

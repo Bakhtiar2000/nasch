@@ -86,6 +86,17 @@ enum StockMovementType {
   CANCEL_RESTORE
   RESTOCK
   ADJUSTMENT
+  RETURN
+  PURCHASE
+  DAMAGE
+  EXPIRY
+  STOCK_TAKE
+}
+
+enum StockTakeStatus {
+  OPEN
+  COMMITTED
+  CANCELLED
 }
 
 enum OrderStatus {
@@ -130,4 +141,45 @@ enum NotificationStatus {
   PENDING
   SENT
   FAILED
+}
+
+enum CapacityScope {
+  PRODUCT
+  PRODUCT_TYPE
+  CATEGORY
+}
+
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  RECEIVED
+  COMPLETED
+}
+
+enum ReturnReason {
+  DAMAGED
+  WRONG_ITEM
+  NOT_AS_DESCRIBED
+  CHANGED_MIND
+  DELIVERY_FAILED
+}
+
+enum RefundMethod {
+  CASH
+  BKASH_MANUAL
+  NAGAD_MANUAL
+  BANK_TRANSFER
+  GATEWAY
+}
+
+enum RefundStatus {
+  PENDING
+  COMPLETED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }

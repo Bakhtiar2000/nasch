@@ -1,3 +1,4 @@
+import { TrackOnView } from "@/components/analytics";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CartView } from "@/components/cart/cart-view";
@@ -23,6 +24,7 @@ export default async function Page({ params }: PageProps<"/[lang]/cart">) {
       <h1 className="mb-8 font-display text-4xl font-semibold">
         {getMessages(lang).cart.title}
       </h1>
+      <TrackOnView name="view_cart" locale={lang} />
       <WithStore>
         <CartView />
       </WithStore>

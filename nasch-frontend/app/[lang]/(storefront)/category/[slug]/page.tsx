@@ -1,12 +1,15 @@
+import { TrackOnView } from "@/components/analytics";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { redirectOrNotFound } from "@/lib/content/redirect";
 import type { Metadata } from "next";
 import { Listing } from "@/components/catalogue/listing";
 import { ListSkeleton } from "@/components/catalogue/skeleton";
 import { getCategory } from "@/lib/catalogue/server";
 import { isLocale, localePath } from "@/lib/i18n";
 import { getMessages } from "@/lib/messages";
+import { localeAlternates } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -14,7 +17,13 @@ export async function generateMetadata({
   const { lang, slug } = await params;
   if (!isLocale(lang)) return {};
   const c = await getCategory(slug, lang);
-  return c ? { title: c.name, description: c.description ?? undefined } : {};
+  return c
+    ? {
+        title: c.name,
+        description: c.description ?? undefined,
+        alternates: localeAlternates(`/category/${slug}`, lang),
+      }
+    : {};
 }
 
 async function Content({
@@ -24,10 +33,15 @@ async function Content({
   const { lang, slug } = await params;
   if (!isLocale(lang)) notFound();
   const category = await getCategory(slug, lang);
-  if (!category) notFound();
+  if (!category) return redirectOrNotFound(lang, `/category/${slug}`);
   const t = getMessages(lang);
   return (
     <main>
+      <TrackOnView
+        name="view_item_list"
+        listName={`category:${slug}`}
+        locale={lang}
+      />
       <nav
         aria-label={t.shop.breadcrumb}
         className="mb-3 text-sm text-cocoa/70"

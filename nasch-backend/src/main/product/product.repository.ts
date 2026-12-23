@@ -48,6 +48,7 @@ export interface SaveProductData {
   fulfilmentMode: Prisma.ProductUncheckedCreateInput['fulfilmentMode'];
   leadTimeHours: number;
   shelfLifeDays: number | null;
+  trackBatches: boolean;
   isFeatured: boolean;
   publishedAt: Date | null;
 }
@@ -262,6 +263,37 @@ export class ProductRepository {
     });
   }
 
+  /**
+   * One page of ACTIVE product ids in the database's order, and how many match
+   * (R-20): the shop's default and "newest" listings never load the whole
+   * catalogue. `id` last, so equal keys page the same way every time.
+   */
+  async pageIds(
+    where: Prisma.ProductWhereInput,
+    sort: 'featured' | 'newest',
+    skip: number,
+    take: number,
+  ) {
+    const scoped = { ...where, status: ProductStatus.ACTIVE };
+    const newest: Prisma.ProductOrderByWithRelationInput[] = [
+      { publishedAt: { sort: 'desc', nulls: 'last' } },
+      { createdAt: 'desc' },
+      { id: 'asc' },
+    ];
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where: scoped,
+        orderBy:
+          sort === 'featured' ? [{ isFeatured: 'desc' }, ...newest] : newest,
+        skip,
+        take,
+        select: { id: true },
+      }),
+      this.prisma.product.count({ where: scoped }),
+    ]);
+    return { ids: rows.map((r) => r.id), total };
+  }
+
   async minPrices(ids: string[]) {
     const rows = await this.prisma.productVariant.groupBy({
       by: ['productId'],
@@ -275,6 +307,13 @@ export class ProductRepository {
     return this.prisma.product.findMany({
       where: { id: { in: ids }, status: ProductStatus.ACTIVE },
       include: productCardInclude,
+    });
+  }
+
+  idsBySlugs(slugs: string[]) {
+    return this.prisma.product.findMany({
+      where: { slug: { in: slugs }, status: ProductStatus.ACTIVE },
+      select: { id: true, slug: true },
     });
   }
 
@@ -419,15 +458,53 @@ export class ProductRepository {
     });
     return rows.map((r) => r.query);
   }
+  /** Every public URL's slug and last change, for the sitemap. */
+  async sitemap() {
+    const [products, categories, collections] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where: {
+          status: ProductStatus.ACTIVE,
+          variants: { some: { status: ProductStatus.ACTIVE } },
+        },
+        select: { slug: true, updatedAt: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 45_000,
+      }),
+      this.prisma.category.findMany({
+        where: { isActive: true },
+        select: { slug: true, updatedAt: true },
+        take: 2_000,
+      }),
+      this.prisma.collection.findMany({
+        where: { isActive: true },
+        select: {
+          slug: true,
+          updatedAt: true,
+          isActive: true,
+          startsAt: true,
+          endsAt: true,
+        },
+        take: 2_000,
+      }),
+    ]);
+    return { products, categories, collections };
+  }
+
   async zeroResults(since: Date, limit: number) {
     const rows = await this.prisma.searchQuery.groupBy({
       by: ['query'],
       where: { createdAt: { gte: since }, resultCount: 0 },
       _count: { _all: true },
-      orderBy: { _count: { query: 'desc' } },
+      _max: { createdAt: true },
+      // Most searched first; among equals, the most recent.
+      orderBy: [{ _count: { query: 'desc' } }, { _max: { createdAt: 'desc' } }],
       take: limit,
     });
-    return rows.map((r) => ({ query: r.query, searches: r._count._all }));
+    return rows.map((r) => ({
+      query: r.query,
+      searches: r._count._all,
+      lastSearchedAt: r._max.createdAt,
+    }));
   }
 }
 

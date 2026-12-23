@@ -137,7 +137,11 @@ export function CartView() {
                     variant="ghost"
                     size="sm"
                     onClick={() =>
-                      remove({ variantId: l.variantId, lang: locale })
+                      remove({
+                        variantId: l.variantId,
+                        productId: l.productId,
+                        lang: locale,
+                      })
                     }
                   >
                     {t.cart.remove}

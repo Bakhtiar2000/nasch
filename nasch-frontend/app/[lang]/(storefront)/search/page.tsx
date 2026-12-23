@@ -1,3 +1,4 @@
+import { TrackOnView } from "@/components/analytics";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -19,6 +20,9 @@ async function Content({ params, searchParams }: PageProps<"/[lang]/search">) {
       <h1 className="mb-8 font-display text-4xl font-semibold">
         {q ? `${t.shop.searchResults} “${q}”` : t.shop.search}
       </h1>
+      {q ? (
+        <TrackOnView name="search" searchTerm={q.slice(0, 100)} locale={lang} />
+      ) : null}
       <Listing
         basePath="/search"
         scope={{}}

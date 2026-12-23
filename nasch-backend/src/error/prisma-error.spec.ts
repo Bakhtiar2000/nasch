@@ -10,6 +10,48 @@ const known = (code: string, meta?: Record<string, unknown>) =>
   });
 
 describe('mapPrismaError', () => {
+  describe('the database is away', () => {
+    it('is a 503 with Retry-After, not a 500', () => {
+      for (const code of ['ECONNREFUSED', 'P1001', 'P2024', 'P2028']) {
+        expect(mapPrismaError(known(code), 'GET')).toMatchObject({
+          status: HttpStatus.SERVICE_UNAVAILABLE,
+          retryAfter: 5,
+        });
+      }
+    });
+
+    it('reads the cause a raw query or database error carries', () => {
+      const raw = new Prisma.PrismaClientKnownRequestError(
+        'Raw query failed. Code: `N/A`. Message: `Server has closed the connection.`',
+        { code: 'P2010', clientVersion: 'test' },
+      );
+      const starting = new Prisma.PrismaClientKnownRequestError(
+        'Database error. Code: `57P03`. Message: `the database system is starting up`',
+        { code: 'P2010', clientVersion: 'test' },
+      );
+      expect(mapPrismaError(raw, 'GET')?.status).toBe(503);
+      expect(mapPrismaError(starting, 'GET')?.status).toBe(503);
+      expect(
+        mapPrismaError(new Error('Connection terminated unexpectedly'), 'GET')
+          ?.status,
+      ).toBe(503);
+      // An ordinary bug is still nobody's guess.
+      expect(
+        mapPrismaError(new Error('x is undefined'), 'GET'),
+      ).toBeUndefined();
+    });
+
+    it('recognises a dropped connection the driver could not classify', () => {
+      const e = new Prisma.PrismaClientUnknownRequestError(
+        'Error: Connection terminated unexpectedly',
+        { clientVersion: 'test' },
+      );
+      expect(mapPrismaError(e, 'GET')?.status).toBe(
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    });
+  });
+
   describe('P2025 — the row is not there', () => {
     it('is a 404, not a 500', () => {
       // Updating or deleting a row that does not exist is an everyday client
@@ -126,7 +168,7 @@ describe('mapPrismaError', () => {
   describe('what it refuses to guess at', () => {
     it('returns nothing for an unmapped code, so the caller keeps its 500', () => {
       // Better a logged 500 with a stack than a confident wrong answer.
-      expect(mapPrismaError(known('P2037'), 'POST')).toBeUndefined();
+      expect(mapPrismaError(known('P2030'), 'POST')).toBeUndefined();
     });
 
     it('returns nothing for an error that is not Prisma’s', () => {

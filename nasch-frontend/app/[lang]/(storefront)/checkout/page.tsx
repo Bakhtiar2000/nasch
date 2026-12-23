@@ -1,3 +1,4 @@
+import { TrackOnView } from "@/components/analytics";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CheckoutForm } from "@/components/cart/checkout-form";
@@ -23,6 +24,7 @@ export default async function Page({ params }: PageProps<"/[lang]/checkout">) {
       <h1 className="mb-8 font-display text-4xl font-semibold">
         {getMessages(lang).checkout.title}
       </h1>
+      <TrackOnView name="begin_checkout" locale={lang} />
       <WithStore>
         <CheckoutForm />
       </WithStore>

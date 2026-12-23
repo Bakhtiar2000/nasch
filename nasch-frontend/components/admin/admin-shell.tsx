@@ -15,7 +15,13 @@ const NAV: {
   owner?: boolean;
 }[] = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/reports", label: "Reports", permission: "reports.view" },
   { href: "/admin/orders", label: "Orders", permission: "orders.view" },
+  {
+    href: "/admin/customers",
+    label: "Customers",
+    permission: "customers.view",
+  },
   { href: "/admin/products", label: "Products", permission: "products.view" },
   {
     href: "/admin/categories",
@@ -33,15 +39,88 @@ const NAV: {
     permission: "products.view",
   },
   {
+    href: "/admin/returns",
+    label: "Returns",
+    permission: "returns.manage",
+  },
+  {
+    href: "/admin/leads",
+    label: "Leads",
+    permission: "crm.manage",
+  },
+  {
+    href: "/admin/abandoned-carts",
+    label: "Abandoned baskets",
+    permission: "crm.manage",
+  },
+  {
+    href: "/admin/reviews",
+    label: "Reviews",
+    permission: "reviews.moderate",
+  },
+  {
     href: "/admin/inventory",
     label: "Inventory",
     permission: "inventory.view",
   },
+  {
+    href: "/admin/lots",
+    label: "Lots & expiry",
+    permission: "inventory.view",
+  },
+  {
+    href: "/admin/stock-takes",
+    label: "Stock takes",
+    permission: "inventory.view",
+  },
+  {
+    href: "/admin/purchases",
+    label: "Suppliers & purchases",
+    permission: "inventory.view",
+  },
+  {
+    href: "/admin/production",
+    label: "Kitchen capacity",
+    permission: "inventory.view",
+  },
   { href: "/admin/coupons", label: "Coupons", permission: "marketing.manage" },
+  {
+    href: "/admin/campaigns",
+    label: "Campaigns",
+    permission: "marketing.manage",
+  },
+  {
+    href: "/admin/content",
+    label: "Pages & journal",
+    permission: "content.manage",
+  },
+  {
+    href: "/admin/homepage",
+    label: "Homepage",
+    permission: "content.manage",
+  },
+  {
+    href: "/admin/redirects",
+    label: "Redirects",
+    permission: "content.manage",
+  },
+  {
+    href: "/admin/newsletter",
+    label: "Newsletter",
+    permission: "marketing.manage",
+  },
   {
     href: "/admin/shipping",
     label: "Delivery rates",
     permission: "shipping.manage",
+  },
+  { href: "/admin/team", label: "Team", permission: "staff.manage" },
+  // "owner" is held by no role, so only the owner sees it (the API agrees).
+  { href: "/admin/integrations", label: "Integrations", permission: "owner" },
+  {
+    href: "/admin/settings",
+    label: "Settings",
+    permission: "settings.manage",
   },
 ];
 
@@ -50,10 +129,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const user = useAppSelector((s) => s.auth.user);
   const here = pathname.replace(/^\/en(?=\/|$)/, "") || "/";
-  if (here.endsWith("/accept-invite")) return <>{children}</>;
+  // The console's one `main` landmark (storefront pages render their own).
+  if (here.endsWith("/accept-invite")) return <main>{children}</main>;
   return (
-    <div className="grid gap-8 md:grid-cols-[13rem_1fr]">
-      <nav aria-label="Console" className="md:sticky md:top-4 md:self-start">
+    <div className="grid gap-8 md:grid-cols-[13rem_1fr] print:block">
+      <nav
+        aria-label="Console"
+        className="md:sticky md:top-4 md:self-start print:hidden"
+      >
         <ul className="flex gap-1 overflow-x-auto md:flex-col">
           {NAV.filter((n) => !n.permission || can(user, n.permission)).map(
             (n) => {
@@ -79,7 +162,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           )}
         </ul>
       </nav>
-      <div className="min-w-0">{children}</div>
+      <main className="min-w-0">{children}</main>
     </div>
   );
 }

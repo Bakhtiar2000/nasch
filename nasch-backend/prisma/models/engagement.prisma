@@ -1,0 +1,33 @@
+// M-35: what a signed-in customer keeps an eye on. Neither is order data:
+// both go when the account or product goes.
+
+model WishlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([userId, createdAt])
+  @@map("wishlist_items")
+}
+
+/// "Tell me when it is back": one per (customer, variant). Sent once, when the
+/// variant can be bought again; asking again re-arms it (`subscribedAt` moves).
+model StockAlert {
+  id           String    @id @default(uuid())
+  userId       String
+  variantId    String
+  subscribedAt DateTime  @default(now())
+  notifiedAt   DateTime?
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, variantId])
+  @@index([notifiedAt, variantId])
+  @@map("stock_alerts")
+}

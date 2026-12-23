@@ -72,7 +72,11 @@ export function configureApp(app: NestExpressApplication): void {
   app.use(cookieParser());
   // Versioned API (D-02). Liveness/readiness stay at the root: probes and
   // load balancers are configured once and must not move with an API version.
-  app.setGlobalPrefix(API_PREFIX, { exclude: ['health', 'health/ready'] });
+  // Operations endpoints sit outside the prefix, so the storefront's
+  // `/backend` → `/api/v1` proxy never reaches them.
+  app.setGlobalPrefix(API_PREFIX, {
+    exclude: ['health', 'health/ready', 'metrics'],
+  });
 
   // The browser normally reaches the API on the storefront's own origin (via
   // the /backend proxy), so CORS only matters for tools and direct calls.

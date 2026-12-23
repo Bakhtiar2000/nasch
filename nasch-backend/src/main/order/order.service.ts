@@ -1,30 +1,42 @@
+import { ConfigService } from '@nestjs/config';
+import { addDays, dhakaDayStart, isIsoDate } from 'src/common/dhaka-time';
+import { toCsv } from 'src/utils/csv';
+import { tokenMatches, trackingToken, trackingUrl } from './tracking-link';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { Prisma, AuditAction, type Locale } from 'src/generated/prisma';
+import { AnalyticsService } from 'src/main/analytics/analytics.service';
 import { CartService, type PricedLine } from 'src/main/cart/cart.service';
 import { CouponService } from 'src/main/coupon/coupon.service';
 import { NotificationService } from 'src/main/notification/notification.service';
 import { templateForStatus } from 'src/main/notification/notification-templates';
+import { CapacityService } from 'src/main/capacity/capacity.service';
 import { AuditService } from 'src/main/audit/audit.service';
 import { SettingService } from 'src/main/setting/setting.service';
 import { ShippingService } from 'src/main/shipping/shipping.service';
 import { ZERO, add, subtract, sum, type Money } from 'src/utils/money';
 import {
+  BulkStatusDto,
   CancelOrderDto,
   CheckoutDto,
   ChangeStatusDto,
   ONLINE_METHODS_NOT_YET,
+  OrderExportQueryDto,
+  HoldOrderDto,
   OrderListQueryDto,
   QuoteDto,
+  ReleaseHoldDto,
   RecordCashDto,
 } from './order.dto';
 import type { AddressFields } from 'src/main/user/address-book';
 import { OrderRepository } from './order.repository';
 import {
+  ALLOWED_WHILE_HELD,
   ORDER_TRANSITIONS,
   RESTOCKS,
   RETURN_FLOW_ONLY,
-  canTransition,
+  canHold,
+  canMove,
   customerCanCancel,
 } from './order-status';
 import type { OrderStatus } from 'src/generated/prisma';
@@ -48,7 +60,30 @@ export class OrderService {
     private readonly settings: SettingService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationService,
+    private readonly capacity: CapacityService,
+    private readonly config: ConfigService,
+    private readonly analytics: AnalyticsService,
   ) {}
+
+  private get linkSecret() {
+    return this.config.get<string>('ACCESS_SECRET') ?? '';
+  }
+
+  /** The signed link that opens this order without the phone (M-29). */
+  trackingLink(order: {
+    orderNumber: string;
+    customerPhone: string;
+    locale: string;
+  }) {
+    const secret = this.linkSecret;
+    if (!secret) return undefined;
+    return trackingUrl(
+      this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000',
+      order.locale,
+      order.orderNumber,
+      trackingToken(secret, order.orderNumber, order.customerPhone),
+    );
+  }
 
   /** The basket as it stands, ready to charge; refuses one that has changed under the shopper. */
   private async basket(actor: Actor) {
@@ -116,6 +151,8 @@ export class OrderService {
       total: add(subtract(subtotal, discount), ship.fee),
       coupon,
       canCheckout: lines.every((l) => l.problem === null),
+      needsDeliveryDate: this.capacity.needsDate(lines),
+      deliveryDates: await this.capacity.availableDates(lines),
     };
   }
 
@@ -202,6 +239,8 @@ export class OrderService {
       );
     }
 
+    const schedule = await this.capacity.validate(dto.deliveryDate, lines);
+
     const { subtotal, weight } = this.totals(lines);
     let discount: Money = ZERO;
     let freeDelivery = false;
@@ -221,9 +260,13 @@ export class OrderService {
       freeDelivery,
     );
     const total = add(subtract(subtotal, discount), ship.fee);
+    const { sessionKey, ...origin } = this.analytics.orderAttribution(
+      dto.attribution,
+    );
 
     try {
       const order = await this.repo.place({
+        ...origin,
         idempotencyKey: key,
         userId: actor.userId ?? null,
         customer: {
@@ -253,6 +296,8 @@ export class OrderService {
         total,
         notes: dto.notes ?? null,
         locale: actor.locale,
+        deliveryDate: schedule.date,
+        capacity: schedule.claims,
         coupon,
         cartId: cart?.id ?? null,
         lines: lines.map((l) => ({
@@ -263,12 +308,27 @@ export class OrderService {
           sku: l.sku,
           imageUrl: l.imageUrl,
           unitPrice: l.unitPrice,
+          campaignId: l.campaignId,
           quantity: l.quantity,
           lineTotal: l.lineTotal,
           madeToOrder: l.madeToOrder,
         })),
       });
       await this.announce(order, 'ORDER_PLACED', 'placed');
+      // The funnel's "order placed", written by the server (D-23).
+      await this.analytics.record('purchase', {
+        orderId: order.id,
+        value: order.total,
+        currency: order.currency,
+        locale: order.locale,
+        visitorKey: origin.visitorKey,
+        sessionKey,
+        touch: {
+          source: origin.trafficSource ?? '(unknown)',
+          medium: origin.trafficMedium ?? '(unknown)',
+          campaign: origin.trafficCampaign,
+        },
+      });
       return { order, replayed: false };
     } catch (e) {
       // Two requests with one key raced: the loser returns the winner's order.
@@ -303,6 +363,7 @@ export class OrderService {
       orderNumber: order.orderNumber,
       total: order.total.toString(),
       reason,
+      link: this.trackingLink(order),
     };
     const base = { template, locale: order.locale, data };
     await this.notifications.notify({
@@ -331,12 +392,34 @@ export class OrderService {
     return this.customerView(order);
   }
 
-  /** Guests find an order by its number and the phone it was placed with. */
-  async track(orderNumber: string, phone: string) {
+  /**
+   * Guests find an order by its number and either the phone it was placed
+   * with or the token from its signed link. Same 404 for every miss.
+   */
+  async track(orderNumber: string, proof: { phone?: string; token?: string }) {
     const order = await this.repo.byNumber(orderNumber.toUpperCase());
-    if (!order || order.customerPhone !== phone)
+    const ok =
+      !!order &&
+      (proof.phone
+        ? order.customerPhone === proof.phone
+        : !!proof.token &&
+          !!this.linkSecret &&
+          tokenMatches(
+            this.linkSecret,
+            order.orderNumber,
+            order.customerPhone,
+            proof.token,
+          ));
+    if (!order || !ok)
       throw new HttpException('Order not found', HttpStatus.NOT_FOUND);
-    return this.customerView(order);
+    return {
+      ...this.customerView(order),
+      trackingToken: trackingToken(
+        this.linkSecret,
+        order.orderNumber,
+        order.customerPhone,
+      ),
+    };
   }
 
   /** Internal notes and staff ids never reach a customer. */
@@ -350,14 +433,25 @@ export class OrderService {
       }[];
     },
   >(order: T) {
+    // Hold details, staff notes and analytics keys are internal (D-57).
+    const {
+      holdReason: _reason,
+      heldAt: _heldAt,
+      heldById: _heldBy,
+      visitorKey: _visitor,
+      attribution: _attribution,
+      ...rest
+    } = order as T & Record<string, unknown>;
     return {
-      ...order,
-      events: order.events.map((e) => ({
-        type: e.type,
-        fromStatus: e.fromStatus,
-        toStatus: e.toStatus,
-        createdAt: e.createdAt,
-      })),
+      ...(rest as T),
+      events: order.events
+        .filter((e) => e.type !== 'NOTE' && !e.type.startsWith('HOLD_'))
+        .map((e) => ({
+          type: e.type,
+          fromStatus: e.fromStatus,
+          toStatus: e.toStatus,
+          createdAt: e.createdAt,
+        })),
     };
   }
 
@@ -395,6 +489,7 @@ export class OrderService {
     const page = q.pageNumber ?? 1;
     const { rows, total } = await this.repo.list({
       status: q.status,
+      held: q.held,
       searchTerm: q.searchTerm,
       take,
       skip: (page - 1) * take,
@@ -414,14 +509,66 @@ export class OrderService {
     const order = await this.repo.byId(id);
     if (!order)
       throw new HttpException('Order not found', HttpStatus.NOT_FOUND);
-    return { ...order, nextStatuses: this.nextStatuses(order.status) };
+    return {
+      ...order,
+      nextStatuses: this.nextStatuses(order.status, !!order.heldAt),
+      canHold: !order.heldAt && canHold(order.status),
+    };
   }
 
-  /** What the console may offer: the map, minus what only the return flow sets. */
-  private nextStatuses(status: OrderStatus) {
+  /**
+   * What the console may offer: the map, minus what only the return flow
+   * sets, minus what a held order may not do.
+   */
+  private nextStatuses(status: OrderStatus, held: boolean) {
     return ORDER_TRANSITIONS[status].filter(
-      (s) => !(RETURN_FLOW_ONLY as readonly string[]).includes(s),
+      (s) =>
+        !(RETURN_FLOW_ONLY as readonly string[]).includes(s) &&
+        (!held || ALLOWED_WHILE_HELD.includes(s)),
     );
+  }
+
+  /** Puts an order on hold (D-57): it waits until someone releases it. */
+  async hold(id: string, dto: HoldOrderDto, user: { id: string }) {
+    const order = await this.repo.byId(id);
+    if (!order)
+      throw new HttpException('Order not found', HttpStatus.NOT_FOUND);
+    if (order.heldAt) throw conflict('This order is already on hold');
+    if (!canHold(order.status))
+      throw conflict(`An order that is ${order.status} cannot be put on hold`);
+    if (!(await this.repo.placeHold(id, user.id, dto.reason)))
+      throw conflict(
+        'The order changed while you were looking. Reload and try again.',
+      );
+    await this.audit.record({
+      entityType: 'Order',
+      entityId: id,
+      action: AuditAction.UPDATE,
+      summary: `Order ${order.orderNumber} put on hold`,
+      oldValues: { held: false },
+      newValues: { held: true, holdReason: dto.reason },
+    });
+    return this.adminGet(id);
+  }
+
+  async releaseHold(id: string, dto: ReleaseHoldDto, user: { id: string }) {
+    const order = await this.repo.byId(id);
+    if (!order)
+      throw new HttpException('Order not found', HttpStatus.NOT_FOUND);
+    if (!order.heldAt) throw conflict('This order is not on hold');
+    if (!(await this.repo.releaseHold(id, user.id, dto.note?.trim() || null)))
+      throw conflict(
+        'The order changed while you were looking. Reload and try again.',
+      );
+    await this.audit.record({
+      entityType: 'Order',
+      entityId: id,
+      action: AuditAction.UPDATE,
+      summary: `Order ${order.orderNumber} released from hold`,
+      oldValues: { held: true, holdReason: order.holdReason },
+      newValues: { held: false },
+    });
+    return this.adminGet(id);
   }
 
   /** Cash handed over for a cash-on-delivery order, recorded with a reference. */
@@ -470,8 +617,12 @@ export class OrderService {
         'Returns are handled in the returns flow',
         HttpStatus.BAD_REQUEST,
       );
-    if (!canTransition(order.status, to))
-      throw conflict(`An order that is ${order.status} cannot become ${to}`);
+    if (!canMove(order.status, to, !!order.heldAt))
+      throw conflict(
+        order.heldAt && ORDER_TRANSITIONS[order.status].includes(to)
+          ? `This order is on hold (${order.holdReason}). Release it before moving it on.`
+          : `An order that is ${order.status} cannot become ${to}`,
+      );
     const needsReason = to === 'CANCELLED' || to === 'REJECTED';
     if (needsReason && !dto.note?.trim())
       throw new HttpException('Say why', HttpStatus.BAD_REQUEST);
@@ -505,5 +656,147 @@ export class OrderService {
       newValues: { status: to },
     });
     return (await this.repo.byId(id))!;
+  }
+
+  // ---- console extras (M-23) ---------------------------------------------
+
+  async addNote(id: string, note: string, actorId: string) {
+    const order = await this.repo.byId(id);
+    if (!order)
+      throw new HttpException('Order not found', HttpStatus.NOT_FOUND);
+    await this.repo.addNote(id, actorId, note.trim());
+    return this.adminGet(id);
+  }
+
+  /**
+   * The same status change for many orders. Each goes through the single-order
+   * path (map, compare-and-set, restock, message, audit) on its own; one that
+   * cannot move is reported, not fatal.
+   */
+  async bulkStatus(
+    dto: BulkStatusDto,
+    user: { id: string; permissions?: readonly string[] },
+  ) {
+    const results: { id: string; ok: boolean; message?: string }[] = [];
+    for (const id of [...new Set(dto.ids)]) {
+      try {
+        await this.changeStatus(
+          id,
+          { status: dto.status, note: dto.note },
+          user,
+        );
+        results.push({ id, ok: true });
+      } catch (e) {
+        results.push({
+          id,
+          ok: false,
+          message: e instanceof HttpException ? e.message : 'Could not update',
+        });
+      }
+    }
+    return {
+      updated: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).length,
+      results,
+    };
+  }
+
+  /** Orders placed on Dhaka days `from`..`to` as CSV (UTF-8 with BOM). */
+  async exportCsv(q: OrderExportQueryDto) {
+    if (!isIsoDate(q.from) || !isIsoDate(q.to) || q.from > q.to)
+      throw new HttpException(
+        'Choose a valid date range',
+        HttpStatus.BAD_REQUEST,
+      );
+    if (addDays(q.from, 92) < q.to)
+      throw new HttpException(
+        'Export at most 93 days at a time',
+        HttpStatus.BAD_REQUEST,
+      );
+    const rows = await this.repo.forExport({
+      status: q.status,
+      from: dhakaDayStart(q.from),
+      to: dhakaDayStart(addDays(q.to, 1)),
+      take: 20_000,
+    });
+    type Ship = {
+      recipientName?: string;
+      phone?: string;
+      thanaId?: string;
+      line1?: string;
+      area?: string | null;
+      postalCode?: string | null;
+    };
+    const ships = rows.map((r) => (r.shippingAddress ?? {}) as Ship);
+    const places = new Map(
+      (
+        await this.repo.thanaNames([
+          ...new Set(
+            ships.map((a) => a.thanaId).filter((x): x is string => !!x),
+          ),
+        ])
+      ).map((t) => [t.id, t]),
+    );
+    const header = [
+      'Order',
+      'Placed (Dhaka)',
+      'Status',
+      'Payment',
+      'Payment status',
+      'Customer',
+      'Phone',
+      'Email',
+      'Items',
+      'Units',
+      'Subtotal',
+      'Discount',
+      'Delivery fee',
+      'Total',
+      'Currency',
+      'Coupon',
+      'Deliver on',
+      'Recipient',
+      'Recipient phone',
+      'Address',
+      'Thana',
+      'District',
+    ];
+    const body = rows.map((r, i) => {
+      const a = ships[i];
+      const place = a.thanaId ? places.get(a.thanaId) : undefined;
+      const at = new Date(r.placedAt.getTime() + 6 * 3_600_000)
+        .toISOString()
+        .slice(0, 16)
+        .replace('T', ' ');
+      return [
+        r.orderNumber,
+        at,
+        r.status,
+        r.paymentMethod,
+        r.paymentStatus,
+        r.customerName,
+        r.customerPhone,
+        r.customerEmail,
+        r.items.map((l) => `${l.sku} x${l.quantity}`).join('; '),
+        r.items.reduce((n, l) => n + l.quantity, 0),
+        r.subtotal.toString(),
+        r.discountTotal.toString(),
+        r.deliveryFee.toString(),
+        r.total.toString(),
+        r.currency,
+        r.couponCode,
+        r.deliveryDate ? r.deliveryDate.toISOString().slice(0, 10) : '',
+        a.recipientName,
+        a.phone,
+        [a.line1, a.area, a.postalCode].filter(Boolean).join(', '),
+        place?.name,
+        place?.district.name,
+      ];
+    });
+    return {
+      filename: `nasch-orders-${q.from}-to-${q.to}.csv`,
+      csv: toCsv(header, body),
+      count: rows.length,
+    };
   }
 }

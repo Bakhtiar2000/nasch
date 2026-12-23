@@ -17,6 +17,7 @@ const ok: CheckoutValues = {
   landmark: "",
   postalCode: "1212",
   couponCode: "",
+  deliveryDate: "",
   notes: "",
 };
 
@@ -45,6 +46,10 @@ describe("toCheckoutBody", () => {
     expect(body.customerEmail).toBeUndefined();
     expect(body.address.area).toBeUndefined();
     expect(body.paymentMethod).toBe("COD");
+    expect(body.deliveryDate).toBeUndefined();
+    expect(
+      toCheckoutBody({ ...ok, deliveryDate: "2026-12-24" }).deliveryDate,
+    ).toBe("2026-12-24");
     expect(JSON.stringify(body)).not.toMatch(/total|subtotal|price/i);
   });
 });

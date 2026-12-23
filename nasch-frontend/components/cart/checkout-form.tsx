@@ -12,6 +12,8 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { track } from "@/lib/analytics/client";
+import { forwardPurchase } from "@/lib/analytics/vendors";
 import { checkoutKey, finishCheckout, rememberOrder } from "@/lib/cart/token";
 import {
   checkoutSchema,
@@ -68,12 +70,14 @@ export function CheckoutForm() {
       landmark: "",
       postalCode: "",
       couponCode: "",
+      deliveryDate: "",
       notes: "",
     },
   });
 
   // Prefill once from the account.
   const prefilled = useRef(false);
+  const shippingTracked = useRef(false);
   useEffect(() => {
     if (!user || prefilled.current) return;
     prefilled.current = true;
@@ -98,6 +102,10 @@ export function CheckoutForm() {
   // Delivery depends on the area (and the basket): ask the server, never compute here.
   useEffect(() => {
     if (!thanaId) return;
+    if (!shippingTracked.current) {
+      shippingTracked.current = true;
+      track("add_shipping_info", { locale });
+    }
     void quote({
       thanaId,
       couponCode: getValues("couponCode") || undefined,
@@ -136,6 +144,11 @@ export function CheckoutForm() {
 
   const submit = handleSubmit(async (values) => {
     setFormError(null);
+    track("add_payment_info", { locale });
+    const lines = (cart.data?.lines ?? []).map((l) => ({
+      productId: l.productId,
+      quantity: l.quantity,
+    }));
     try {
       const order = await place({
         body: toCheckoutBody(values),
@@ -143,6 +156,8 @@ export function CheckoutForm() {
         lang: locale,
       }).unwrap();
       finishCheckout();
+      // Consented third-party tags only; our own purchase event is the server's.
+      forwardPurchase(order, lines);
       rememberOrder({
         number: order.orderNumber,
         phone: order.customerPhone.replace(/^\+88/, ""),
@@ -308,6 +323,43 @@ export function CheckoutForm() {
             <Textarea id="notes" rows={2} {...register("notes")} />
           </Field>
         </section>
+
+        {q?.needsDeliveryDate ? (
+          <section className="space-y-2" aria-labelledby="when">
+            <h2 id="when" className="text-lg font-medium">
+              {t.checkout.deliveryDate}
+            </h2>
+            {q.deliveryDates.length ? (
+              <Field
+                id="ddate"
+                label={t.checkout.deliveryDate}
+                hint={t.checkout.deliveryDateHint}
+                error={err("deliveryDate")}
+              >
+                <Select id="ddate" {...register("deliveryDate")}>
+                  <option value="">{t.checkout.choose}</option>
+                  {q.deliveryDates.map((d) => (
+                    <option key={d} value={d}>
+                      {new Date(`${d}T00:00:00Z`).toLocaleDateString(
+                        locale === "bn" ? "bn-BD" : "en-GB",
+                        {
+                          weekday: "long",
+                          day: "numeric",
+                          month: "long",
+                          timeZone: "UTC",
+                        },
+                      )}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : (
+              <p role="alert" className="text-sm text-burgundy">
+                {t.checkout.noDates}
+              </p>
+            )}
+          </section>
+        ) : null}
 
         <section className="space-y-2" aria-labelledby="pay">
           <h2 id="pay" className="text-lg font-medium">

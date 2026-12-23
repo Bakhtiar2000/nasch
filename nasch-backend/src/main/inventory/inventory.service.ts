@@ -1,39 +1,31 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { AuditAction } from 'src/generated/prisma';
-import { PrismaService } from 'src/prisma/prisma.service';
 import { AuditService } from 'src/main/audit/audit.service';
-import { AdjustStockDto } from './inventory.dto';
+import { addDays, asDbDate, dhakaDate } from 'src/common/dhaka-time';
+import {
+  AdjustStockDto,
+  BatchListQueryDto,
+  InventoryListQueryDto,
+  WriteOffDto,
+} from './inventory.dto';
+import { daysLeft, isExpired } from './lot-rules';
+import { InventoryRepository, ShortLot } from './inventory.repository';
 
 @Injectable()
 export class InventoryService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly repo: InventoryRepository,
     private readonly audit: AuditService,
   ) {}
 
-  /** Stocked variants, scarcest first; `low` keeps only those at or under their alert level. */
-  async list(low: boolean) {
-    const rows = await this.prisma.productVariant.findMany({
-      where: {
-        stockQuantity: { not: null },
-        product: { status: { not: 'ARCHIVED' } },
-      },
-      select: {
-        id: true,
-        sku: true,
-        stockQuantity: true,
-        lowStockThreshold: true,
-        product: {
-          select: {
-            slug: true,
-            translations: { select: { locale: true, name: true } },
-          },
-        },
-      },
-      orderBy: { stockQuantity: 'asc' },
-      take: 500,
+  /** Stocked variants, scarcest first; `low` keeps only those at or under their alert level, `q` searches SKU and name. */
+  async list(query: InventoryListQueryDto) {
+    const rows = await this.repo.list({
+      low: query.low === 'true',
+      q: query.q,
+      take: 300,
     });
-    const out = rows.map((r) => ({
+    return rows.map((r) => ({
       variantId: r.id,
       sku: r.sku,
       slug: r.product.slug,
@@ -45,15 +37,10 @@ export class InventoryService {
       lowStockThreshold: r.lowStockThreshold,
       isLow: (r.stockQuantity ?? 0) <= r.lowStockThreshold,
     }));
-    return low ? out.filter((r) => r.isLow) : out;
   }
 
   movements(variantId: string) {
-    return this.prisma.stockMovement.findMany({
-      where: { variantId },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+    return this.repo.movements(variantId);
   }
 
   async adjust(variantId: string, dto: AdjustStockDto, actorId: string) {
@@ -65,40 +52,26 @@ export class InventoryService {
       );
     if (dto.delta === 0)
       throw new HttpException('Nothing to change', HttpStatus.BAD_REQUEST);
-    const result = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.productVariant.updateMany({
-        where: { id: variantId, stockQuantity: dto.expected },
-        data: { stockQuantity: next },
-      });
-      if (count !== 1) {
-        const exists = await tx.productVariant.findUnique({
-          where: { id: variantId },
-          select: { stockQuantity: true },
-        });
-        if (!exists)
-          throw new HttpException('Variant not found', HttpStatus.NOT_FOUND);
-        if (exists.stockQuantity === null)
-          throw new HttpException(
-            'This item is made to order and has no stock count',
-            HttpStatus.BAD_REQUEST,
-          );
-        throw new HttpException(
-          'Stock changed while you were editing. Reload and try again.',
-          HttpStatus.CONFLICT,
-        );
-      }
-      await tx.stockMovement.create({
-        data: {
-          variantId,
-          type: 'ADJUSTMENT',
-          quantity: dto.delta,
-          balanceAfter: next,
-          reason: dto.reason,
-          actorId,
-        },
-      });
-      return { variantId, stock: next };
+    const outcome = await this.repo.adjust({
+      variantId,
+      expected: dto.expected,
+      next,
+      delta: dto.delta,
+      reason: dto.reason,
+      actorId,
     });
+    if (outcome === 'missing')
+      throw new HttpException('Variant not found', HttpStatus.NOT_FOUND);
+    if (outcome === 'untracked')
+      throw new HttpException(
+        'This item is made to order and has no stock count',
+        HttpStatus.BAD_REQUEST,
+      );
+    if (outcome === 'stale')
+      throw new HttpException(
+        'Stock changed while you were editing. Reload and try again.',
+        HttpStatus.CONFLICT,
+      );
     await this.audit.record({
       entityType: 'Stock',
       entityId: variantId,
@@ -107,6 +80,59 @@ export class InventoryService {
       oldValues: { stock: dto.expected },
       newValues: { stock: next },
     });
-    return result;
+    return { variantId, stock: next };
+  }
+
+  async batches(q: BatchListQueryDto) {
+    const today = dhakaDate(new Date());
+    const rows = await this.repo.batches({
+      variantId: q.variantId,
+      before:
+        q.expiringWithinDays === undefined
+          ? undefined
+          : asDbDate(addDays(today, q.expiringWithinDays)),
+    });
+    return rows.map((b) => {
+      const expiresOn = b.expiresOn?.toISOString().slice(0, 10) ?? null;
+      return {
+        id: b.id,
+        variantId: b.variantId,
+        sku: b.variant.sku,
+        name:
+          b.variant.product.translations.find((t) => t.locale === 'en')?.name ??
+          b.variant.product.slug,
+        batchNumber: b.batchNumber,
+        manufacturedOn: b.manufacturedOn?.toISOString().slice(0, 10) ?? null,
+        expiresOn,
+        daysLeft: expiresOn ? daysLeft(expiresOn, today) : null,
+        expired: expiresOn ? isExpired({ expiresOn }, today) : false,
+        received: b.received,
+        remaining: b.remaining,
+        createdAt: b.createdAt,
+      };
+    });
+  }
+
+  async writeOff(batchId: string, dto: WriteOffDto, actorId: string) {
+    const result = await this.repo
+      .writeOff({ batchId, ...dto, actorId })
+      .catch((e: unknown) => {
+        if (e instanceof ShortLot)
+          throw new HttpException(
+            'That lot (or the stock) no longer holds that many. Reload and try again.',
+            HttpStatus.CONFLICT,
+          );
+        throw e;
+      });
+    if (result.outcome === 'missing')
+      throw new HttpException('Lot not found', HttpStatus.NOT_FOUND);
+    await this.audit.record({
+      entityType: 'Stock',
+      entityId: result.variantId,
+      action: AuditAction.UPDATE,
+      summary: `Wrote off ${dto.quantity} (${dto.type.toLowerCase()}) from lot ${batchId.slice(0, 8)}: ${dto.reason}`,
+      newValues: { stock: result.stock },
+    });
+    return { variantId: result.variantId, stock: result.stock };
   }
 }

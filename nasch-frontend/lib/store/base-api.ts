@@ -25,8 +25,16 @@ const raw = fetchBaseQuery({
 });
 
 /** The backend wraps everything as { data, message, … }; callers see `data`. */
-const unwrap = (r: unknown) =>
-  r && typeof r === "object" && "data" in r ? (r as { data: unknown }).data : r;
+/**
+ * The payload of a `sendResponse` envelope. An envelope without `data` means
+ * none (older API builds dropped a null `data` key): never hand the envelope
+ * itself to a component as if it were the record.
+ */
+const unwrap = (r: unknown) => {
+  if (!r || typeof r !== "object") return r;
+  if ("data" in r) return (r as { data: unknown }).data;
+  return "success" in r && "statusCode" in r ? null : r;
+};
 
 let refreshing: Promise<string | null> | null = null;
 
@@ -86,6 +94,22 @@ export const baseApi = createApi({
   reducerPath: "api",
   baseQuery: withReauth,
   tagTypes: [
+    "Integrations",
+    "Content",
+    "Banners",
+    "HomeSections",
+    "Redirects",
+    "Campaigns",
+    "Customers",
+    "Leads",
+    "Wishlist",
+    "StockAlerts",
+    "Reviews",
+    "Returns",
+    "Suppliers",
+    "Purchases",
+    "Lots",
+    "StockTakes",
     "Me",
     "Addresses",
     "TeamMembers",
@@ -101,6 +125,7 @@ export const baseApi = createApi({
     "Coupons",
     "Shipping",
     "Inventory",
+    "Capacity",
   ],
   endpoints: () => ({}),
 });

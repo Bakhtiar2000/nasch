@@ -6,6 +6,7 @@ import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ReturnRequest } from "@/components/cart/return-request";
 import { recallOrderRaw } from "@/lib/cart/token";
 import { normalisePhone } from "@/lib/auth.schema";
 import { formatMoney } from "@/lib/format";
@@ -51,6 +52,22 @@ function Details({
           {t.order.status}:{" "}
           <strong>{statuses[order.status] ?? order.status}</strong>
         </p>
+        {order.deliveryDate ? (
+          <p>
+            {t.checkout.deliveryDate}:{" "}
+            <strong>
+              {new Date(order.deliveryDate).toLocaleDateString(
+                locale === "bn" ? "bn-BD" : "en-GB",
+                {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  timeZone: "UTC",
+                },
+              )}
+            </strong>
+          </p>
+        ) : null}
         {justPlaced ? <p className="text-cocoa/80">{t.order.next}</p> : null}
       </div>
 
@@ -135,6 +152,11 @@ function Details({
         </div>
       ) : null}
 
+      {mine &&
+      ["DELIVERED", "RETURN_REQUESTED", "RETURNED"].includes(order.status) ? (
+        <ReturnRequest order={order} />
+      ) : null}
+
       <Button asChild variant="outline">
         <Link href={localePath(locale, "/shop")}>{t.cart.keepShopping}</Link>
       </Button>
@@ -144,9 +166,16 @@ function Details({
 
 /**
  * An order by number and the phone it was placed with. Right after checkout
- * the phone is remembered for this tab, so the confirmation opens directly.
+ * the phone is remembered for this tab, so the confirmation opens directly;
+ * the signed link in the order SMS carries a token instead of the phone.
  */
-export function OrderPanel({ number }: { number?: string }) {
+export function OrderPanel({
+  number,
+  token,
+}: {
+  number?: string;
+  token?: string;
+}) {
   const { t } = useLocale();
   const [typed, setTyped] = useState<{ number: string; phone: string } | null>(
     null,
@@ -164,17 +193,21 @@ export function OrderPanel({ number }: { number?: string }) {
       const v = raw
         ? (JSON.parse(raw) as { number: string; phone: string })
         : null;
-      return v && (!number || v.number === number) ? v : null;
+      // Only the confirmation page (/order/<number>) opens straight from it;
+      // the tracking page always asks, or it would greet a returning shopper
+      // with "your order is placed" for whatever this tab bought last.
+      return v && number && v.number === number ? v : null;
     } catch {
       return null;
     }
   }, [raw, number]);
   const user = useAppSelector((s) => s.auth.user);
   const own = useMyOrderQuery(number ?? "", { skip: !user || !number });
-  const lookup = typed ?? remembered;
+  const linked = number && token ? { number, t: token } : null;
+  const lookup = typed ?? remembered ?? linked;
   const justPlaced = !typed && !!remembered;
 
-  const result = useTrackOrderQuery(lookup ?? { number: "", phone: "" }, {
+  const result = useTrackOrderQuery(lookup ?? { number: "" }, {
     skip: !lookup,
   });
 

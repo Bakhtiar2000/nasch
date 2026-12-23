@@ -90,4 +90,9 @@ export class CollectionRepository {
   delete(id: string) {
     return this.prisma.collection.delete({ where: { id } });
   }
+
+  /** Campaigns price through a collection, so it cannot go while they exist. */
+  campaignCount(id: string) {
+    return this.prisma.campaign.count({ where: { collectionId: id } });
+  }
 }

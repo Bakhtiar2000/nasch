@@ -25,8 +25,10 @@ import {
   AdminProductQueryDto,
   PublicProductQueryDto,
   SaveProductDto,
+  RecentProductsQueryDto,
 } from './product.dto';
 import { ProductService } from './product.service';
+import { Revalidates } from 'src/main/revalidation/revalidation';
 
 class ClickDto {
   @IsString() @MaxLength(120) query: string;
@@ -94,6 +96,17 @@ export class ProductController {
     });
   }
 
+  /** Public: what the storefront sitemap lists (slugs and last change only). */
+  @Get('catalogue/sitemap')
+  async sitemap(@Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Sitemap fetched successfully',
+      data: await this.products.sitemap(),
+    });
+  }
+
   @Get('products/facets')
   async facets(@Req() req: Request, @Res() res: Response) {
     const { dto } = parsePublicQuery(req.query);
@@ -101,6 +114,20 @@ export class ProductController {
       res,
       'Facets fetched successfully',
       await this.products.facets(dto, resolveLocale(req)),
+    );
+  }
+
+  /** Public: cards for the slugs a browser remembers as recently viewed (≤ 12). */
+  @Get('products/recent')
+  async recent(
+    @Query() q: RecentProductsQueryDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(
+      res,
+      'Products fetched successfully',
+      await this.products.cardsBySlugs(q.slugs, resolveLocale(req)),
     );
   }
 
@@ -190,6 +217,7 @@ export class ProductController {
     );
   }
 
+  @Revalidates('catalogue')
   @Post('admin/products')
   @UseGuards(AuthGuard, Can('products.manage'))
   async create(
@@ -205,6 +233,7 @@ export class ProductController {
     );
   }
 
+  @Revalidates('catalogue')
   @Put('admin/products/:id')
   @UseGuards(AuthGuard, Can('products.manage'))
   async update(
@@ -216,6 +245,7 @@ export class ProductController {
     ok(res, 'Product saved', await this.products.save(id, dto, req.user));
   }
 
+  @Revalidates('catalogue')
   @Delete('admin/products/:id')
   @UseGuards(AuthGuard, Can('products.manage'))
   async archive(

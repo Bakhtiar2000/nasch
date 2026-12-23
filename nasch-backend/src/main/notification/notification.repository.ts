@@ -80,4 +80,18 @@ export class NotificationRepository {
       data: { status: 'PENDING', attempts: 0, nextAttemptAt: new Date() },
     });
   }
+
+  /**
+   * Retention: sent and given-up messages older than `cutoff` are deleted
+   * (their bodies hold names, phone numbers and order details). Pending ones
+   * are never touched, however old. Freed dedupe keys cannot cause a repeat:
+   * every key names a one-time event (an order status, a reminder row, a
+   * subscription moment, a token).
+   */
+  async purgeBefore(cutoff: Date) {
+    const r = await this.prisma.notification.deleteMany({
+      where: { status: { in: ['SENT', 'FAILED'] }, createdAt: { lt: cutoff } },
+    });
+    return r.count;
+  }
 }

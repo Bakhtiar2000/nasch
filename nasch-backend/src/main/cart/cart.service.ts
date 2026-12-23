@@ -24,11 +24,16 @@ export interface PricedLine {
   imageUrl: string | null;
   unitPrice: Money;
   compareAtPrice: Money | null;
+  /** The campaign that set `unitPrice`, recorded on the order line. */
+  campaignId: string | null;
   quantity: number;
   lineTotal: Money;
   weightGrams: number;
   stock: number | null;
   madeToOrder: boolean;
+  productTypeId: string;
+  categoryId: string;
+  leadTimeHours: number;
   /** Why the line cannot be bought as it stands. */
   problem: LineProblem | null;
 }
@@ -98,7 +103,7 @@ export class CartService {
       const v = row.variant;
       const p = v.product;
       const buyable = v.status === 'ACTIVE' && p.status === 'ACTIVE';
-      const priced = this.pricing.priceVariant(v);
+      const priced = this.pricing.priceVariant(v, p.id);
       const fit = buyable
         ? fitQuantity(row.quantity, v.stockQuantity)
         : { quantity: 0, problem: 'UNAVAILABLE' as LineProblem };
@@ -116,9 +121,13 @@ export class CartService {
         imageUrl: cardImage(p.images, v.id),
         unitPrice: priced.price,
         compareAtPrice: priced.compareAtPrice,
+        campaignId: priced.campaign?.id ?? null,
         quantity,
         lineTotal: lineTotal(priced.price, quantity),
         weightGrams: v.weightGrams,
+        productTypeId: p.productTypeId,
+        categoryId: p.categoryId,
+        leadTimeHours: p.leadTimeHours,
         stock: v.stockQuantity,
         madeToOrder: !stockLimited(v.stockQuantity),
         problem: fit.problem,

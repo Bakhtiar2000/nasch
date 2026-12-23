@@ -1,0 +1,160 @@
+import {
+  bannerState,
+  cleanBlocks,
+  contentState,
+  hrefProblem,
+  HOME_SECTIONS,
+  normalizePath,
+  redirectProblem,
+  sectionsProblem,
+  isReservedSlug,
+} from './content-rules';
+
+const own = (u: string) => u.startsWith('https://media.nasch.test/');
+const NOW = new Date('2026-12-23T00:00:00Z');
+
+describe('content blocks', () => {
+  it('keeps known blocks, trims text and drops unknown fields', () => {
+    const r = cleanBlocks(
+      [
+        { type: 'heading', text: '  Our story ', level: 3, style: 'red' },
+        { type: 'paragraph', text: 'Made in Dhaka.\nBy hand.' },
+        { type: 'list', items: ['Dark', 'Milk'], ordered: true },
+        { type: 'quote', text: 'Delight', cite: '' },
+        {
+          type: 'image',
+          url: 'https://media.nasch.test/media/a.webp',
+          alt: 'A box of truffles',
+        },
+        { type: 'link', label: 'Shop', href: '/shop?sort=newest' },
+        { type: 'faq', question: 'Do you deliver?', answer: 'Yes, in Dhaka.' },
+      ],
+      own,
+    );
+    expect(r).toEqual({
+      blocks: [
+        { type: 'heading', text: 'Our story', level: 3 },
+        { type: 'paragraph', text: 'Made in Dhaka.\nBy hand.' },
+        { type: 'list', items: ['Dark', 'Milk'], ordered: true },
+        { type: 'quote', text: 'Delight' },
+        {
+          type: 'image',
+          url: 'https://media.nasch.test/media/a.webp',
+          alt: 'A box of truffles',
+        },
+        { type: 'link', label: 'Shop', href: '/shop?sort=newest' },
+        { type: 'faq', question: 'Do you deliver?', answer: 'Yes, in Dhaka.' },
+      ],
+    });
+  });
+
+  it('refuses HTML-ish block types, foreign images and missing alt text', () => {
+    expect(cleanBlocks([{ type: 'html', html: '<script>' }], own)).toEqual({
+      problem: 'Block 1: unknown block type',
+    });
+    expect(
+      cleanBlocks(
+        [{ type: 'image', url: 'https://evil.test/x.png', alt: 'x' }],
+        own,
+      ),
+    ).toEqual({ problem: 'Block 1: upload the image here first' });
+    expect(
+      cleanBlocks(
+        [{ type: 'image', url: 'https://media.nasch.test/m/a.webp', alt: ' ' }],
+        own,
+      ),
+    ).toMatchObject({ problem: expect.stringMatching(/alt text/) });
+    expect(cleanBlocks('nope', own)).toEqual({
+      problem: 'Blocks must be a list',
+    });
+    expect(
+      cleanBlocks(Array(101).fill({ type: 'paragraph', text: 'x' }), own),
+    ).toMatchObject({ problem: expect.stringMatching(/at most 100/) });
+  });
+
+  it('accepts only site paths and https links', () => {
+    expect(hrefProblem('/blog/our-story')).toBeNull();
+    expect(hrefProblem('https://facebook.com/nasch')).toBeNull();
+    for (const bad of [
+      'javascript:alert(1)',
+      '//evil.test',
+      '/\\evil.test',
+      'http://plain.test',
+      'https://user:pw@x.test',
+      'data:text/html,hi',
+      'shop',
+    ])
+      expect(hrefProblem(bad)).not.toBeNull();
+  });
+});
+
+describe('states', () => {
+  it('tells draft, scheduled and live apart', () => {
+    expect(contentState({ status: 'DRAFT', publishAt: null }, NOW)).toBe(
+      'DRAFT',
+    );
+    expect(
+      contentState(
+        { status: 'PUBLISHED', publishAt: new Date('2026-12-24T00:00:00Z') },
+        NOW,
+      ),
+    ).toBe('SCHEDULED');
+    expect(contentState({ status: 'PUBLISHED', publishAt: NOW }, NOW)).toBe(
+      'LIVE',
+    );
+  });
+
+  it('shows a banner only while it is on and inside its window', () => {
+    const at = (s?: string, e?: string, on = true) =>
+      bannerState(
+        {
+          isActive: on,
+          startsAt: s ? new Date(s) : null,
+          endsAt: e ? new Date(e) : null,
+        },
+        NOW,
+      );
+    expect(at(undefined, undefined, false)).toBe('OFF');
+    expect(at()).toBe('LIVE');
+    expect(at('2026-12-24T00:00:00Z')).toBe('SCHEDULED');
+    expect(at(undefined, '2026-12-23T00:00:00Z')).toBe('ENDED');
+  });
+});
+
+describe('homepage sections', () => {
+  it('needs every section exactly once', () => {
+    expect(sectionsProblem([...HOME_SECTIONS].reverse())).toBeNull();
+    expect(sectionsProblem(['hero'])).toBe('Every section must be listed');
+    expect(sectionsProblem([...HOME_SECTIONS, 'hero'])).toMatch(/twice/);
+    expect(sectionsProblem(['banner'])).toMatch(/Unknown/);
+  });
+});
+
+describe('redirects', () => {
+  it('normalises the old address', () => {
+    expect(normalizePath('/en/Product/Old-Box/')).toBe('/product/old-box');
+    expect(normalizePath('/bn')).toBe('/');
+    expect(normalizePath('/%E0%A6%95')).toBe('/ক');
+    expect(normalizePath('/x?y=1')).toBeNull();
+    expect(normalizePath('//evil.test')).toBeNull();
+    expect(normalizePath('shop')).toBeNull();
+  });
+
+  it('refuses loops, chains and the home page', () => {
+    const existing = [{ fromPath: '/a', toPath: '/b' }];
+    expect(redirectProblem('/c', '/shop', existing)).toBeNull();
+    expect(redirectProblem('/', '/shop', existing)).toMatch(/home page/);
+    expect(redirectProblem('/c', '/C/', existing)).toMatch(/itself/);
+    expect(redirectProblem('/c', '/a', existing)).toMatch(/itself redirected/);
+    expect(redirectProblem('/b', '/shop', existing)).toMatch(/points here/);
+    expect(redirectProblem('/c', 'javascript:x', existing)).not.toBeNull();
+  });
+});
+
+describe('reserved slugs', () => {
+  it('refuses storefront routes and the shared-link image', () => {
+    expect(isReservedSlug('shop')).toBe(true);
+    expect(isReservedSlug('opengraph-image-13a52b')).toBe(true);
+    expect(isReservedSlug('about-us')).toBe(false);
+  });
+});

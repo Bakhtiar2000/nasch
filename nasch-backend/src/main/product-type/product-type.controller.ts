@@ -23,6 +23,7 @@ import {
   UpdateAttributeDto,
 } from './product-type.dto';
 import { ProductTypeService } from './product-type.service';
+import { Revalidates } from 'src/main/revalidation/revalidation';
 
 const ok = (
   res: Response,
@@ -31,6 +32,7 @@ const ok = (
   status = HttpStatus.OK,
 ) => sendResponse(res, { statusCode: status, success: true, message, data });
 
+@Revalidates('catalogue')
 @Controller('admin')
 export class ProductTypeController {
   constructor(private readonly types: ProductTypeService) {}

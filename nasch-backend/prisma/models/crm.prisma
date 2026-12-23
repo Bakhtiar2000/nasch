@@ -1,0 +1,202 @@
+// M-36: leads. A website inquiry and a lead staff take by phone are the same
+// thing: someone who may buy, worked until they order or say no. History is
+// append-only (trigger); the status path lives in src/main/lead/lead-status.ts.
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum LeadSource {
+  WEBSITE
+  PHONE
+  WALK_IN
+  SOCIAL
+  REFERRAL
+  OTHER
+}
+
+enum LeadTopic {
+  CUSTOM_CAKE
+  CORPORATE_GIFTING
+  BULK_ORDER
+  EVENT
+  GENERAL
+}
+
+enum LeadActivityType {
+  CREATED
+  MESSAGE
+  NOTE
+  CALL
+  STATUS
+  ASSIGNED
+  FOLLOW_UP
+  CONVERTED
+}
+
+model Lead {
+  id             String     @id @default(uuid())
+  number         Int        @unique @default(autoincrement())
+  source         LeadSource
+  topic          LeadTopic
+  name           String
+  // E.164, like every phone in the system.
+  phone          String
+  email          String?
+  company        String?
+  message        String
+  eventDate      DateTime?  @db.Date
+  quantity       Int?
+  budget         Decimal?   @db.Decimal(12, 2)
+  locale         Locale     @default(bn)
+  status         LeadStatus @default(NEW)
+  assignedToId   String?
+  nextFollowUpAt DateTime?
+  lostReason     String?
+  orderId        String?    @unique
+  createdById    String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  assignedTo User?          @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  order      Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  activities LeadActivity[]
+
+  @@index([status, createdAt])
+  @@index([assignedToId, status])
+  @@index([nextFollowUpAt])
+  @@index([phone])
+  @@map("leads")
+}
+
+model LeadActivity {
+  id         String           @id @default(uuid())
+  leadId     String
+  type       LeadActivityType
+  note       String?
+  fromStatus LeadStatus?
+  toStatus   LeadStatus?
+  actorId    String?
+  createdAt  DateTime         @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Restrict)
+
+  @@index([leadId, createdAt])
+  @@map("lead_activities")
+}
+
+// M-37: promotional consent. Every grant and withdrawal is a new row
+// (append-only, trigger); what holds now is the latest row for a
+// (channel, subject). Nothing promotional is sent without a GRANTED latest row.
+
+enum ConsentChannel {
+  EMAIL
+  SMS
+}
+
+enum ConsentStatus {
+  GRANTED
+  WITHDRAWN
+}
+
+enum ConsentSource {
+  NEWSLETTER_FORM
+  ACCOUNT
+  UNSUBSCRIBE_LINK
+  ADMIN
+}
+
+enum SubscriberStatus {
+  PENDING
+  CONFIRMED
+  UNSUBSCRIBED
+}
+
+model MarketingConsent {
+  id        String         @id @default(uuid())
+  // Insertion order: "latest" is the highest seq, never a timestamp tie.
+  seq       Int            @unique @default(autoincrement())
+  channel   ConsentChannel
+  // Lower-case email, or an E.164 phone.
+  subject   String
+  status    ConsentStatus
+  source    ConsentSource
+  userId    String?
+  createdAt DateTime       @default(now())
+
+  @@index([channel, subject, seq])
+  @@map("marketing_consents")
+}
+
+/// The double opt-in state of a newsletter address. Consent itself is in
+/// `MarketingConsent`; this row only tracks the confirmation handshake.
+model NewsletterSubscriber {
+  id               String           @id @default(uuid())
+  email            String           @unique
+  locale           Locale           @default(bn)
+  status           SubscriberStatus @default(PENDING)
+  // sha256 of the emailed token; the token itself is never stored.
+  confirmTokenHash String?          @unique
+  tokenExpiresAt   DateTime?
+  confirmedAt      DateTime?
+  unsubscribedAt   DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([status, createdAt])
+  @@map("newsletter_subscribers")
+}
+
+// M-38: reminders about a basket left behind. One row per reminder sent, for
+// the period of inactivity it was about (`cartUpdatedAt`); the unique key is
+// the claim, so two sweeps can never send the same reminder.
+model CartReminder {
+  id            String         @id @default(uuid())
+  cartId        String
+  userId        String
+  cartUpdatedAt DateTime
+  sequence      Int
+  channel       ConsentChannel
+  sentAt        DateTime       @default(now())
+
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, cartUpdatedAt, sequence])
+  @@index([sentAt])
+  @@index([userId, sentAt])
+  @@map("cart_reminders")
+}
+
+// M-39: tags staff put on customers ("corporate", "wholesale", "VIP").
+// Segments are not stored: they are computed by rules on every read
+// (src/main/customer/segment-rules.ts). `key` is the trimmed lower-case name,
+// so "VIP" and "vip " are one tag (check constraint in the migration).
+model CustomerTag {
+  id        String   @id @default(uuid())
+  name      String
+  key       String   @unique
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  assignments CustomerTagAssignment[]
+
+  @@map("customer_tags")
+}
+
+model CustomerTagAssignment {
+  userId     String
+  tagId      String
+  assignedBy String?
+  assignedAt DateTime @default(now())
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tag  CustomerTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([userId, tagId])
+  @@index([tagId])
+  @@map("customer_tag_assignments")
+}

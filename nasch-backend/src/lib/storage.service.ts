@@ -125,6 +125,11 @@ export class StorageService {
     return `${this.publicBase}/${key.split('/').map(encodeURIComponent).join('/')}`;
   }
 
+  /** Whether an address points into this deployment's public bucket. */
+  isPublicMedia(url: string): boolean {
+    return url.startsWith(`${this.publicBase}/`) && !url.includes('..');
+  }
+
   /** Whether private files can be stored at all on this deployment. */
   get privateConfigured(): boolean {
     return this.privateBucket !== null;

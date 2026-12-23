@@ -1,0 +1,120 @@
+# Prometheus alert rules for the NASCH API (M-48). Load with `rule_files:`.
+# The scrape job must be named `nasch-api` and send
+# `Authorization: Bearer <METRICS_TOKEN>` to /metrics (outside /api/v1, like
+# /health, so the storefront proxy never reaches it).
+# Thresholds follow docs/DEPLOYMENT.md §7. `src/main/metrics/metrics.service.spec.ts`
+# fails if a rule names a metric the API does not export.
+groups:
+  - name: nasch-api
+    rules:
+      - alert: NaschApiDown
+        expr: up{job="nasch-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: The API has not answered a metrics scrape for 2 minutes.
+
+      - alert: NaschHighErrorRate
+        expr: |
+          sum(rate(nasch_http_requests_total{status="5xx"}[5m]))
+            / clamp_min(sum(rate(nasch_http_requests_total[5m])), 1e-9) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: More than 2% of API requests failed with a server error for 5 minutes.
+
+      # Load shedding (M-47): past MAX_IN_FLIGHT concurrent requests the API
+      # answers 503 at once instead of queueing. Shed requests also count as
+      # 5xx above; this rule says *why*: the process is at capacity, so add an
+      # instance or find the slow query, do not look for a bug.
+      - alert: NaschAtCapacity
+        expr: sum(rate(nasch_http_shed_total[5m])) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: The API has been turning requests away (load shedding) for 5 minutes.
+
+      - alert: NaschSlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(nasch_http_request_duration_seconds_bucket{route!="unmatched"}[5m]))
+          ) > 1.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 95th-percentile API response time above 1.5 s for 10 minutes.
+
+  - name: nasch-notifications
+    rules:
+      - alert: NaschOutboxLag
+        expr: nasch_notifications_due_lag_seconds > 600
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: A due email/SMS has waited more than 10 minutes; the sender is stuck or failing.
+
+      - alert: NaschNotificationDeadLetters
+        expr: delta(nasch_notifications_failed[30m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: A message used up every attempt. See Console → Notifications and retry it.
+
+      - alert: NaschMetricsDatabaseDown
+        expr: nasch_metrics_database_up == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: The API cannot read the database for its metrics; outbox figures are stale.
+
+  - name: nasch-jobs
+    rules:
+      - alert: NaschJobFailing
+        expr: increase(nasch_job_runs_total{result="failure"}[30m]) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: 'Background job {{ $labels.job }} failed repeatedly in the last 30 minutes.'
+
+      # The sender runs every 15 s; 10 minutes without one good run is an outage.
+      - alert: NaschNotificationSenderStalled
+        expr: time() - nasch_job_last_success_timestamp_seconds{job="notifications"} > 600
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: The notification sender has not completed a run for 10 minutes.
+
+      # Campaign prices reload every minute or so; stale prices mean a sale that
+      # ended keeps charging its price, or one that started does not.
+      - alert: NaschCampaignPricesStale
+        expr: time() - nasch_job_last_success_timestamp_seconds{job="campaign-prices"} > 900
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Campaign prices have not reloaded for 15 minutes.
+
+      # Retention sweeps run every 6 to 24 hours. Two days without a good run
+      # means personal data is kept past its period (SECURITY.md).
+      - alert: NaschRetentionStalled
+        expr: |
+          time() - nasch_job_last_success_timestamp_seconds{job=~"audit-retention|notification-retention|analytics-retention"}
+            > 2 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: 'Retention sweep {{ $labels.job }} has not completed for two days.'
+
+  - name: nasch-process
+    rules:
+      # Set the limit to about 80% of the container's memory.
+      - alert: NaschHighMemory
+        expr: process_resident_memory_bytes{job="nasch-api"} > 1.5e9
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: API memory above 1.5 GB for 10 minutes.
+
+      - alert: NaschEventLoopBlocked
+        expr: nodejs_eventloop_lag_p99_seconds{job="nasch-api"} > 0.5
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: The API's event loop is blocked for over 0.5 s at p99; requests queue behind it.

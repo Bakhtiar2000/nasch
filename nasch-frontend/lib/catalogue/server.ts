@@ -8,13 +8,15 @@ import type {
   Page,
   ProductCard,
   ProductDetail,
+  PublicReview,
+  ReviewSummary,
 } from "./types";
 
 /** Server-to-API base. The browser never sees this; it uses the /backend proxy. */
 const API = (process.env.API_ORIGIN ?? "http://localhost:5000") + "/api/v1";
 
 /** `null` for a missing resource — cached functions return it instead of throwing. */
-async function get<T>(
+export async function get<T>(
   path: string,
   locale: Locale,
 ): Promise<{ data: T; meta?: Page<unknown>["meta"] } | null> {
@@ -125,4 +127,30 @@ export async function getCollection(
       )
     )?.data ?? null
   );
+}
+
+export interface SitemapFeed {
+  products: { slug: string; updatedAt: string }[];
+  categories: { slug: string; updatedAt: string }[];
+  collections: { slug: string; updatedAt: string }[];
+}
+
+/** Slugs and last change of every public page; language-independent. */
+export async function getSitemapFeed(): Promise<SitemapFeed | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("catalogue");
+  return (await get<SitemapFeed>("/catalogue/sitemap", "bn"))?.data ?? null;
+}
+
+/** The first page of approved reviews with the star summary; moderation invalidates "reviews". */
+export async function getReviews(slug: string, locale: Locale) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("reviews");
+  const r = await get<{ reviews: PublicReview[]; summary: ReviewSummary }>(
+    `/products/${encodeURIComponent(slug)}/reviews`,
+    locale,
+  );
+  return r ? { ...r.data, meta: r.meta } : null;
 }

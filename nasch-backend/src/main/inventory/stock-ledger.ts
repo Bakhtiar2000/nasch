@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import type { Prisma } from 'src/generated/prisma';
+import { allocateSale, releaseSale } from './lot-ledger';
 
 type Tx = Prisma.TransactionClient;
 
@@ -29,6 +30,14 @@ export async function claimStock(
     select: { stockQuantity: true },
   });
   const balance = after.stockQuantity ?? 0;
+  await allocateSale(
+    tx,
+    variantId,
+    quantity,
+    orderId,
+    balance + quantity,
+    label,
+  );
   await tx.stockMovement.create({
     data: {
       variantId,
@@ -69,4 +78,5 @@ export async function restoreStock(
       actorId,
     },
   });
+  await releaseSale(tx, orderId, variantId);
 }

@@ -28,6 +28,11 @@ export const checkoutSchema = z.object({
     .trim()
     .refine((v) => v === "" || /^\d{4}$/.test(v), { message: "postalCode" }),
   couponCode: z.string().trim().max(32),
+  deliveryDate: z
+    .string()
+    .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), {
+      message: "required",
+    }),
   notes: z.string().trim().max(500),
 });
 
@@ -53,6 +58,7 @@ export function toCheckoutBody(v: CheckoutValues) {
     },
     paymentMethod: "COD" as const,
     couponCode: opt(v.couponCode),
+    deliveryDate: opt(v.deliveryDate),
     notes: opt(v.notes),
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -447,7 +447,12 @@ export function InventoryScreen() {
   const user = useAppSelector((s) => s.auth.user);
   const may = can(user, "inventory.adjust");
   const [low, setLow] = useState(false);
-  const { data, isLoading, isError, error } = useInventoryQuery(low);
+  const [q, setQ] = useState("");
+  const search = useDeferredValue(q);
+  const { data, isLoading, isError, error } = useInventoryQuery({
+    low,
+    q: search,
+  });
   const [adjust] = useAdjustStockMutation();
   const [edit, setEdit] = useState<{
     id: string;
@@ -477,6 +482,14 @@ export function InventoryScreen() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-display text-3xl font-semibold">Inventory</h1>
+        <Input
+          type="search"
+          aria-label="Search by SKU or name"
+          placeholder="Search SKU or name"
+          className="max-w-xs"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

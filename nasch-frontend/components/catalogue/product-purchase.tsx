@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useLocale } from "@/components/locale-provider";
-import { formatMoney } from "@/lib/format";
+import { formatDhakaDateTime, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ProductDetail } from "@/lib/catalogue/types";
 import {
@@ -13,6 +13,7 @@ import {
   selectionOf,
 } from "@/lib/catalogue/variants";
 import { AddToCart } from "@/components/cart/add-to-cart";
+import { BackInStockButton, WishlistButton } from "./save-buttons";
 import { ProductImage } from "./product-image";
 
 /** Gallery + variant picker. Price, stock and photos follow the chosen variant. */
@@ -82,6 +83,14 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
               </span>
             ) : null}
           </p>
+          {variant.saleEndsAt ? (
+            <p className="mt-1 text-sm text-burgundy">
+              {t.shop.saleEnds.replace(
+                "{when}",
+                formatDhakaDateTime(variant.saleEndsAt, locale),
+              )}
+            </p>
+          ) : null}
           <p className="mt-1 text-sm" role="status">
             {product.fulfilmentMode === "MADE_TO_ORDER" ? (
               <span className="text-cocoa/80">
@@ -156,6 +165,14 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
           }
           max={10}
         />
+        {product.fulfilmentMode !== "MADE_TO_ORDER" && !variant.inStock ? (
+          <BackInStockButton
+            key={`alert-${variant.id}`}
+            variantId={variant.id}
+            slug={product.slug}
+          />
+        ) : null}
+        <WishlistButton productId={product.id} slug={product.slug} />
         <p className="text-xs text-cocoa/60">
           {t.shop.sku}: {variant.sku}
         </p>

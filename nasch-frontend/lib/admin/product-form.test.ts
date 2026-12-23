@@ -145,6 +145,7 @@ describe("fromServer", () => {
       leadTimeHours: 0,
       shelfLifeDays: 30,
       isFeatured: true,
+      trackBatches: true,
       translations: [{ locale: "en", name: "X", shortDescription: null }],
       variants: [
         {
@@ -174,5 +175,6 @@ describe("fromServer", () => {
     expect(f.variants[0].options).toEqual({ w: "o" });
     expect(f.translations.bn.name).toBe("");
     expect(f.shelfLifeDays).toBe("30");
+    expect(f.trackBatches).toBe(true);
   });
 });

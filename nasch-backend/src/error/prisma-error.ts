@@ -6,7 +6,55 @@ export interface MappedError {
   message: string;
   /** Safe to send to the client. Never the raw Prisma message. */
   details?: Record<string, unknown>;
+  /** Seconds to send as `Retry-After` (a temporary outage). */
+  retryAfter?: number;
 }
+
+/**
+ * The database could not be reached or could not take the query in time:
+ * Prisma's own codes (unreachable, timed out, connection closed, pool or
+ * transaction-start timeout, too many connections) and, under the pg driver
+ * adapter, the socket error codes it passes through as the error code.
+ * Measured in M-47: stopping the database under load answered every request
+ * with 500 until these were mapped.
+ */
+export const UNAVAILABLE_CODES = new Set([
+  'P1001',
+  'P1002',
+  'P1008',
+  'P1017',
+  'P2024',
+  'P2028',
+  'P2037',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  '57P01', // admin_shutdown: the server is going away
+  '57P03', // cannot_connect_now: starting up or shutting down
+]);
+
+/** How a dropped or refused connection reads when no code says so. */
+const DROPPED =
+  /Connection terminated|closed the connection|ECONNRESET|ECONNREFUSED|database system is (starting up|shutting down)/;
+
+/**
+ * A raw query or a database error carries the real cause in its message or
+ * metadata (`Raw query failed. Code: N/A. Message: Server has closed the
+ * connection`, `Database error. Code: 57P03`), not in the Prisma code.
+ */
+function lostConnection(exception: Prisma.PrismaClientKnownRequestError) {
+  const text = `${exception.message} ${JSON.stringify(exception.meta ?? {})}`;
+  return DROPPED.test(text) || /\b57P0[13]\b/.test(text);
+}
+
+const UNAVAILABLE: MappedError = {
+  status: HttpStatus.SERVICE_UNAVAILABLE,
+  message: 'The service is temporarily unavailable. Please try again.',
+  retryAfter: 5,
+};
 
 /**
  * The columns a constraint touched, when Prisma tells us.
@@ -84,10 +132,19 @@ export function mapPrismaError(
 
   if (exception instanceof Prisma.PrismaClientInitializationError) {
     // The database is unreachable or refused us. Nothing the caller did.
-    return {
-      status: HttpStatus.SERVICE_UNAVAILABLE,
-      message: 'The service is temporarily unavailable. Please try again.',
-    };
+    return UNAVAILABLE;
+  }
+  if (
+    (exception instanceof Prisma.PrismaClientUnknownRequestError &&
+      DROPPED.test(exception.message)) ||
+    // The pg pool can throw its own error, unwrapped, when a connection dies
+    // as it is handed out.
+    (exception instanceof Error &&
+      !(exception instanceof Prisma.PrismaClientKnownRequestError) &&
+      (DROPPED.test(exception.message) ||
+        UNAVAILABLE_CODES.has(String((exception as { code?: unknown }).code))))
+  ) {
+    return UNAVAILABLE;
   }
 
   if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) {
@@ -95,6 +152,8 @@ export function mapPrismaError(
   }
 
   const meta = exception.meta;
+  if (UNAVAILABLE_CODES.has(exception.code) || lostConnection(exception))
+    return UNAVAILABLE;
 
   switch (exception.code) {
     case 'P2000':

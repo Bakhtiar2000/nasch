@@ -172,7 +172,7 @@ cached page — the cart and checkout always re-quote. Account/admin/tracking pa
 |---|---|
 | Caching | Next tag cache for public catalogue/content; backend in-process cache + optional Redis for settings, nav, facets. Invalidate on product/price/inventory/content writes. Never cache user/order/payment/admin responses. |
 | Rate limiting | `common/throttle.ts` — one named throttler; per-route overrides (auth, OTP, search, cart, checkout, tracking, review, forms, newsletter). Redis store when `REDIS_URL`. 429 + `Retry-After`. Gateway callbacks exempt. |
-| Observability | Structured JSON logs (request id), `/health`, `/health/ready`, Sentry (5xx only, no bodies), Prometheus `/metrics` (admin-network only) later; OpenTelemetry optional. |
+| Observability | Structured JSON logs (request id), `/health`, `/health/ready`, Sentry (5xx only, no bodies), Prometheus `/metrics` behind `METRICS_TOKEN` (M-48, D-52; alert rules in `nasch-backend/ops/`); OpenTelemetry optional. |
 | Scheduled work | `@nestjs/schedule` in the API process, each sweep claim-based so multiple instances are safe: notification outbox, unpaid-order expiry, abandoned-cart detection, courier sync fallback, lot-expiry alerts, audit retention, scheduled content publishing. A separate `worker` container runs the same image with `RUN_SCHEDULERS=true` and the API with `false` once traffic warrants. |
 | Feature flags | Settings registry keys, default off (loyalty, waiting room, WhatsApp, multi-location). |
 | Localization | Request locale from `Accept-Language`/`?lang`; translated reads join `*_translations` with bn→en fallback; responses carry the resolved locale. |

@@ -24,11 +24,16 @@ model User {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
-  teamRole     TeamRole?        @relation(fields: [teamRoleId], references: [id], onDelete: Restrict)
+  teamRole     TeamRole?               @relation(fields: [teamRoleId], references: [id], onDelete: Restrict)
   sessions     RefreshSession[]
   loginHistory LoginHistory[]
   addresses    Address[]
-  invitesSent  StaffInvite[]    @relation("InviteInviter")
+  reviews      Review[]
+  wishlist     WishlistItem[]
+  stockAlerts  StockAlert[]
+  leads        Lead[]                  @relation("LeadAssignee")
+  customerTags CustomerTagAssignment[]
+  invitesSent  StaffInvite[]           @relation("InviteInviter")
   auditLogs    AuditLog[]
 
   @@index([role, status])

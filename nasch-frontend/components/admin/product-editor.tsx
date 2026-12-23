@@ -301,6 +301,17 @@ export function ProductEditor({ id }: { id?: string }) {
               />
               Featured on the home page
             </label>
+            {!made ? (
+              <label className="flex items-center gap-2 self-end pb-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.trackBatches}
+                  onChange={(e) => patch({ trackBatches: e.target.checked })}
+                  className="size-4"
+                />
+                Track by lot (expiry dates, first-expiry-first-out)
+              </label>
+            ) : null}
           </div>
         </section>
 

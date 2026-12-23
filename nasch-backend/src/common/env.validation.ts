@@ -45,6 +45,8 @@ const NON_NEGATIVE_INTEGERS = [
   'ORDER_UNPAID_EXPIRY_MINUTES',
   'AUDIT_RETENTION_DAYS',
   'NOTIFICATION_OUTBOX_INTERVAL_SECONDS',
+  'MAX_IN_FLIGHT',
+  'DATABASE_POOL_MAX',
 ] as const;
 
 /** Byte limits: a positive whole number, or the default applies. */
@@ -62,6 +64,7 @@ const URLS = [
   'S3_ENDPOINT',
   'S3_PUBLIC_URL',
   'REDIS_URL',
+  'REVALIDATE_URL',
 ] as const;
 
 /** bcrypt's own bounds. Below 4 it throws; above 31 it cannot represent. */
@@ -155,6 +158,31 @@ export function environmentProblems(env: Environment): string[] {
     valueOf(env, 'ACCESS_SECRET') === valueOf(env, 'REFRESH_SECRET')
   ) {
     problems.push('REFRESH_SECRET must differ from ACCESS_SECRET');
+  }
+
+  // Optional (unset: no /metrics route). When set, a guessable token would
+  // open the process's internals to anyone, so it must be long.
+  const metricsToken = valueOf(env, 'METRICS_TOKEN');
+  if (metricsToken !== undefined && metricsToken.length < 32) {
+    problems.push('METRICS_TOKEN must be at least 32 characters');
+  }
+
+  // Optional (unset: the storefront's cache just expires on its own). Anyone
+  // holding it can make the storefront drop its cache, so it must be long, and
+  // it is useless without the URL it is sent to.
+  const revalidateSecret = valueOf(env, 'REVALIDATE_SECRET');
+  if (revalidateSecret !== undefined && revalidateSecret.length < 32) {
+    problems.push('REVALIDATE_SECRET must be at least 32 characters');
+  }
+  if (!revalidateSecret !== !valueOf(env, 'REVALIDATE_URL')) {
+    problems.push(
+      'REVALIDATE_URL and REVALIDATE_SECRET are set together or not at all',
+    );
+  }
+
+  const schedulers = valueOf(env, 'RUN_SCHEDULERS');
+  if (schedulers !== undefined && !/^(true|false)$/i.test(schedulers)) {
+    problems.push('RUN_SCHEDULERS must be true or false');
   }
 
   const sampleRate = valueOf(env, 'SENTRY_TRACES_SAMPLE_RATE');

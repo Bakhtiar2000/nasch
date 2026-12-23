@@ -10,6 +10,8 @@
   --color-burgundy: #7a343d;
   --color-sage: #89917a;
   --color-ivory: #fbf7f0;
+  /* Single-series chart marks: validated (lightness, chroma, ≥3:1 on cream and ivory). */
+  --color-chart: #b8652e;
   --font-sans: var(--font-inter), var(--font-bengali), system-ui, sans-serif;
   --font-display: var(--font-cormorant), var(--font-bengali), Georgia, serif;
 }

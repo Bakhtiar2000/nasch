@@ -40,7 +40,7 @@ export function SiteHeader() {
   };
 
   return (
-    <header className="border-b border-biscuit bg-ivory">
+    <header className="border-b border-biscuit bg-ivory print:hidden">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
         <Link
           href={localePath(locale, "/")}
@@ -63,6 +63,13 @@ export function SiteHeader() {
               {t.common.language}
             </Link>
           </Button>
+          {pathname.includes("/admin") ? null : (
+            <Button asChild variant="ghost" size="sm">
+              <Link href={localePath(locale, "/custom-orders")}>
+                {t.inquiry.nav}
+              </Link>
+            </Button>
+          )}
           {pathname.includes("/admin") ? null : <CartLink />}
           {status === "loading" ? null : user ? (
             <>
@@ -71,6 +78,11 @@ export function SiteHeader() {
                   <Link href={localePath(locale, "/admin")}>{t.nav.admin}</Link>
                 </Button>
               ) : null}
+              <Button asChild variant="ghost" size="sm">
+                <Link href={localePath(locale, "/account/wishlist")}>
+                  {t.saved.wishlist}
+                </Link>
+              </Button>
               <Button asChild variant="ghost" size="sm">
                 <Link href={localePath(locale, "/account/orders")}>
                   {t.order.myOrders}

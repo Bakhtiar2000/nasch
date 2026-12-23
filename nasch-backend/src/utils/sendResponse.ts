@@ -14,8 +14,12 @@ const sendResponse = <T>(
     statusCode: jsonData.statusCode,
     success: jsonData.success,
     message: jsonData.message,
-    meta: jsonData.meta || null || undefined,
-    data: jsonData.data || null || undefined,
+    meta: jsonData.meta ?? undefined,
+    // Always present, and `null` when there is nothing: `x || null || undefined`
+    // dropped the key for null and turned 0, false and "" into nothing, so a
+    // client reading `.data` got the whole envelope instead (a shopper with no
+    // review was shown "Your review: NaN stars").
+    data: jsonData.data ?? null,
   });
 };
 

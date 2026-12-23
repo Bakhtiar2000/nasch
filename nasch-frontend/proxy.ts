@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * One proxy, three jobs: strict CSP with a per-request nonce, locale routing
- * (`/` = Bengali, `/en` = English) and nothing else. Authentication is NOT
+ * One job: locale routing (`/` = Bengali, `/en` = English). The CSP is static
+ * and set in `next.config.ts` (D-12: a nonce cannot coexist with the
+ * prerendered shell). Authentication is NOT
  * decided here (the access token lives in memory; the server cannot see it) —
  * pages and the backend enforce it.
  */
@@ -26,8 +27,12 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      // Not the API proxy, framework assets, or files with an extension.
-      source: "/((?!backend|_next/static|_next/image|.*\\..*).*)",
+      // Not the API proxy (/backend/*), the cache-refresh hook (/api/*),
+      // framework assets, the shared-link image (app root, one URL for both
+      // languages) or files with an extension. Both slugs are reserved by
+      // the CMS, so no page is lost.
+      source:
+        "/((?!(?:backend|api)(?:/|$)|_next/static|_next/image|opengraph-image|.*\\..*).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

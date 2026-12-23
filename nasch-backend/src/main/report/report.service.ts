@@ -1,0 +1,238 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import type { Prisma } from 'src/generated/prisma';
+import { toCsv } from 'src/utils/csv';
+import { money, subtract, sum, ZERO, type Money } from 'src/utils/money';
+import type { ReportQueryDto, ReportType } from './report.dto';
+import {
+  DEFINITIONS,
+  rate,
+  reportRange,
+  type ReportRange,
+} from './report-range';
+import {
+  ReportRepository,
+  UNKNOWN,
+  type ReportFilter,
+} from './report.repository';
+import { dhakaDayStart } from 'src/common/dhaka-time';
+import { rawKeptFrom } from 'src/main/analytics/analytics-retention';
+
+const TOP = 10;
+const EXPORT_ROWS = 500;
+
+const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
+const m = (v: Prisma.Decimal | null | undefined): Money =>
+  v ? money(v) : ZERO;
+const fixed = (v: Money) => v.toFixed(2);
+
+@Injectable()
+export class ReportService {
+  constructor(private readonly repo: ReportRepository) {}
+
+  private range(q: ReportQueryDto): ReportRange {
+    const r = reportRange(q, new Date());
+    if ('problem' in r) throw new BadRequestException(r.problem);
+    return r;
+  }
+
+  private filter(q: ReportQueryDto): ReportFilter {
+    return { source: q.source, campaign: q.campaign };
+  }
+
+  /** One row per Dhaka day, every day present (zeros, not gaps). */
+  private async series(r: ReportRange, f: ReportFilter) {
+    const [placed, paid, refunds, delivered] = await Promise.all([
+      this.repo.placedByDay(r.start, r.end, f),
+      this.repo.paidByDay(r.start, r.end, f),
+      this.repo.refundsByDay(r.start, r.end, f),
+      this.repo.deliveredByDay(r.start, r.end, f),
+    ]);
+    const by = <T extends { day: string }>(rows: T[]) =>
+      new Map(rows.map((x) => [x.day, x]));
+    const P = by(placed);
+    const Q = by(paid);
+    const R = by(refunds);
+    const D = by(delivered);
+    return r.days.map((d) => {
+      const received = m(Q.get(d)?.amount);
+      const refunded = m(R.get(d)?.amount);
+      return {
+        day: d,
+        ordersPlaced: n(P.get(d)?.orders),
+        ordersCancelled: n(P.get(d)?.cancelled),
+        orderValue: m(P.get(d)?.value),
+        paymentsReceived: received,
+        refunds: refunded,
+        moneyReceived: subtract(received, refunded),
+        paidOrders: n(Q.get(d)?.orders),
+        delivered: n(D.get(d)?.orders),
+      };
+    });
+  }
+
+  async overview(q: ReportQueryDto) {
+    const r = this.range(q);
+    const f = this.filter(q);
+    const filtered = !!(f.source || f.campaign);
+    const keptFrom = rawKeptFrom(new Date());
+    const partial = r.from < keptFrom;
+    const [days, visitors, orders, products, sources, choices, customers] =
+      await Promise.all([
+        this.series(r, f),
+        // Never before the raw window, whether or not the sweep has folded
+        // those days yet: the figures must match the note.
+        this.repo.funnelVisitors(
+          partial ? dhakaDayStart(keptFrom) : r.start,
+          r.end,
+          f,
+        ),
+        this.repo.funnelOrders(r.start, r.end, f),
+        this.repo.topProducts(r.start, r.end, f, TOP),
+        this.repo.bySource(r.start, r.end, f),
+        this.repo.choices(r.start, r.end),
+        filtered
+          ? Promise.resolve(null)
+          : this.repo.newCustomers(r.start, r.end),
+      ]);
+
+    const total = <
+      K extends 'ordersPlaced' | 'ordersCancelled' | 'paidOrders' | 'delivered',
+    >(
+      k: K,
+    ) => days.reduce((a, d) => a + d[k], 0);
+    const money$ = (
+      k: 'orderValue' | 'paymentsReceived' | 'refunds' | 'moneyReceived',
+    ) => sum(days.map((d) => d[k]));
+    const placed = total('ordersPlaced');
+    const cancelled = total('ordersCancelled');
+    const value = money$('orderValue');
+    const kept = placed - cancelled;
+
+    const steps = [
+      { key: 'visitors', count: n(visitors?.visitors), unit: 'visitors' },
+      { key: 'productViews', count: n(visitors?.viewed), unit: 'visitors' },
+      { key: 'addToCart', count: n(visitors?.carted), unit: 'visitors' },
+      {
+        key: 'checkoutStarted',
+        count: n(visitors?.checkout),
+        unit: 'visitors',
+      },
+      { key: 'orderPlaced', count: n(orders?.placed), unit: 'orders' },
+      { key: 'paymentCompleted', count: n(orders?.paid), unit: 'orders' },
+      { key: 'orderDelivered', count: n(orders?.delivered), unit: 'orders' },
+    ];
+
+    return {
+      range: { from: r.from, to: r.to },
+      filter: { source: f.source ?? null, campaign: f.campaign ?? null },
+      totals: {
+        ordersPlaced: placed,
+        ordersCancelled: cancelled,
+        orderValue: fixed(value),
+        averageOrderValue: kept > 0 ? fixed(value.dividedBy(kept)) : null,
+        moneyReceived: fixed(money$('moneyReceived')),
+        paymentsReceived: fixed(money$('paymentsReceived')),
+        refunds: fixed(money$('refunds')),
+        paidOrders: total('paidOrders'),
+        delivered: total('delivered'),
+        newCustomers: customers,
+      },
+      series: days.map((d) => ({
+        ...d,
+        orderValue: fixed(d.orderValue),
+        paymentsReceived: fixed(d.paymentsReceived),
+        refunds: fixed(d.refunds),
+        moneyReceived: fixed(d.moneyReceived),
+      })),
+      funnel: steps.map((s, i) => ({
+        ...s,
+        // Step rates compare like with like: visitors with visitors, orders with orders.
+        ofPrevious:
+          i > 0 && steps[i - 1].unit === s.unit
+            ? rate(s.count, steps[i - 1].count)
+            : null,
+      })),
+      // Raw events older than 13 months are folded into daily totals, which
+      // cannot give distinct visitors over a range: the visitor steps then
+      // cover only the days from `visitorsCountedFrom` (null when the range is
+      // all raw), and a conversion rate over the whole range would be wrong.
+      conversionRate: partial
+        ? null
+        : rate(n(orders?.placed), n(visitors?.visitors)),
+      visitorsCountedFrom: partial ? keptFrom : null,
+      topProducts: products.map((p) => ({
+        productId: p.productId,
+        name: p.name,
+        units: n(p.units),
+        orders: n(p.orders),
+        value: fixed(m(p.value)),
+      })),
+      sources: sources.map((s) => ({
+        source: s.source ?? UNKNOWN,
+        medium: s.medium,
+        orders: n(s.orders),
+        orderValue: fixed(m(s.value)),
+        moneyReceived: fixed(m(s.received)),
+      })),
+      choices,
+      definitions: DEFINITIONS,
+    };
+  }
+
+  /** A report as CSV (formula-safe, UTF-8 with BOM for Excel). */
+  async csv(type: ReportType, q: ReportQueryDto) {
+    const r = this.range(q);
+    const f = this.filter(q);
+    if (type === 'sales') {
+      const days = await this.series(r, f);
+      return toCsv(
+        [
+          'day',
+          'orders_placed',
+          'orders_cancelled',
+          'order_value_bdt',
+          'payments_received_bdt',
+          'refunds_bdt',
+          'money_received_bdt',
+          'paid_orders',
+          'delivered',
+        ],
+        days.map((d) => [
+          d.day,
+          d.ordersPlaced,
+          d.ordersCancelled,
+          fixed(d.orderValue),
+          fixed(d.paymentsReceived),
+          fixed(d.refunds),
+          fixed(d.moneyReceived),
+          d.paidOrders,
+          d.delivered,
+        ]),
+      );
+    }
+    if (type === 'products') {
+      const rows = await this.repo.topProducts(r.start, r.end, f, EXPORT_ROWS);
+      return toCsv(
+        ['product', 'units', 'orders', 'order_value_bdt'],
+        rows.map((p) => [p.name, n(p.units), n(p.orders), fixed(m(p.value))]),
+      );
+    }
+    const rows = await this.repo.bySource(r.start, r.end, f);
+    return toCsv(
+      [
+        'source',
+        'medium',
+        'orders_placed',
+        'order_value_bdt',
+        'money_received_bdt',
+      ],
+      rows.map((s) => [
+        s.source ?? UNKNOWN,
+        s.medium,
+        n(s.orders),
+        fixed(m(s.value)),
+        fixed(m(s.received)),
+      ]),
+    );
+  }
+}

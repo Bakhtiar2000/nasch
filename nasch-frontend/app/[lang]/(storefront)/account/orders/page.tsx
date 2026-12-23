@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { MyOrders } from "@/components/cart/my-orders";
 import { WithStore } from "@/components/store-provider";
-import { isLocale } from "@/lib/i18n";
+import Link from "next/link";
+import { isLocale, localePath } from "@/lib/i18n";
 import { getMessages } from "@/lib/messages";
 
 export async function generateMetadata({
@@ -28,6 +29,14 @@ export default async function Page({
       <WithStore>
         <MyOrders />
       </WithStore>
+      <p className="mt-8 text-sm">
+        <Link
+          className="text-burgundy underline"
+          href={localePath(lang, "/account/preferences")}
+        >
+          {getMessages(lang).newsletter.preferences}
+        </Link>
+      </p>
     </main>
   );
 }

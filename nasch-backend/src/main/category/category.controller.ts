@@ -19,7 +19,9 @@ import { resolveLocale } from 'src/common/translation';
 import sendResponse from 'src/utils/sendResponse';
 import { SaveCategoryDto } from './category.dto';
 import { CategoryService } from './category.service';
+import { Revalidates } from 'src/main/revalidation/revalidation';
 
+@Revalidates('catalogue')
 @Controller()
 export class CategoryController {
   constructor(private readonly categories: CategoryService) {}

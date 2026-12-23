@@ -1,11 +1,21 @@
+import { TrackOnView } from "@/components/analytics";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { redirectOrNotFound } from "@/lib/content/redirect";
 import type { Metadata } from "next";
 import { ProductPurchase } from "@/components/catalogue/product-purchase";
+import { ProductReviews } from "@/components/catalogue/product-reviews";
+import { RecentlyViewed } from "@/components/catalogue/recently-viewed";
 import { getProduct } from "@/lib/catalogue/server";
 import { isLocale, localePath } from "@/lib/i18n";
 import { getMessages } from "@/lib/messages";
+import {
+  breadcrumbJsonLd,
+  jsonLdScript,
+  localeAlternates,
+  ogImages,
+} from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -17,14 +27,11 @@ export async function generateMetadata({
   return {
     title: p.metaTitle ?? p.name,
     description: p.metaDescription ?? undefined,
-    alternates: {
-      canonical: localePath(lang, `/product/${slug}`),
-      languages: { bn: `/product/${slug}`, en: `/en/product/${slug}` },
-    },
+    alternates: localeAlternates(`/product/${slug}`, lang),
     openGraph: {
       title: p.name,
       description: p.metaDescription ?? undefined,
-      images: p.image ? [p.image] : undefined,
+      images: ogImages(p.image),
     },
   };
 }
@@ -33,7 +40,7 @@ async function Content({ params }: PageProps<"/[lang]/product/[slug]">) {
   const { lang, slug } = await params;
   if (!isLocale(lang)) notFound();
   const p = await getProduct(slug, lang);
-  if (!p) notFound();
+  if (!p) return redirectOrNotFound(lang, `/product/${slug}`);
   const t = getMessages(lang);
 
   const jsonLd = {
@@ -52,6 +59,18 @@ async function Content({ params }: PageProps<"/[lang]/product/[slug]">) {
         ? "https://schema.org/InStock"
         : "https://schema.org/OutOfStock",
     })),
+    // Only approved reviews count, and only when there are some.
+    ...(p.rating?.count && p.rating.average
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: p.rating.average,
+            reviewCount: p.rating.count,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
   };
 
   return (
@@ -82,6 +101,7 @@ async function Content({ params }: PageProps<"/[lang]/product/[slug]">) {
         </p>
       ) : null}
 
+      <TrackOnView name="view_item" productId={p.id} locale={lang} />
       <ProductPurchase product={p} />
 
       <div className="mt-12 grid gap-10 md:grid-cols-2">
@@ -125,10 +145,28 @@ async function Content({ params }: PageProps<"/[lang]/product/[slug]">) {
         </section>
       </div>
 
+      <ProductReviews slug={slug} locale={lang} />
+      <RecentlyViewed current={p.slug} />
+
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLdScript(
+            breadcrumbJsonLd([
+              { name: t.shop.all, path: localePath(lang, "/shop") },
+              ...p.breadcrumb.map((b) => ({
+                name: b.name,
+                path: localePath(lang, `/category/${b.slug}`),
+              })),
+              { name: p.name, path: localePath(lang, `/product/${slug}`) },
+            ]),
+          ),
         }}
       />
     </main>
