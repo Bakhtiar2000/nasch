@@ -81,6 +81,7 @@ export type JobName =
   | 'cart-reminders'
   | 'stock-alerts'
   | 'campaign-prices'
+  | 'sort-prices'
   | 'audit-retention'
   | 'analytics-retention'
   | 'notification-retention';

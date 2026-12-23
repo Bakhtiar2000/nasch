@@ -2,7 +2,12 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { get } from "../catalogue/server";
 import type { Locale } from "../i18n";
-import type { ContentCard, HomeContent, PublicContent } from "./types";
+import type {
+  ContentCard,
+  HomeContent,
+  Menus,
+  PublicContent,
+} from "./types";
 
 // Public content reads, cached for minutes like the catalogue: a scheduled
 // page goes live within minutes of its time.
@@ -31,6 +36,19 @@ export async function getFooterPages(
   return (
     (await get<{ slug: string; title: string }[]>("/content/footer", locale))
       ?.data ?? []
+  );
+}
+
+/** The header and footer links staff set (D-58); none when the API is away. */
+export async function getMenus(locale: Locale): Promise<Menus> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("content");
+  return (
+    (await get<Menus>("/content/menus", locale))?.data ?? {
+      header: [],
+      footer: [],
+    }
   );
 }
 

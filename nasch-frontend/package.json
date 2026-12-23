@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test": "node scripts/test.mjs run",
     "test:ui": "playwright test",
+    "test:vitals": "playwright test -c playwright.vitals.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -44,6 +45,7 @@
     "eslint-config-next": "16.5.3",
     "jsdom": "^29.1.1",
     "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

@@ -9,7 +9,8 @@ import {
 import { RuntimeOnly } from "@/components/runtime-only";
 import { SiteHeader } from "@/components/site-header";
 import { WithStore } from "@/components/store-provider";
-import { getFooterPages } from "@/lib/content/server";
+import { MenuLink } from "@/components/content/menu-link";
+import { getFooterPages, getMenus } from "@/lib/content/server";
 import { isLocale, localePath } from "@/lib/i18n";
 import { getMessages } from "@/lib/messages";
 import Link from "next/link";
@@ -30,12 +31,15 @@ async function Views({ params }: Pick<LayoutProps<"/[lang]">, "params">) {
   return isLocale(lang) ? <PageViews locale={lang} /> : null;
 }
 
-/** Published pages staff put in the footer (M-45). */
+/** Published pages staff put in the footer (M-45), then their footer links (D-58). */
 async function FooterPages({ params }: Pick<LayoutProps<"/[lang]">, "params">) {
   const { lang } = await params;
   if (!isLocale(lang)) return null;
-  const pages = await getFooterPages(lang).catch(() => []);
-  if (!pages.length) return null;
+  const [pages, menus] = await Promise.all([
+    getFooterPages(lang).catch(() => []),
+    getMenus(lang).catch(() => ({ header: [], footer: [] })),
+  ]);
+  if (!pages.length && !menus.footer.length) return null;
   return (
     <nav aria-label={getMessages(lang).footer.pages}>
       <ul className="flex flex-wrap gap-x-5 gap-y-2">
@@ -52,6 +56,11 @@ async function FooterPages({ params }: Pick<LayoutProps<"/[lang]">, "params">) {
             >
               {p.title}
             </Link>
+          </li>
+        ))}
+        {menus.footer.map((m) => (
+          <li key={m.href}>
+            <MenuLink locale={lang} item={m} className="hover:underline" />
           </li>
         ))}
       </ul>

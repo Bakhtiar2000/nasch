@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { analyticsSecret } from 'src/common/link-secrets';
 import type { AnalyticsEventName, Locale, Prisma } from 'src/generated/prisma';
 import type { Money } from 'src/utils/money';
 import {
@@ -38,7 +39,7 @@ export class AnalyticsService {
   ) {}
 
   private get secret() {
-    return this.config.get<string>('ACCESS_SECRET') ?? '';
+    return analyticsSecret((name) => this.config.get<string>(name));
   }
 
   private get ownHost(): string | null {

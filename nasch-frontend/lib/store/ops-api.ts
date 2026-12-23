@@ -1,5 +1,6 @@
 import { baseApi, unwrap } from "./base-api";
 import type { OrderView, ReturnView } from "../cart/types";
+import { filterQuery, type OrderFilter } from "../admin/order-filters";
 
 const cast = <T>() => unwrap as (r: unknown) => T;
 
@@ -90,23 +91,37 @@ export const opsApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     adminOrders: b.query<
       { data: AdminOrder[]; meta: Meta },
-      { page: number; status?: string; q?: string; held?: boolean }
+      { page: number; filter: OrderFilter }
     >({
-      query: ({ page, status, q, held }) => {
-        const p = new URLSearchParams({
-          pageNumber: String(page),
-          pageSize: "20",
-        });
-        if (status) p.set("status", status);
-        if (held) p.set("held", "true");
-        if (q) p.set("searchTerm", q);
-        return `/admin/orders?${p}`;
-      },
+      query: ({ page, filter }) => `/admin/orders?${filterQuery(filter, page)}`,
       transformResponse: (r: { data: AdminOrder[]; meta: Meta }) => ({
         data: r.data,
         meta: r.meta,
       }),
       providesTags: ["Orders"],
+    }),
+    // Saved queues (D-59): counts are live, so they refresh with the orders.
+    orderQueues: b.query<OrderQueue[], void>({
+      query: () => "/admin/order-queues",
+      transformResponse: (r) => unwrap(r) as OrderQueue[],
+      providesTags: ["OrderQueues", "Orders"],
+    }),
+    saveOrderQueue: b.mutation<
+      OrderQueue,
+      { name: string; filters: OrderFilter }
+    >({
+      query: (body) => ({ url: "/admin/order-queues", method: "POST", body }),
+      transformResponse: (r) => unwrap(r) as OrderQueue,
+      invalidatesTags: ["OrderQueues"],
+    }),
+    deleteOrderQueue: b.mutation<{ id: string }, string>({
+      query: (id) => ({ url: `/admin/order-queues/${id}`, method: "DELETE" }),
+      transformResponse: (r) => unwrap(r) as { id: string },
+      invalidatesTags: ["OrderQueues"],
+    }),
+    adminDistricts: b.query<AdminDistrict[], void>({
+      query: () => "/locations/admin/districts",
+      transformResponse: (r) => unwrap(r) as AdminDistrict[],
     }),
     adminOrder: b.query<AdminOrder, string>({
       query: (id) => `/admin/orders/${id}`,
@@ -319,7 +334,28 @@ export const opsApi = baseApi.injectEndpoints({
   }),
 });
 
+export interface OrderQueue {
+  id: string;
+  name: string;
+  filters: OrderFilter;
+  /** Null when its stored filters no longer apply. */
+  count: number | null;
+  problem: string | null;
+}
+
+export interface AdminDistrict {
+  id: string;
+  name: string;
+  nameBn: string | null;
+  isActive: boolean;
+  division: string;
+}
+
 export const {
+  useAdminDistrictsQuery,
+  useOrderQueuesQuery,
+  useSaveOrderQueueMutation,
+  useDeleteOrderQueueMutation,
   useAdminOrdersQuery,
   useAdminOrderQuery,
   useChangeOrderStatusMutation,

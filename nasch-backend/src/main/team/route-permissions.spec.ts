@@ -96,6 +96,7 @@ const PUBLIC = new Set([
   'HealthController.readiness',
   'ContentController.home',
   'ContentController.footer',
+  'ContentController.menus',
   'ContentController.page',
   'ContentController.posts',
   'ContentController.post',

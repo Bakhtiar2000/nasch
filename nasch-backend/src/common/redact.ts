@@ -33,8 +33,16 @@ const SECRET_PATH_PREFIXES: readonly string[][] = [
  */
 const PUBLIC_SUBROUTES = new Set(['token']);
 
-/** Query-string keys whose values are never written to a log. */
-const SECRET_QUERY_KEYS = /token|secret|password|passwd|key|val_id|sign/i;
+/**
+ * Query-string keys whose values are never written to a log: secrets, and
+ * personal data (SECURITY.md §8, log leakage). `phone` and `t` are the order
+ * tracking lookup (`/orders/track?number&phone` or the signed link's `t`);
+ * `email` the unsubscribe and subscriber routes; `q` and `searchTerm` are
+ * what staff and shoppers type into a search box, which is often a phone
+ * number, a name or an address. Matched on the whole key, case ignored.
+ */
+const SECRET_QUERY_KEYS =
+  /token|secret|password|passwd|key|val_id|sign|phone|email|^t$|^q$|search/i;
 
 export const REDACTED = '<redacted>';
 

@@ -1,6 +1,8 @@
 import {
   bannerState,
   cleanBlocks,
+  cleanMenu,
+  MAX_MENU_ITEMS,
   contentState,
   hrefProblem,
   HOME_SECTIONS,
@@ -156,5 +158,77 @@ describe('reserved slugs', () => {
     expect(isReservedSlug('shop')).toBe(true);
     expect(isReservedSlug('opengraph-image-13a52b')).toBe(true);
     expect(isReservedSlug('about-us')).toBe(false);
+  });
+});
+
+describe('navigation menus (D-58)', () => {
+  const link = (href: string, label = 'Gifts') => ({
+    labelBn: `উপহার ${label}`,
+    labelEn: label,
+    href,
+  });
+
+  it('keeps the order, trims labels and drops a language prefix', () => {
+    const r = cleanMenu([
+      {
+        labelBn: '  উপহার ',
+        labelEn: ' Gifts  ',
+        href: ' /en/collection/eid ',
+      },
+      link('/bn', 'Home'),
+      link('/shop?sort=newest', 'New'),
+      link('https://wa.me/8801700000000', 'Chat'),
+      link('/english-toffee', 'Toffee'),
+    ]);
+    expect(r).toEqual({
+      items: [
+        { labelBn: 'উপহার', labelEn: 'Gifts', href: '/collection/eid' },
+        expect.objectContaining({ href: '/' }),
+        expect.objectContaining({ href: '/shop?sort=newest' }),
+        expect.objectContaining({ href: 'https://wa.me/8801700000000' }),
+        // only a whole "/en" segment is a language prefix
+        expect.objectContaining({ href: '/english-toffee' }),
+      ],
+    });
+  });
+
+  it('refuses unsafe or foreign-looking links, naming the row', () => {
+    for (const href of [
+      'javascript:alert(1)',
+      'http://example.com',
+      '//evil.example',
+      'shop',
+      'https://user:pw@example.com',
+      '/a b',
+    ])
+      expect(cleanMenu([link('/shop'), link(href, 'Bad')])).toEqual({
+        problem: expect.stringMatching(/^Link 2: /),
+      });
+  });
+
+  it('needs both labels, short enough', () => {
+    expect(cleanMenu([{ labelBn: ' ', labelEn: 'Gifts', href: '/' }])).toEqual({
+      problem: expect.stringMatching(/both languages/),
+    });
+    expect(cleanMenu([link('/', 'x'.repeat(41))])).toEqual({
+      problem: expect.stringMatching(/both languages/),
+    });
+  });
+
+  it('refuses the same link twice, whatever the prefix or case', () => {
+    expect(cleanMenu([link('/Shop'), link('/en/shop', 'Again')])).toEqual({
+      problem: 'Link 2: /shop is already in this menu',
+    });
+  });
+
+  it('caps the length and accepts an empty menu', () => {
+    const many = Array.from({ length: MAX_MENU_ITEMS + 1 }, (_, i) =>
+      link(`/p${i}`),
+    );
+    expect(cleanMenu(many)).toEqual({
+      problem: expect.stringMatching(/at most/),
+    });
+    expect(cleanMenu(many.slice(0, MAX_MENU_ITEMS))).toHaveProperty('items');
+    expect(cleanMenu([])).toEqual({ items: [] });
   });
 });

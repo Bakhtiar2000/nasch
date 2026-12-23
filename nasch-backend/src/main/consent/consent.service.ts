@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { linkKeys } from 'src/common/link-secrets';
 import {
   ConsentChannel,
   ConsentSource,
@@ -44,8 +45,8 @@ export class ConsentService {
     private readonly analytics: AnalyticsService,
   ) {}
 
-  private get secret() {
-    return this.config.get<string>('ACCESS_SECRET') ?? '';
+  private get links() {
+    return linkKeys((name) => this.config.get<string>(name));
   }
   private get base() {
     return this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
@@ -72,7 +73,7 @@ export class ConsentService {
       this.base,
       locale,
       e,
-      unsubscribeToken(this.secret, e),
+      unsubscribeToken(this.links.sign, e),
     );
   }
 
@@ -128,11 +129,7 @@ export class ConsentService {
 
   async unsubscribe(email: string, token: string) {
     const subject = consentSubject('EMAIL', email);
-    if (
-      !subject ||
-      !this.secret ||
-      !unsubscribeMatches(this.secret, subject, token)
-    )
+    if (!subject || !unsubscribeMatches(this.links.verify, subject, token))
       throw new HttpException(
         'This unsubscribe link is not valid',
         HttpStatus.BAD_REQUEST,

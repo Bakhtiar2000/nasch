@@ -100,6 +100,11 @@ const NAV: {
     permission: "content.manage",
   },
   {
+    href: "/admin/menus",
+    label: "Menus",
+    permission: "content.manage",
+  },
+  {
     href: "/admin/redirects",
     label: "Redirects",
     permission: "content.manage",

@@ -157,7 +157,24 @@ model Order {
   @@index([status, placedAt])
   @@index([customerPhone])
   @@index([trafficSource, placedAt])
+  @@index([paymentStatus, placedAt])
+  @@index([placedAt])
   @@map("orders")
+}
+
+// A saved order queue (D-59): a named set of order-list filters the whole
+// team shares. Its count is computed on every read; the filters are checked
+// by the same DTO as the list's query.
+model OrderQueue {
+  id          String   @id @default(uuid())
+  name        String
+  // Trimmed, spaces collapsed, lower case: one queue per name.
+  nameKey     String   @unique
+  filters     Json
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@map("order_queues")
 }
 
 model OrderItem {

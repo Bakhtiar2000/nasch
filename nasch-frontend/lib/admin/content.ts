@@ -200,3 +200,39 @@ export const redirectSchema = z.object({
   permanent: z.boolean(),
 });
 export type RedirectValues = z.infer<typeof redirectSchema>;
+
+/** Same bounds as the API's `cleanMenu` (D-58). */
+export const MAX_MENU_ITEMS = 12;
+
+const menuLabel = (lang: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `Give a ${lang} label`)
+    .max(40, `Keep the ${lang} label to 40 characters`);
+
+/** A whole menu; a problem names the row as staff count it (from 1). */
+export const menuSchema = z
+  .array(
+    z.object({
+      labelBn: menuLabel("Bengali"),
+      labelEn: menuLabel("English"),
+      href: z
+        .string()
+        .trim()
+        .refine(hrefOk, "Use a path like /shop or an https:// address"),
+    }),
+  )
+  .max(MAX_MENU_ITEMS, `A menu holds at most ${MAX_MENU_ITEMS} links`);
+export type MenuItemValues = z.input<typeof menuSchema>[number];
+
+/** The first problem in a menu, as "Link 2: …", or null. */
+export function menuProblem(items: MenuItemValues[]): string | null {
+  const r = menuSchema.safeParse(items);
+  if (r.success) return null;
+  const issue = r.error.issues[0];
+  const row = issue.path[0];
+  return typeof row === "number"
+    ? `Link ${row + 1}: ${issue.message}`
+    : issue.message;
+}

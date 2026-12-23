@@ -19,7 +19,12 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { BdPhone } from 'src/common/bd-phone';
-import { OrderStatus, PaymentMethod } from 'src/generated/prisma';
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from 'src/generated/prisma';
+import { AMOUNT, QUEUE_NAME_MAX } from './order-queue';
 import { AttributionDto } from 'src/main/analytics/analytics.dto';
 import { CreateAddressDto } from 'src/main/user/user.dto';
 
@@ -70,7 +75,17 @@ export class TrackQueryDto {
   t?: string;
 }
 
-export class OrderListQueryDto {
+const amountText = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'number' ? String(value) : value,
+  );
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * What the order list can filter by (PRD R5), and what a saved queue stores
+ * (D-59). Ranges are checked together by `filterProblem`.
+ */
+export class OrderFilterDto {
   @IsOptional() @IsEnum(OrderStatus) status?: OrderStatus;
   /** Only orders on hold. */
   @IsOptional()
@@ -78,6 +93,29 @@ export class OrderListQueryDto {
   @IsBoolean()
   held?: boolean;
   @IsOptional() @trim() @IsString() @MaxLength(60) searchTerm?: string;
+  @IsOptional() @IsEnum(PaymentStatus) paymentStatus?: PaymentStatus;
+  @IsOptional() @IsEnum(PaymentMethod) paymentMethod?: PaymentMethod;
+  /** Where it goes: the district of the delivery thana. */
+  @IsOptional() @IsUUID() districtId?: string;
+  /** Placed on or after this Dhaka day. */
+  @IsOptional()
+  @Matches(DAY, { message: 'from must be a YYYY-MM-DD day' })
+  from?: string;
+  /** Placed on or before this Dhaka day. */
+  @IsOptional()
+  @Matches(DAY, { message: 'to must be a YYYY-MM-DD day' })
+  to?: string;
+  @IsOptional()
+  @amountText()
+  @Matches(AMOUNT, { message: 'The lowest total is an amount in taka' })
+  minTotal?: string;
+  @IsOptional()
+  @amountText()
+  @Matches(AMOUNT, { message: 'The highest total is an amount in taka' })
+  maxTotal?: string;
+}
+
+export class OrderListQueryDto extends OrderFilterDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) pageNumber?: number;
   @IsOptional()
   @Type(() => Number)
@@ -85,6 +123,17 @@ export class OrderListQueryDto {
   @Min(1)
   @Max(100)
   pageSize?: number;
+}
+
+export class SaveQueueDto {
+  @trim()
+  @IsString()
+  @MinLength(2, { message: 'Name the queue' })
+  @MaxLength(QUEUE_NAME_MAX)
+  name: string;
+  @ValidateNested()
+  @Type(() => OrderFilterDto)
+  filters: OrderFilterDto;
 }
 
 export class ChangeStatusDto {

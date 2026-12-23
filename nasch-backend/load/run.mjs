@@ -99,10 +99,16 @@ async function setup() {
 }
 
 // ---- workloads -------------------------------------------------------------
+const SORTS = ['name', 'price_asc', 'price_desc'];
 const TERMS = ['chocolate', 'cake', 'truffle', 'cookie', 'gift', 'চকলেট'];
 function readMix(ctx) {
   const r = Math.random();
-  if (r < 0.3) return ['products.list', 'GET', `/products?pageSize=24&pageNumber=${1 + Math.floor(Math.random() * 3)}`];
+  if (r < 0.15) return ['products.list', 'GET', `/products?pageSize=24&pageNumber=${1 + Math.floor(Math.random() * 3)}`];
+  // Filter counts, uncached here (the storefront caches them for minutes): the
+  // whole catalogue or one category, the worst and the usual case (R-20).
+  if (r < 0.2) return ['products.facets', 'GET', `/products/facets${Math.random() < 0.5 || !ctx.catSlugs.length ? '' : `?category=${pick(ctx.catSlugs)}`}`];
+  // Name and price orders (R-20, D-60): pages in SQL on stored keys.
+  if (r < 0.3) return ['products.sorted', 'GET', `/products?pageSize=24&sort=${pick(SORTS)}&pageNumber=${1 + Math.floor(Math.random() * 3)}`];
   if (r < 0.55) return ['products.detail', 'GET', `/products/${pick(ctx.slugs)}`];
   if (r < 0.65) return ['categories.tree', 'GET', '/categories/tree'];
   if (r < 0.75) return ['content.home', 'GET', '/content/home'];

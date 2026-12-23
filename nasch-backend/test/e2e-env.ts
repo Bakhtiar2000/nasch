@@ -30,6 +30,8 @@ for (const [key, value] of Object.entries(forced)) process.env[key] = value;
 const defaults: Record<string, string> = {
   ACCESS_SECRET: 'e2e-access-secret-0123456789abcdef0123',
   REFRESH_SECRET: 'e2e-refresh-secret-0123456789abcdef012',
+  LINK_SECRET: 'e2e-link-secret-0123456789abcdef0123456',
+  ANALYTICS_SECRET: 'e2e-analytics-secret-0123456789abcdef01',
   SETTINGS_ENCRYPTION_KEY: 'e2e-settings-encryption-key-0123456789abcdef',
   BCRYPT_SALT_ROUNDS: '4',
   S3_ENDPOINT: 'http://localhost:9100',

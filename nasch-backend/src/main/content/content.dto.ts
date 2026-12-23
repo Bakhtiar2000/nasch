@@ -16,9 +16,18 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { BannerPlacement, ContentKind } from 'src/generated/prisma';
+import {
+  BannerPlacement,
+  ContentKind,
+  MenuPlacement,
+} from 'src/generated/prisma';
 import { SLUG_PATTERN } from 'src/main/category/category.dto';
-import { HOME_SECTIONS, MAX_BLOCKS } from './content-rules';
+import {
+  HOME_SECTIONS,
+  MAX_BLOCKS,
+  MAX_MENU_ITEMS,
+  MENU_LABEL_MAX,
+} from './content-rules';
 
 const trim = () =>
   Transform(({ value }: { value: unknown }) =>
@@ -162,6 +171,30 @@ export class HomeSectionsDto {
   @ValidateNested({ each: true })
   @Type(() => HomeSectionDto)
   sections: HomeSectionDto[];
+}
+
+export class MenuParamDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.toUpperCase() : value,
+  )
+  @IsEnum(MenuPlacement, { message: 'Menu must be header or footer' })
+  menu: MenuPlacement;
+}
+
+// Lengths and links are checked (and cleaned) by `cleanMenu` in the service,
+// so a problem names the row; these bounds only keep the body small.
+export class MenuItemDto {
+  @IsString() @MaxLength(MENU_LABEL_MAX * 2) labelBn: string;
+  @IsString() @MaxLength(MENU_LABEL_MAX * 2) labelEn: string;
+  @IsString() @MaxLength(600) href: string;
+}
+
+export class SaveMenuDto {
+  @IsArray()
+  @ArrayMaxSize(MAX_MENU_ITEMS * 2)
+  @ValidateNested({ each: true })
+  @Type(() => MenuItemDto)
+  items: MenuItemDto[];
 }
 
 export class CreateRedirectDto {

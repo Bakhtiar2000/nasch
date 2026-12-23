@@ -55,7 +55,10 @@ status (D-57). It can be placed from PENDING to READY_TO_SHIP; a held order can 
 rejected but not made up or sent (`canMove` in `order-status.ts`; the status update compare-and-sets on
 `heldAt IS NULL` for those moves). Cancelling or rejecting ends the hold in the same update. `HOLD_PLACED` /
 `HOLD_RELEASED` events record who and why; neither the reason nor those events appear in any customer view.
-Used for address verification, suspected fake orders, awaiting customer reply on a custom cake.
+Used for address verification, suspected fake orders, awaiting customer reply on a custom cake. The system places
+one itself (D-61) when a new order repeats one the same phone placed within `order.duplicateWindowMinutes`
+(default 30; 0 = off): same delivery address (case, spacing and punctuation ignored) and same basket. The order is
+placed as normal; the hold (`heldById` "system", a `SYSTEM` event) names the earlier order for staff to compare.
 
 Rules enforced by the transition service (`OrderStatusService.change`):
 

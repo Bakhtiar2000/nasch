@@ -141,7 +141,7 @@ export async function Listing({
         </div>
 
         {result.data.length ? (
-          <ProductGrid products={result.data} locale={locale} t={t} />
+          <ProductGrid products={result.data} locale={locale} t={t} aboveFold />
         ) : (
           <p className="rounded-lg border border-dashed border-biscuit p-10 text-center text-cocoa/70">
             {t.shop.noResults}

@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { ContentKind, ContentStatus, Prisma } from 'src/generated/prisma';
+import {
+  ContentKind,
+  ContentStatus,
+  MenuPlacement,
+  Prisma,
+} from 'src/generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 const LIST = {
@@ -164,6 +169,29 @@ export class ContentRepository {
         }),
       ),
     );
+  }
+
+  // ---- menus (D-58) ----------------------------------------------------
+
+  menus(menu?: MenuPlacement) {
+    return this.prisma.menuItem.findMany({
+      where: menu ? { menu } : {},
+      select: { menu: true, labelBn: true, labelEn: true, href: true },
+      orderBy: [{ menu: 'asc' }, { sortOrder: 'asc' }],
+    });
+  }
+
+  /** Replaces a whole menu in one transaction; the list order is the order. */
+  saveMenu(
+    menu: MenuPlacement,
+    items: { labelBn: string; labelEn: string; href: string }[],
+  ) {
+    return this.prisma.$transaction([
+      this.prisma.menuItem.deleteMany({ where: { menu } }),
+      this.prisma.menuItem.createMany({
+        data: items.map((it, sortOrder) => ({ ...it, menu, sortOrder })),
+      }),
+    ]);
   }
 
   // ---- redirects -------------------------------------------------------

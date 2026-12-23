@@ -17,7 +17,7 @@ LOAD_PRODUCTS=300 npm run seed:load      # prints the checkout variant id
 
 # 2. The API as production runs it, one process, sweeps off.
 npx nest build
-NODE_ENV=production TRUST_PROXY=1 RUN_SCHEDULERS=false NOTIFICATIONS_SWEEP=off \
+NODE_ENV=production BCRYPT_SALT_ROUNDS=12 TRUST_PROXY=1 RUN_SCHEDULERS=false NOTIFICATIONS_SWEEP=off \
   REDIS_URL=redis://localhost:6380 node dist/src/main.js
 
 # 3. The load (another shell). --base must be localhost.
@@ -31,9 +31,12 @@ slow answer does not slow the next request down, as real shoppers would not), fr
 2,000 client addresses through `X-Forwarded-For` so the per-IP rate limit behaves as
 it would for real visitors. The read mix is products list 30 %, product detail 25 %,
 category tree 10 %, home content 10 %, search 10 %, suggest 5 %, category products 5 %,
-collections 5 %. A checkout is a guest flow: add to cart, quote, place a COD order with
+collections 5 %; since the R-20 follow-up the list is 15 % and filter counts
+(`/products/facets`, half whole-catalogue, half one category) take 5 %. A checkout is a guest flow: add to cart, quote, place a COD order with
 an idempotency key. It prints JSON: p50/p95/p99 per endpoint, status codes, and the
-seconds that had errors.
+seconds that had errors. Every load checkout uses one phone, address and basket, so since
+D-61 each one after the first within 30 minutes is also put on hold as a possible duplicate
+(one more small write per order). Results in the table below predate it.
 
 ## Targets
 
@@ -103,6 +106,12 @@ p99 rose to 300–600 ms around the stop while the client noticed, then recovere
   sorted it in Node. The default and "newest" orders now page in SQL: on the same
   database (2,045 active products) 200 reads/s ran at reads p95 29 ms with no errors,
   and 400 reads/s was shed (24 % fast 503s, admitted p95 0.6 s), the same ceiling as
-  the 313-product run. Sorting by name or price still loads every match (R-20).
+  the 313-product run. Name and price orders then paged in SQL too (D-60): on the same
+  database grown to 2,405 products, 200 reads/s with 10 % of reads sorted by name or
+  price ran at p95 28 ms overall, sorted pages p95 27 ms (p99 75 ms), 0 errors.
+  Filter counts (`/products/facets`) then joined the mix at 5 %, uncached, half of them
+  over the whole catalogue (2,539 matches): reads p95 32 ms overall against 30 ms in the
+  same run without them, facets p95 71 ms (p99 82 ms), 0 errors. Facets still read every
+  matching id, so they grow with the catalogue; the storefront caches each one for minutes.
 - No payment gateway in the checkout (COD only); gateway latency is not measured.
 - Static assets and server-rendered pages are Next.js work and were not loaded here.

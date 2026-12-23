@@ -83,6 +83,43 @@ export class PricingService implements OnModuleInit, OnModuleDestroy {
         'Campaign price reload failed',
       );
     }
+    await this.syncSortPrices();
+  }
+
+  /**
+   * The listing's price sort key (R-20, D-60): the lowest price a shopper
+   * pays right now. A trigger keeps it at the list price; this corrects the
+   * products a running campaign covers, variant by variant (a fixed amount
+   * off can skip the cheapest variant, so the list minimum is not enough),
+   * and puts back the rest. Never throws: a failure leaves the order a
+   * minute stale, never a price wrong.
+   */
+  async syncSortPrices(now: Date = new Date()): Promise<void> {
+    try {
+      const covered = [...this.byProduct.keys()];
+      const rows = covered.length
+        ? await this.repo.sortPriceInputs(covered)
+        : [];
+      const changes = rows.flatMap((r) => {
+        if (!r.variants.length) return [];
+        const price = r.variants
+          .map((v) => this.priceVariant(v, r.id, now).price)
+          .reduce((a, b) => (b.lessThan(a) ? b : a));
+        return r.sortPrice && price.equals(r.sortPrice)
+          ? []
+          : [{ id: r.id, price }];
+      });
+      if (changes.length) await this.repo.setSortPrices(changes);
+      await this.repo.resetSortPrices(covered);
+      jobSucceeded('sort-prices');
+    } catch (e) {
+      jobFailed(
+        'sort-prices',
+        this.logger,
+        e,
+        'Listing price order not updated',
+      );
+    }
   }
 
   /**

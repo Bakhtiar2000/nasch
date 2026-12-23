@@ -65,6 +65,18 @@ export class LocationController {
     });
   }
 
+  /** Console: every district, for filters (D-59). */
+  @Get('admin/districts')
+  @UseGuards(AuthGuard, Can('orders.view'))
+  async allDistricts(@Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Districts fetched',
+      data: await this.locations.allDistricts(),
+    });
+  }
+
   @Patch(':level/:id')
   @UseGuards(AuthGuard, Can('settings.manage'))
   async setActive(

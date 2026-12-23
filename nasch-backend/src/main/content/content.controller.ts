@@ -25,9 +25,11 @@ import {
   CreateContentDto,
   CreateRedirectDto,
   HomeSectionsDto,
+  MenuParamDto,
   PostsQueryDto,
   PublishContentDto,
   RedirectLookupDto,
+  SaveMenuDto,
   UpdateBannerDto,
   UpdateContentDto,
 } from './content.dto';
@@ -57,6 +59,15 @@ export class ContentController {
   @Get('content/footer')
   async footer(@Req() req: Request, @Res() res: Response) {
     ok(res, 'Footer fetched', await this.content.footer(resolveLocale(req)));
+  }
+
+  @Get('content/menus')
+  async menus(@Req() req: Request, @Res() res: Response) {
+    ok(
+      res,
+      'Menus fetched',
+      await this.content.publicMenus(resolveLocale(req)),
+    );
   }
 
   @Get('content/pages/:slug')
@@ -221,6 +232,24 @@ export class ContentController {
   @UseGuards(AuthGuard, Can('content.manage'))
   async saveSections(@Body() dto: HomeSectionsDto, @Res() res: Response) {
     ok(res, 'Homepage saved', await this.content.saveSections(dto));
+  }
+
+  // ---- console: menus (D-58) -----------------------------------------------
+
+  @Get('admin/menus/:menu')
+  @UseGuards(AuthGuard, Can('content.manage'))
+  async menu(@Param() p: MenuParamDto, @Res() res: Response) {
+    ok(res, 'Menu fetched', await this.content.menu(p.menu));
+  }
+
+  @Put('admin/menus/:menu')
+  @UseGuards(AuthGuard, Can('content.manage'))
+  async saveMenu(
+    @Param() p: MenuParamDto,
+    @Body() dto: SaveMenuDto,
+    @Res() res: Response,
+  ) {
+    ok(res, 'Menu saved', await this.content.saveMenu(p.menu, dto));
   }
 
   // ---- console: redirects --------------------------------------------------

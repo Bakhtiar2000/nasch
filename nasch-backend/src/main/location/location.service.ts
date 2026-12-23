@@ -17,6 +17,15 @@ export class LocationService {
   districts(divisionId: string) {
     return this.repository.districts(divisionId);
   }
+  async allDistricts() {
+    return (await this.repository.allDistricts()).map((d) => ({
+      id: d.id,
+      name: d.name,
+      nameBn: d.nameBn,
+      isActive: d.isActive,
+      division: d.division.name,
+    }));
+  }
   thanas(districtId: string) {
     return this.repository.thanas(districtId);
   }

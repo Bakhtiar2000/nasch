@@ -54,6 +54,24 @@ export class LocationRepository {
     });
   }
 
+  /**
+   * Every district with its division, switched off or not: the console
+   * filters orders by where they went, and an old order may have gone to a
+   * district since switched off (D-59).
+   */
+  allDistricts() {
+    return this.prisma.district.findMany({
+      select: {
+        id: true,
+        name: true,
+        nameBn: true,
+        isActive: true,
+        division: { select: { name: true } },
+      },
+      orderBy: [{ division: { name: 'asc' } }, { name: 'asc' }],
+    });
+  }
+
   // Admin: switch a place on or off.
   setActive(
     level: 'division' | 'district' | 'thana',

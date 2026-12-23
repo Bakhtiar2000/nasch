@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { Prisma, type OrderStatus } from 'src/generated/prisma';
+import {
+  Prisma,
+  type OrderStatus,
+  type PaymentMethod,
+  type PaymentStatus,
+} from 'src/generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { claimStock, restoreStock } from 'src/main/inventory/stock-ledger';
 import {
@@ -9,9 +14,23 @@ import {
   releaseCapacity,
   type CapacityClaim,
 } from 'src/main/capacity/capacity-ledger';
-import { asDbDate } from 'src/common/dhaka-time';
+import { addDays, asDbDate, dhakaDayStart } from 'src/common/dhaka-time';
 import type { Money } from 'src/utils/money';
 import { ALLOWED_WHILE_HELD, endsHold, HOLDABLE } from './order-status';
+
+/** The order list's filters (D-59), already checked by the DTO and `filterProblem`. */
+export interface OrderListFilter {
+  status?: OrderStatus;
+  held?: boolean;
+  searchTerm?: string;
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: PaymentMethod;
+  districtId?: string;
+  from?: string;
+  to?: string;
+  minTotal?: string;
+  maxTotal?: string;
+}
 
 export interface PlacementLine {
   variantId: string;
@@ -98,29 +117,43 @@ export class OrderRepository {
     });
   }
 
-  async list(filter: {
-    status?: OrderStatus;
-    held?: boolean;
-    searchTerm?: string;
-    skip: number;
-    take: number;
-  }) {
-    const where: Prisma.OrderWhereInput = {
-      ...(filter.status ? { status: filter.status } : {}),
-      ...(filter.held ? { heldAt: { not: null } } : {}),
-      ...(filter.searchTerm
+  /** The orders a list filter or a saved queue selects (D-59). */
+  async whereOf(f: OrderListFilter): Promise<Prisma.OrderWhereInput> {
+    const thanaIds = f.districtId
+      ? (
+          await this.prisma.thana.findMany({
+            where: { districtId: f.districtId },
+            select: { id: true },
+          })
+        ).map((t) => t.id)
+      : null;
+    const placed: Prisma.DateTimeFilter = {};
+    if (f.from) placed.gte = dhakaDayStart(f.from);
+    if (f.to) placed.lt = dhakaDayStart(addDays(f.to, 1));
+    const total: Prisma.DecimalFilter = {};
+    if (f.minTotal) total.gte = new Prisma.Decimal(f.minTotal);
+    if (f.maxTotal) total.lte = new Prisma.Decimal(f.maxTotal);
+    return {
+      ...(f.status ? { status: f.status } : {}),
+      ...(f.held ? { heldAt: { not: null } } : {}),
+      ...(f.paymentStatus ? { paymentStatus: f.paymentStatus } : {}),
+      ...(f.paymentMethod ? { paymentMethod: f.paymentMethod } : {}),
+      ...(thanaIds ? { thanaId: { in: thanaIds } } : {}),
+      ...(f.from || f.to ? { placedAt: placed } : {}),
+      ...(f.minTotal || f.maxTotal ? { total } : {}),
+      ...(f.searchTerm
         ? {
             OR: [
               {
                 orderNumber: {
-                  contains: filter.searchTerm,
+                  contains: f.searchTerm,
                   mode: 'insensitive',
                 },
               },
-              { customerPhone: { contains: filter.searchTerm } },
+              { customerPhone: { contains: f.searchTerm } },
               {
                 customerName: {
-                  contains: filter.searchTerm,
+                  contains: f.searchTerm,
                   mode: 'insensitive',
                 },
               },
@@ -128,6 +161,10 @@ export class OrderRepository {
           }
         : {}),
     };
+  }
+
+  async list(filter: OrderListFilter & { skip: number; take: number }) {
+    const where = await this.whereOf(filter);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
@@ -141,9 +178,47 @@ export class OrderRepository {
     return { rows, total };
   }
 
+  async count(filter: OrderListFilter) {
+    return this.prisma.order.count({ where: await this.whereOf(filter) });
+  }
+
+  // ---- saved queues (D-59) ----------------------------------------------
+
+  queues() {
+    return this.prisma.orderQueue.findMany({
+      orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
+      take: 100,
+    });
+  }
+
+  queueCount() {
+    return this.prisma.orderQueue.count();
+  }
+
+  queueById(id: string) {
+    return this.prisma.orderQueue.findUnique({ where: { id } });
+  }
+
+  createQueue(data: Prisma.OrderQueueUncheckedCreateInput) {
+    return this.prisma.orderQueue.create({ data });
+  }
+
+  deleteQueue(id: string) {
+    return this.prisma.orderQueue.delete({ where: { id } });
+  }
+
   /** A staff note on the timeline: append-only like every event, never shown to the customer. */
   /** Puts a hold on an order that has none and has not left; false if it moved. */
-  placeHold(orderId: string, actorId: string, reason: string) {
+  /**
+   * Puts a hold on an order that has none and has not left; false if it
+   * moved. A system hold (D-61) is recorded with `heldById` "system".
+   */
+  placeHold(
+    orderId: string,
+    actorId: string,
+    reason: string,
+    actorType: 'STAFF' | 'SYSTEM' = 'STAFF',
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.order.updateMany({
         where: { id: orderId, heldAt: null, status: { in: [...HOLDABLE] } },
@@ -154,12 +229,36 @@ export class OrderRepository {
         data: {
           orderId,
           type: 'HOLD_PLACED',
-          actorType: 'STAFF',
-          actorId,
+          actorType,
+          actorId: actorType === 'SYSTEM' ? null : actorId,
           note: reason,
         },
       });
       return true;
+    });
+  }
+
+  /**
+   * Live orders from this phone placed since `since`, with what a duplicate
+   * check compares (D-61). Cancelled and rejected ones are not live.
+   */
+  recentFromPhone(phone: string, since: Date) {
+    return this.prisma.order.findMany({
+      where: {
+        customerPhone: phone,
+        placedAt: { gte: since },
+        status: { notIn: ['CANCELLED', 'REJECTED'] },
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        placedAt: true,
+        thanaId: true,
+        shippingAddress: true,
+        items: { select: { variantId: true, quantity: true } },
+      },
+      orderBy: { placedAt: 'desc' },
+      take: 20,
     });
   }
 

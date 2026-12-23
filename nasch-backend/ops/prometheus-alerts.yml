@@ -91,6 +91,16 @@ groups:
         annotations:
           summary: Campaign prices have not reloaded for 15 minutes.
 
+      # The price sort key follows campaigns each minute (D-60). Stale, the
+      # shop's "price: low to high" order disagrees with the prices shown;
+      # nothing is charged wrongly, so it only warns.
+      - alert: NaschSortPricesStale
+        expr: time() - nasch_job_last_success_timestamp_seconds{job="sort-prices"} > 900
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: The listing price order has not followed campaigns for 15 minutes.
+
       # Retention sweeps run every 6 to 24 hours. Two days without a good run
       # means personal data is kept past its period (SECURITY.md).
       - alert: NaschRetentionStalled

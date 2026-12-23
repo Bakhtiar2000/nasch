@@ -6,20 +6,30 @@ import { LocaleProvider } from "@/components/locale-provider";
 import "../globals.css";
 import { SITE_URL } from "@/lib/seo";
 
+// Not preloaded (D-64). One layout serves both languages, so a preload here
+// would fetch all three faces (192 kB) on every page, ahead of the photo that
+// is the page's largest paint, on a phone's slow link (docs/WEB_VITALS.md).
+// Unpreloaded, each face is fetched once the stylesheet shows the page uses it;
+// text paints at once in a size-matched fallback (`swap`).
 const inter = localFont({
   src: "../fonts/inter-latin-wght-normal.woff2",
   variable: "--font-inter",
   display: "swap",
+  preload: false,
 });
 const bengali = localFont({
   src: "../fonts/noto-sans-bengali-bengali-wght-normal.woff2",
   variable: "--font-bengali",
   display: "swap",
+  preload: false,
 });
 const cormorant = localFont({
   src: "../fonts/cormorant-garamond-latin-wght-normal.woff2",
   variable: "--font-cormorant",
   display: "swap",
+  preload: false,
+  // A serif display face: matched against a serif fallback, it shifts less on swap.
+  adjustFontFallback: "Times New Roman",
 });
 
 export function generateStaticParams() {

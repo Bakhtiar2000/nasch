@@ -92,3 +92,25 @@ model Redirect {
 
   @@map("redirects")
 }
+
+// Navigation menus (D-58): the links staff add after the category strip in
+// the header and beside the pages in the footer. One flat list per menu,
+// saved whole; the order of the rows is the order on the storefront.
+enum MenuPlacement {
+  HEADER
+  FOOTER
+}
+
+model MenuItem {
+  id        String        @id @default(uuid())
+  menu      MenuPlacement
+  sortOrder Int
+  labelBn   String
+  labelEn   String
+  // An internal path ("/collection/eid") or an https address.
+  href      String
+  createdAt DateTime      @default(now())
+
+  @@unique([menu, sortOrder])
+  @@map("menu_items")
+}

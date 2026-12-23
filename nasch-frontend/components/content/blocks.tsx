@@ -63,7 +63,7 @@ function BlockView({ block: b, locale }: { block: Block; locale: Locale }) {
             alt={b.alt}
             width={1200}
             height={800}
-            unoptimized
+            sizes="(min-width: 768px) 768px, 100vw"
             className="h-auto w-full rounded-lg"
           />
           {b.caption ? (

@@ -14,14 +14,14 @@ describe('tracking link', () => {
   });
   it('verifies only the exact token', () => {
     const t = trackingToken(secret, 'NSC-1001', '01712345678');
-    expect(tokenMatches(secret, 'NSC-1001', '01712345678', t)).toBe(true);
-    expect(tokenMatches(secret, 'NSC-1001', '01712345678', t.slice(1))).toBe(
+    expect(tokenMatches([secret], 'NSC-1001', '01712345678', t)).toBe(true);
+    expect(tokenMatches([secret], 'NSC-1001', '01712345678', t.slice(1))).toBe(
       false,
     );
-    expect(tokenMatches(secret, 'NSC-1001', '01712345678', `${t}x`)).toBe(
+    expect(tokenMatches([secret], 'NSC-1001', '01712345678', `${t}x`)).toBe(
       false,
     );
-    expect(tokenMatches(secret, 'NSC-1001', '01712345678', '')).toBe(false);
+    expect(tokenMatches([secret], 'NSC-1001', '01712345678', '')).toBe(false);
   });
   it('builds the storefront URL', () => {
     expect(trackingUrl('https://nasch.com.bd/', 'bn', 'NSC-1001', 'abc')).toBe(

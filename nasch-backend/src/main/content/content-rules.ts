@@ -269,3 +269,48 @@ export function redirectProblem(
     return 'Another redirect points here; change that one to the new address instead';
   return null;
 }
+
+/** Links per menu; the header strip scrolls, but a long menu helps nobody. */
+export const MAX_MENU_ITEMS = 12;
+export const MENU_LABEL_MAX = 40;
+
+export interface MenuLink {
+  labelBn: string;
+  labelEn: string;
+  href: string;
+}
+
+/**
+ * Checks and cleans one menu (D-58). Labels are trimmed; an internal link
+ * loses any language prefix (the storefront adds the reader's own), so
+ * "/en/shop" and "/shop" are the same link. Returns the clean list or the
+ * first problem, naming the row as staff count it (from 1).
+ */
+export function cleanMenu(
+  items: { labelBn: string; labelEn: string; href: string }[],
+): { items: MenuLink[] } | { problem: string } {
+  if (items.length > MAX_MENU_ITEMS)
+    return { problem: `A menu holds at most ${MAX_MENU_ITEMS} links` };
+  const out: MenuLink[] = [];
+  const seen = new Set<string>();
+  for (const [i, it] of items.entries()) {
+    const n = i + 1;
+    const labelBn = str(it.labelBn, MENU_LABEL_MAX);
+    const labelEn = str(it.labelEn, MENU_LABEL_MAX);
+    if (!labelBn || !labelEn)
+      return {
+        problem: `Link ${n}: give it a label in both languages (up to ${MENU_LABEL_MAX} characters)`,
+      };
+    let href = typeof it.href === 'string' ? it.href.trim() : '';
+    const p = hrefProblem(href);
+    if (p) return { problem: `Link ${n}: ${p}` };
+    if (href.startsWith('/'))
+      href = href.replace(/^\/(en|bn)(?=[/?#]|$)/i, '') || '/';
+    const key = href.startsWith('/') ? href.toLowerCase() : href;
+    if (seen.has(key))
+      return { problem: `Link ${n}: ${href} is already in this menu` };
+    seen.add(key);
+    out.push({ labelBn, labelEn, href });
+  }
+  return { items: out };
+}

@@ -26,7 +26,8 @@ export const hashToken = (token: string) =>
 
 // ---- unsubscribe links ---------------------------------------------------
 // Stateless and permanent for an address: an HMAC of the email under a key
-// derived from ACCESS_SECRET, so every message can carry one without a lookup.
+// derived from LINK_SECRET (common/link-secrets.ts), so every message can carry
+// one without a lookup, and a session-secret rotation leaves them working.
 
 const LENGTH = 22;
 const keyFrom = (secret: string) =>
@@ -39,14 +40,17 @@ export function unsubscribeToken(secret: string, email: string): string {
     .slice(0, LENGTH);
 }
 
+/** True when `token` was signed with any of `secrets` (current first, then previous). */
 export function unsubscribeMatches(
-  secret: string,
+  secrets: readonly string[],
   email: string,
   token: string,
 ): boolean {
-  const want = Buffer.from(unsubscribeToken(secret, email));
   const got = Buffer.from(token);
-  return got.length === want.length && timingSafeEqual(got, want);
+  return secrets.some((secret) => {
+    const want = Buffer.from(unsubscribeToken(secret, email));
+    return got.length === want.length && timingSafeEqual(got, want);
+  });
 }
 
 const root = (base: string, locale: string) =>

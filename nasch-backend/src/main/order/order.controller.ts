@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpException,
@@ -35,6 +36,7 @@ import {
   ReleaseHoldDto,
   QuoteDto,
   RecordCashDto,
+  SaveQueueDto,
   TrackQueryDto,
 } from './order.dto';
 import { OrderService } from './order.service';
@@ -142,6 +144,38 @@ export class OrderController {
   async adminList(@Query() q: OrderListQueryDto, @Res() res: Response) {
     const { rows, meta } = await this.orders.adminList(q);
     ok(res, 'Orders fetched successfully', rows, HttpStatus.OK, meta);
+  }
+
+  // ---- saved queues (D-59) ----------------------------------------------
+
+  @Get('admin/order-queues')
+  @UseGuards(AuthGuard, Can('orders.view'))
+  async queues(@Res() res: Response) {
+    ok(res, 'Queues fetched', await this.orders.queues());
+  }
+
+  @Post('admin/order-queues')
+  @UseGuards(AuthGuard, Can('orders.manage'))
+  async createQueue(
+    @Body() dto: SaveQueueDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(
+      res,
+      'Queue saved',
+      await this.orders.createQueue(dto, req.user.id),
+      HttpStatus.CREATED,
+    );
+  }
+
+  @Delete('admin/order-queues/:id')
+  @UseGuards(AuthGuard, Can('orders.manage'))
+  async deleteQueue(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ) {
+    ok(res, 'Queue deleted', await this.orders.deleteQueue(id));
   }
 
   /**

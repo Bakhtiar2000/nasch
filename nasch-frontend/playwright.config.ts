@@ -19,6 +19,10 @@ const CI = !!process.env.CI;
 // Console changes refresh the storefront cache at once (D-55); the review and
 // price scenarios depend on it.
 const REVALIDATE_SECRET = "ui-revalidate-secret-0123456789abcdef0123";
+// Local MinIO, where the API stores uploads; the storefront's image optimizer
+// only fetches from here (D-63). Build with the same value: `MEDIA_ORIGIN=…
+// npx next build`.
+const MEDIA_ORIGIN = "http://localhost:9100/nasch-public";
 
 export default defineConfig({
   testDir: "e2e",
@@ -63,6 +67,8 @@ export default defineConfig({
         FRONTEND_URL: "http://localhost:3000",
         ACCESS_SECRET: "ui-access-secret-0123456789abcdef012345",
         REFRESH_SECRET: "ui-refresh-secret-0123456789abcdef01234",
+        LINK_SECRET: "ui-link-secret-0123456789abcdef0123456789",
+        ANALYTICS_SECRET: "ui-analytics-secret-0123456789abcdef01234",
         SETTINGS_ENCRYPTION_KEY: "ui-settings-encryption-key-0123456789abcdef",
         BCRYPT_SALT_ROUNDS: "4",
         // Required at boot; nothing in the suite uploads (CI has no MinIO here).
@@ -80,7 +86,11 @@ export default defineConfig({
       url: "http://localhost:3000/en",
       reuseExistingServer: !CI,
       timeout: 60_000,
-      env: { API_ORIGIN: "http://localhost:5000", REVALIDATE_SECRET },
+      env: {
+        API_ORIGIN: "http://localhost:5000",
+        REVALIDATE_SECRET,
+        MEDIA_ORIGIN,
+      },
     },
   ],
 });

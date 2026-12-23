@@ -70,6 +70,27 @@ export function configureApp(app: NestExpressApplication): void {
   app.useBodyParser('urlencoded', { limit: bodyLimit, extended: true });
 
   app.use(cookieParser());
+
+  /**
+   * Nothing this API answers may be kept by a shared cache (SECURITY.md §8,
+   * cache poisoning). Many answers depend on who asks in a way a cache keyed
+   * by URL cannot see: the refresh cookie (`/auth/refresh` returns an access
+   * token), the basket token header, a tracking phone. The storefront caches
+   * what it may itself (`"use cache"` keys on its own arguments, not on these
+   * headers), so the API gives every caller a fresh answer. A handler that
+   * sets its own `Cache-Control` replaces this one.
+   */
+  app.use(
+    (
+      _req: unknown,
+      res: { setHeader(k: string, v: string): void },
+      next: () => void,
+    ) => {
+      res.setHeader('Cache-Control', 'no-store');
+      next();
+    },
+  );
+
   // Versioned API (D-02). Liveness/readiness stay at the root: probes and
   // load balancers are configured once and must not move with an API version.
   // Operations endpoints sit outside the prefix, so the storefront's

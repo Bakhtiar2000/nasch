@@ -1,19 +1,36 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
+/**
+ * How soon a photo loads (D-63; measured in docs/WEB_VITALS.md):
+ * - `lcp`: the page's largest paint (product photo, home banner) — preloaded
+ *   from <head> at high priority;
+ * - `high`: above the fold among several (the first cards of a listing on a
+ *   phone) — not lazy, high priority;
+ * - `eager`: probably above the fold on wider screens — not lazy;
+ * - default: lazy, loaded as it nears the viewport.
+ */
+export type ImageLoad = "lcp" | "high" | "eager";
+
+const LOAD = {
+  lcp: { preload: true, fetchPriority: "high" },
+  high: { loading: "eager", fetchPriority: "high" },
+  eager: { loading: "eager" },
+} as const;
+
 /** A product photo, or — when there is none — a quiet brand tile (never a stock photo of something else). */
 export function ProductImage({
   src,
   alt,
   className,
   sizes = "(min-width: 1024px) 25vw, 50vw",
-  priority,
+  load,
 }: {
   src: string | null;
   alt: string;
   className?: string;
   sizes?: string;
-  priority?: boolean;
+  load?: ImageLoad;
 }) {
   return (
     <div
@@ -28,8 +45,7 @@ export function ProductImage({
           alt={alt}
           fill
           sizes={sizes}
-          priority={priority}
-          unoptimized
+          {...(load ? LOAD[load] : {})}
           className="object-cover"
         />
       ) : (

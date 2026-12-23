@@ -169,6 +169,18 @@ export const SETTING_REGISTRY = {
     env: 'ORDER_UNPAID_EXPIRY_MINUTES',
     isPublic: true,
   },
+  'order.duplicateWindowMinutes': {
+    type: 'number',
+    label: 'Hold repeat orders placed within',
+    description:
+      'A second order with the same phone, delivery address and basket inside this time goes on hold for a person to check (it is still placed, and the customer is not told). 0 switches this off.',
+    unit: 'minutes',
+    integer: true,
+    min: 0,
+    max: 24 * 60,
+    default: 30,
+    isPublic: false,
+  },
   'checkout.guestCheckout': {
     type: 'boolean',
     label: 'Allow guest checkout',

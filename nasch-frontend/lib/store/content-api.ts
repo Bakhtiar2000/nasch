@@ -50,6 +50,14 @@ export interface HomeSection {
   isActive: boolean;
 }
 
+export type MenuName = "header" | "footer";
+
+export interface MenuItem {
+  labelBn: string;
+  labelEn: string;
+  href: string;
+}
+
 export interface Redirect {
   id: string;
   fromPath: string;
@@ -147,6 +155,21 @@ export const contentApi = baseApi.injectEndpoints({
       invalidatesTags: ["HomeSections"],
     }),
 
+    menu: b.query<MenuItem[], MenuName>({
+      query: (menu) => `/admin/menus/${menu}`,
+      transformResponse: cast<MenuItem[]>(),
+      providesTags: (_r, _e, menu) => [{ type: "Menus", id: menu }],
+    }),
+    saveMenu: b.mutation<MenuItem[], { menu: MenuName; items: MenuItem[] }>({
+      query: ({ menu, items }) => ({
+        url: `/admin/menus/${menu}`,
+        method: "PUT",
+        body: { items },
+      }),
+      transformResponse: cast<MenuItem[]>(),
+      invalidatesTags: (_r, _e, { menu }) => [{ type: "Menus", id: menu }],
+    }),
+
     redirects: b.query<Redirect[], void>({
       query: () => "/admin/redirects",
       transformResponse: cast<Redirect[]>(),
@@ -178,6 +201,8 @@ export const {
   useDeleteBannerMutation,
   useHomeSectionsQuery,
   useSaveHomeSectionsMutation,
+  useMenuQuery,
+  useSaveMenuMutation,
   useRedirectsQuery,
   useCreateRedirectMutation,
   useDeleteRedirectMutation,

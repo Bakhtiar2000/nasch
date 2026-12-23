@@ -4,6 +4,30 @@ const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:5000";
 
 const isDev = process.env.NODE_ENV === "development";
 
+// Where uploaded photos live: the API's S3_PUBLIC_URL (a CDN in production,
+// MinIO locally). Read at build and at start. Photos are resized and re-encoded
+// by the Next image optimizer (served from this origin as /_next/image), so a
+// phone downloads a photo the size of its slot, not the 1600 px upload (D-63).
+// Unset, no remote photo can be shown: the optimizer refuses unknown hosts.
+function mediaBase(raw: string | undefined): URL | null {
+  if (!raw?.trim()) return null;
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+const media = mediaBase(process.env.MEDIA_ORIGIN);
+if (!media && process.env.NODE_ENV === "production")
+  console.warn(
+    "MEDIA_ORIGIN is not set: product and banner photos will not be shown (see docs/DEPLOYMENT.md).",
+  );
+// Next refuses to fetch from private addresses unless told; only a local media
+// server (MinIO in development and the browser suites) may be one.
+const mediaIsLocal =
+  !!media && ["localhost", "127.0.0.1", "[::1]"].includes(media.hostname);
+
 // Static CSP - the D-12 outcome. A per-request nonce cannot coexist with the
 // prerendered shell (Next: "PPR is incompatible with nonce-based CSP"), and an
 // SRI-only policy blocks the inline bootstrap scripts. So scripts allow
@@ -45,7 +69,7 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${extra(vendors.script)}`,
   `style-src 'self' 'unsafe-inline'`,
-  `img-src 'self' blob: data: ${process.env.NEXT_PUBLIC_MEDIA_ORIGIN ?? ""}${extra(vendors.img)}`
+  `img-src 'self' blob: data: ${media?.origin ?? ""}${extra(vendors.img)}`
     .replace(/\s+/g, " ")
     .trim(),
   "font-src 'self'",
@@ -61,6 +85,15 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  images: {
+    remotePatterns: media
+      ? [new URL(`${media.href.replace(/\/+$/, "")}/**`)]
+      : [],
+    dangerouslyAllowLocalIP: mediaIsLocal,
+    // Upload keys are random and never reused (storage.service), so a resized
+    // copy can be kept for a month.
+    minimumCacheTTL: 31 * 24 * 60 * 60,
+  },
   async rewrites() {
     // The browser only ever talks to its own origin: the refresh cookie stays
     // first-party (SameSite=Lax) and there is no CORS surface to defend.

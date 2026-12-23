@@ -95,7 +95,7 @@ test("12 · 13 · 16 · the console confirms, processes and delivers it; the cus
   ]);
   // Cash on delivery is money received only once someone records it.
   const main = console_.getByRole("main");
-  await expect(main.getByText(/Unpaid/)).toBeVisible();
+  await expect(main.getByText(/· Unpaid/)).toBeVisible();
   await main
     .getByRole("textbox", { name: "Reference" })
     .fill("RIDER-RECEIPT-1");

@@ -1,12 +1,17 @@
 import Link from "next/link";
+import { MenuLink } from "@/components/content/menu-link";
 import { getCategoryTree } from "@/lib/catalogue/server";
+import { getMenus } from "@/lib/content/server";
 import { localePath, type Locale } from "@/lib/i18n";
 import { getMessages } from "@/lib/messages";
 
 export async function CategoryNav({ locale }: { locale: Locale }) {
-  const tree = await getCategoryTree(locale).catch(() => []);
+  const [tree, menus] = await Promise.all([
+    getCategoryTree(locale).catch(() => []),
+    getMenus(locale).catch(() => ({ header: [], footer: [] })),
+  ]);
   const t = getMessages(locale);
-  if (!tree.length) return null;
+  if (!tree.length && !menus.header.length) return null;
   return (
     <nav
       aria-label={t.home.shopByCategory}
@@ -29,6 +34,16 @@ export async function CategoryNav({ locale }: { locale: Locale }) {
             >
               {c.name}
             </Link>
+          </li>
+        ))}
+        {/* Staff links after the categories (D-58). */}
+        {menus.header.map((m) => (
+          <li key={m.href}>
+            <MenuLink
+              locale={locale}
+              item={m}
+              className="whitespace-nowrap hover:underline"
+            />
           </li>
         ))}
       </ul>

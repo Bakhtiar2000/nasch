@@ -5,6 +5,8 @@ import {
   blocksProblem,
   contentSchema,
   hrefOk,
+  MAX_MENU_ITEMS,
+  menuProblem,
   move,
   newBlock,
   redirectSchema,
@@ -128,5 +130,26 @@ describe("forms", () => {
         permanent: true,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("menus (D-58)", () => {
+  const link = { labelBn: "উপহার", labelEn: "Gifts", href: "/collection/eid" };
+
+  it("accepts paths and https addresses, naming the bad row", () => {
+    expect(menuProblem([link, { ...link, href: "https://wa.me/880" }])).toBeNull();
+    expect(menuProblem([])).toBeNull();
+    expect(menuProblem([link, { ...link, href: "javascript:alert(1)" }])).toBe(
+      "Link 2: Use a path like /shop or an https:// address",
+    );
+    expect(menuProblem([{ ...link, labelBn: "  " }])).toBe(
+      "Link 1: Give a Bengali label",
+    );
+  });
+
+  it("caps the menu's length", () => {
+    expect(menuProblem(Array(MAX_MENU_ITEMS + 1).fill(link))).toMatch(
+      /at most 12/,
+    );
   });
 });

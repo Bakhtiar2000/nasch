@@ -680,7 +680,7 @@ describe('catalogue (e2e)', () => {
       expect(first.meta).toMatchObject({ totalCount: 3, totalPages: 2 });
       expect((await list('pageSize=2&pageNumber=2')).ids).toEqual([p1]);
       expect((await list('sort=newest&pageSize=10')).ids).toEqual([p3, p2, p1]);
-      // Name order still sorts in memory, and pages the same way.
+      // Name order pages the same way.
       expect((await list('sort=name&pageSize=2&pageNumber=1')).ids).toEqual([
         p1,
         p2,
@@ -688,6 +688,215 @@ describe('catalogue (e2e)', () => {
       expect((await list('sort=name&pageSize=2&pageNumber=2')).ids).toEqual([
         p3,
       ]);
+    });
+
+    it('sorts by name and by the price a shopper pays, in the database (D-60)', async () => {
+      const make = async (
+        n: string,
+        names: { en?: string; bn?: string },
+        price: string,
+      ) => {
+        const translations = [
+          ...(names.en ? [{ locale: 'en', name: names.en }] : []),
+          ...(names.bn ? [{ locale: 'bn', name: names.bn }] : []),
+        ];
+        const res = await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(
+            product(
+              {
+                translations,
+                variants: [
+                  {
+                    sku: `SORT-${run}${n}`,
+                    price,
+                    costPrice: '1',
+                    stockQuantity: 5,
+                    isDefault: true,
+                    status: 'ACTIVE',
+                    options: [
+                      { attributeId: weight.id, optionId: weight.opts['80g'] },
+                    ],
+                  },
+                ],
+              },
+              n,
+            ),
+          );
+        expect(res.status).toBe(201);
+        return body(res).id as string;
+      };
+      // Case never decides; a missing language sorts by the other one.
+      const a = await make('o1', { en: `  alpha ${run}` }, '300');
+      const b = await make(
+        'o2',
+        { en: `Beta ${run}`, bn: `বিটা ${run}` },
+        '200',
+      );
+      const c = await make(
+        'o3',
+        { en: `Gamma ${run}`, bn: `গামা ${run}` },
+        '100',
+      );
+      const stored = await prisma.product.findUniqueOrThrow({
+        where: { id: a },
+        select: { sortNameBn: true, sortNameEn: true, minPrice: true },
+      });
+      expect(stored).toMatchObject({
+        sortNameBn: `alpha ${run}`,
+        sortNameEn: `alpha ${run}`,
+      });
+      expect(stored.minPrice?.toString()).toBe('300');
+
+      const col = async (ids: string[], tag: string) =>
+        body(
+          await api()
+            .post(`${API}/admin/collections`)
+            .set(bearer(owner))
+            .send({
+              kind: 'MANUAL',
+              translations: [{ locale: 'en', name: `${tag} ${run}` }],
+              productIds: ids,
+            })
+            .expect(201),
+        );
+      const all = await col([a, b, c], 'Sorted');
+      const order = async (query: string) =>
+        (
+          await api()
+            .get(`${API}/products?collection=${all.slug}&${query}`)
+            .expect(200)
+        ).body.data.map((p: any) => p.id);
+
+      expect(await order('sort=name&lang=en')).toEqual([a, b, c]);
+      // Bengali order: Bengali names first (গামা before বিটা), then names with
+      // no Bengali translation (D-65).
+      expect(await order('sort=name&lang=bn')).toEqual([c, b, a]);
+      expect(await order('sort=price_asc')).toEqual([c, b, a]);
+      expect(await order('sort=price_desc')).toEqual([a, b, c]);
+      expect(await order('sort=price_asc&pageSize=1&pageNumber=2')).toEqual([
+        b,
+      ]);
+      // An unknown order is the default one, not an error.
+      expect((await order('sort=cheapest')).length).toBe(3);
+
+      // A campaign on `a` (৳250 off its ৳300) makes it the cheapest at once.
+      const only = await col([a], 'Deal');
+      const deal = body(
+        await api()
+          .post(`${API}/admin/campaigns`)
+          .set(bearer(owner))
+          .send({
+            name: `Sort deal ${run}`,
+            discountType: 'FIXED',
+            discountValue: 250,
+            startsAt: new Date(Date.now() - 60_000).toISOString(),
+            endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+            collectionId: only.id,
+            isActive: true,
+          })
+          .expect(201),
+      );
+      try {
+        expect(await order('sort=price_asc')).toEqual([a, c, b]);
+        const shown = (
+          await api()
+            .get(`${API}/products?collection=${all.slug}&sort=price_asc`)
+            .expect(200)
+        ).body.data[0];
+        expect(JSON.stringify(shown)).toContain('50');
+        // The price filter and the facet range use that same shown price.
+        expect(await order('priceMax=60')).toEqual([a]);
+        expect(await order('priceMin=250&priceMax=300')).toEqual([]);
+        const range = (
+          await api()
+            .get(`${API}/products/facets?collection=${all.slug}`)
+            .expect(200)
+        ).body.data.price;
+        expect(range).toEqual({ min: '50.00', max: '200.00' });
+      } finally {
+        await api()
+          .delete(`${API}/admin/campaigns/${deal.id}`)
+          .set(bearer(owner));
+      }
+      // Over: back to its list price.
+      expect(await order('sort=price_asc')).toEqual([c, b, a]);
+
+      // A price changed by any path moves it (the trigger, not the API).
+      await prisma.productVariant.updateMany({
+        where: { productId: c },
+        data: { price: '999' },
+      });
+      expect(await order('sort=price_asc')).toEqual([b, a, c]);
+    });
+
+    it("orders names by each language's alphabet, however they were typed (D-65)", async () => {
+      const make = async (n: string, names: { en?: string; bn?: string }) => {
+        const translations = [
+          ...(names.en ? [{ locale: 'en', name: `${names.en} ${run}` }] : []),
+          ...(names.bn ? [{ locale: 'bn', name: `${names.bn} ${run}` }] : []),
+        ];
+        const res = await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(
+            product(
+              {
+                translations,
+                variants: [
+                  {
+                    sku: `ABC-${run}${n}`,
+                    price: '100',
+                    costPrice: '1',
+                    stockQuantity: 5,
+                    isDefault: true,
+                    status: 'ACTIVE',
+                    options: [
+                      { attributeId: weight.id, optionId: weight.opts['80g'] },
+                    ],
+                  },
+                ],
+              },
+              n,
+            ),
+          );
+        expect(res.status).toBe(201);
+        return body(res).id as string;
+      };
+      // বড়ি with ড় as ONE code point (U+09DC): by code point it sorted after
+      // every other letter; in the alphabet ড় follows ড, before ণ.
+      const bori = await make('c1', { bn: '\u09AC\u09DC\u09BF', en: 'Bori' });
+      const banik = await make('c2', {
+        bn: '\u09AC\u09A3\u09BF\u0995',
+        en: 'Banik',
+      });
+      const eclair = await make('c3', { en: '\u00C9clair' });
+      const zebra = await make('c4', { en: 'zebra' });
+      const alpha = await make('c5', { en: 'alpha' });
+      const col = body(
+        await api()
+          .post(`${API}/admin/collections`)
+          .set(bearer(owner))
+          .send({
+            kind: 'MANUAL',
+            translations: [{ locale: 'en', name: `Alphabet ${run}` }],
+            productIds: [bori, banik, eclair, zebra, alpha],
+          })
+          .expect(201),
+      );
+      const order = async (lang: string) =>
+        (
+          await api()
+            .get(
+              `${API}/products?collection=${col.slug}&sort=name&lang=${lang}`,
+            )
+            .expect(200)
+        ).body.data.map((p: any) => p.id);
+      // Bengali: Bengali names first, in the alphabet; English-only after.
+      expect(await order('bn')).toEqual([bori, banik, alpha, eclair, zebra]);
+      // English: an accent does not send a name past Z.
+      expect(await order('en')).toEqual([alpha, banik, bori, eclair, zebra]);
     });
   });
 });

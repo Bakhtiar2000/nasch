@@ -58,3 +58,14 @@ export interface HomeContent {
   promos: PublicBanner[];
   posts: ContentCard[];
 }
+
+/** A link staff put in the header or footer (D-58), in the reader's language. */
+export interface MenuLink {
+  label: string;
+  href: string;
+}
+
+export interface Menus {
+  header: MenuLink[];
+  footer: MenuLink[];
+}

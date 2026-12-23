@@ -83,8 +83,9 @@ describe('redactUrl', () => {
     });
 
     it('leaves ordinary filters readable — the log is still worth reading', () => {
-      expect(redactUrl('/product?searchTerm=shoe&page=2&limit=10')).toBe(
-        '/product?searchTerm=shoe&page=2&limit=10',
+      // Search terms are not ordinary: staff search orders by phone (below).
+      expect(redactUrl('/product?category=shoe&page=2&limit=10')).toBe(
+        '/product?category=shoe&page=2&limit=10',
       );
     });
   });
@@ -123,6 +124,37 @@ describe('redactUrl', () => {
       expect(redactUrl('https://api.example.com')).toBe(
         'https://api.example.com/',
       );
+    });
+  });
+
+  describe('personal data in the query (SECURITY.md §8)', () => {
+    it('hides the tracking phone and the signed link token', () => {
+      expect(
+        redactUrl('/api/v1/orders/track?number=NSC-1001&phone=01712345678'),
+      ).toBe('/api/v1/orders/track?number=NSC-1001&phone=<redacted>');
+      expect(
+        redactUrl(
+          '/api/v1/orders/track?number=NSC-1001&t=abcdefghijklmnopqrstuv',
+        ),
+      ).toBe('/api/v1/orders/track?number=NSC-1001&t=<redacted>');
+    });
+
+    it('hides what people type into search and email fields', () => {
+      expect(
+        redactUrl('/api/v1/admin/orders?searchTerm=01712345678&status=PENDING'),
+      ).toBe('/api/v1/admin/orders?searchTerm=<redacted>&status=PENDING');
+      expect(redactUrl('/api/v1/products?q=Rahima%20Khatun&pageSize=24')).toBe(
+        '/api/v1/products?q=<redacted>&pageSize=24',
+      );
+      expect(redactUrl('/api/v1/consent/unsubscribe?email=a@b.co')).toBe(
+        '/api/v1/consent/unsubscribe?email=<redacted>',
+      );
+    });
+
+    it('keeps ordinary keys that merely contain a t or a q', () => {
+      expect(
+        redactUrl('/api/v1/products?sort=name&quantity=2&to=2026-12-01'),
+      ).toBe('/api/v1/products?sort=name&quantity=2&to=2026-12-01');
     });
   });
 });

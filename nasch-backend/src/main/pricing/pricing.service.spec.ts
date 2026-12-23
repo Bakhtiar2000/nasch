@@ -1,3 +1,4 @@
+import { Prisma } from 'src/generated/prisma';
 import type { PricingRepository } from './pricing.repository';
 import { PricingService } from './pricing.service';
 
@@ -6,8 +7,18 @@ const at = (iso: string) => new Date(iso);
 function service(campaigns: unknown[] = []) {
   const repo = {
     liveCampaigns: jest.fn().mockResolvedValue(campaigns),
+    ...sortRepo(),
   } as unknown as PricingRepository;
   return new PricingService(repo);
+}
+
+/** The sort-key half of the repository (D-60), with nothing stored. */
+function sortRepo(rows: unknown[] = []) {
+  return {
+    sortPriceInputs: jest.fn().mockResolvedValue(rows),
+    setSortPrices: jest.fn().mockResolvedValue(0),
+    resetSortPrices: jest.fn().mockResolvedValue(0),
+  };
 }
 
 describe('PricingService', () => {
@@ -116,6 +127,7 @@ describe('PricingService', () => {
           .fn()
           .mockResolvedValueOnce([eid])
           .mockRejectedValueOnce(new Error('db down')),
+        ...sortRepo(),
       } as unknown as PricingRepository;
       const s = new PricingService(repo);
       await s.refresh();
@@ -124,6 +136,71 @@ describe('PricingService', () => {
         s.priceVariant({ price: 500 }, 'p1', at('2026-12-25T00:00:00Z'))
           .campaign,
       ).not.toBeNull();
+    });
+    describe('listing price order (D-60)', () => {
+      const dec = (v: string) => new Prisma.Decimal(v);
+      const now = at('2026-12-25T00:00:00Z');
+
+      it('sorts a campaign product by what a shopper pays, variant by variant', async () => {
+        // ৳150 off: it skips the ৳120 variant (it would be free), so the
+        // cheapest price is the ৳200 variant's ৳50, not the list minimum.
+        const sort = sortRepo([
+          {
+            id: 'p1',
+            sortPrice: dec('120'),
+            variants: [{ price: dec('120') }, { price: dec('200') }],
+          },
+          {
+            id: 'p2',
+            sortPrice: dec('400'),
+            variants: [{ price: dec('500') }],
+          },
+        ]);
+        const s = new PricingService({
+          liveCampaigns: jest.fn().mockResolvedValue([flat, eid]),
+          ...sort,
+        } as unknown as PricingRepository);
+        await s.refresh();
+        await s.syncSortPrices(now);
+
+        expect(sort.sortPriceInputs).toHaveBeenCalledWith(
+          expect.arrayContaining(['p1', 'p2']),
+        );
+        // p2 already stores its campaign price (20% off 500): not rewritten.
+        const written = sort.setSortPrices.mock.lastCall?.[0] as {
+          id: string;
+          price: Prisma.Decimal;
+        }[];
+        expect(written.map((c) => [c.id, c.price.toString()])).toEqual([
+          ['p1', '50'],
+        ]);
+        // Everything else goes back to its list price.
+        expect(sort.resetSortPrices).toHaveBeenLastCalledWith(
+          expect.arrayContaining(['p1', 'p2']),
+        );
+      });
+
+      it('writes nothing when every key is right, and never throws', async () => {
+        const sort = sortRepo([
+          {
+            id: 'p2',
+            sortPrice: dec('400'),
+            variants: [{ price: dec('500') }],
+          },
+          { id: 'gone', sortPrice: null, variants: [] },
+        ]);
+        const s = new PricingService({
+          liveCampaigns: jest.fn().mockResolvedValue([eid]),
+          ...sort,
+        } as unknown as PricingRepository);
+        await s.refresh();
+        sort.setSortPrices.mockClear();
+        await s.syncSortPrices(now);
+        expect(sort.setSortPrices).not.toHaveBeenCalled();
+
+        sort.resetSortPrices.mockRejectedValueOnce(new Error('db down'));
+        await expect(s.syncSortPrices(now)).resolves.toBeUndefined();
+      });
     });
   });
 });

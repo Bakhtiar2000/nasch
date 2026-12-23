@@ -37,10 +37,10 @@ describe('tokens', () => {
   });
   it('signs unsubscribe links per address, case-insensitively', () => {
     const t = unsubscribeToken('secret', 'Nadia@Example.com');
-    expect(unsubscribeMatches('secret', 'nadia@example.com', t)).toBe(true);
-    expect(unsubscribeMatches('secret', 'rafiq@example.com', t)).toBe(false);
-    expect(unsubscribeMatches('other', 'nadia@example.com', t)).toBe(false);
-    expect(unsubscribeMatches('secret', 'nadia@example.com', 'short')).toBe(
+    expect(unsubscribeMatches(['secret'], 'nadia@example.com', t)).toBe(true);
+    expect(unsubscribeMatches(['secret'], 'rafiq@example.com', t)).toBe(false);
+    expect(unsubscribeMatches(['other'], 'nadia@example.com', t)).toBe(false);
+    expect(unsubscribeMatches(['secret'], 'nadia@example.com', 'short')).toBe(
       false,
     );
   });

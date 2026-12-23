@@ -95,6 +95,9 @@ jobs:
       # The Prisma CLI's config needs one; ui:prepare recreates nasch_ui itself.
       DATABASE_URL: postgresql://nasch:nasch@localhost:5433/nasch_ui
       DIRECT_URL: postgresql://nasch:nasch@localhost:5433/nasch_ui
+      # Where photos would be served from (the storefront's image optimizer
+      # accepts only this host, D-63); the suite itself uploads none.
+      MEDIA_ORIGIN: http://localhost:9100/nasch-public
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

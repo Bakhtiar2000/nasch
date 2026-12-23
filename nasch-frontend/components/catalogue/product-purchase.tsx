@@ -37,7 +37,7 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
         <ProductImage
           src={shown?.url ?? null}
           alt={shown?.alt ?? product.name}
-          priority
+          load="lcp"
           sizes="(min-width: 768px) 50vw, 100vw"
           className="rounded-lg"
         />

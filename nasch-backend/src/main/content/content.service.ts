@@ -9,6 +9,7 @@ import {
   ContentKind,
   ContentStatus,
   Locale,
+  MenuPlacement,
   Prisma,
 } from 'src/generated/prisma';
 import { StorageService } from 'src/lib/storage.service';
@@ -16,6 +17,7 @@ import { AuditService } from 'src/main/audit/audit.service';
 import {
   bannerState,
   cleanBlocks,
+  cleanMenu,
   contentState,
   hrefProblem,
   normalizePath,
@@ -30,6 +32,7 @@ import type {
   CreateRedirectDto,
   HomeSectionsDto,
   PublishContentDto,
+  SaveMenuDto,
   UpdateBannerDto,
   UpdateContentDto,
 } from './content.dto';
@@ -448,6 +451,52 @@ export class ContentService {
         summary: 'Homepage sections changed',
         oldValues: { sections: show(before) },
         newValues: { sections: show(after) },
+      });
+    return after;
+  }
+
+  // ---- menus (D-58) ---------------------------------------------------------
+
+  /** Both menus in the reader's language: the storefront's header and footer. */
+  async publicMenus(locale: Locale) {
+    const rows = await this.repo.menus();
+    const of = (menu: MenuPlacement) =>
+      rows
+        .filter((r) => r.menu === menu)
+        .map((r) => ({
+          label: pick(locale, r.labelBn, r.labelEn),
+          href: r.href,
+        }));
+    return {
+      header: of(MenuPlacement.HEADER),
+      footer: of(MenuPlacement.FOOTER),
+    };
+  }
+
+  async menu(menu: MenuPlacement) {
+    return (await this.repo.menus(menu)).map(({ labelBn, labelEn, href }) => ({
+      labelBn,
+      labelEn,
+      href,
+    }));
+  }
+
+  async saveMenu(menu: MenuPlacement, dto: SaveMenuDto) {
+    const r = cleanMenu(dto.items);
+    if ('problem' in r) throw new BadRequestException(r.problem);
+    const before = await this.menu(menu);
+    await this.repo.saveMenu(menu, r.items);
+    const after = await this.menu(menu);
+    const show = (l: typeof after) =>
+      l.map((i) => `${i.labelEn} → ${i.href}`).join('; ') || '(empty)';
+    if (show(before) !== show(after))
+      await this.audit.record({
+        entityType: 'MenuItem',
+        entityId: menu,
+        action: AuditAction.UPDATE,
+        summary: `${menu === MenuPlacement.HEADER ? 'Header' : 'Footer'} menu changed`,
+        oldValues: { links: show(before) },
+        newValues: { links: show(after) },
       });
     return after;
   }

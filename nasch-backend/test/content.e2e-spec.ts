@@ -299,4 +299,137 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
     await api().get(`${API}/admin/content`).set(bearer(customer)).expect(403);
     await api().get(`${API}/admin/redirects`).expect(401);
   });
+  it('keeps header and footer menus whole, in order, with safe links (D-58)', async () => {
+    const put = (menu: string, items: unknown[], status = 200) =>
+      api()
+        .put(`${API}/admin/menus/${menu}`)
+        .set(bearer(owner))
+        .send({ items })
+        .expect(status);
+    const before = {
+      header: data(
+        await api().get(`${API}/admin/menus/header`).set(bearer(owner)),
+      ),
+      footer: data(
+        await api().get(`${API}/admin/menus/footer`).set(bearer(owner)),
+      ),
+    };
+    const t = tag();
+    try {
+      const saved = data(
+        await put('header', [
+          {
+            labelBn: ' উপহার ',
+            labelEn: 'Gifts',
+            href: `/en/collection/g-${t}`,
+          },
+          {
+            labelBn: 'চ্যাট',
+            labelEn: 'Chat',
+            href: 'https://wa.me/8801700000000',
+          },
+        ]),
+      );
+      expect(saved).toEqual([
+        { labelBn: 'উপহার', labelEn: 'Gifts', href: `/collection/g-${t}` },
+        {
+          labelBn: 'চ্যাট',
+          labelEn: 'Chat',
+          href: 'https://wa.me/8801700000000',
+        },
+      ]);
+      await put('FOOTER', [
+        { labelBn: 'কর্পোরেট', labelEn: 'Corporate', href: '/corporate' },
+      ]);
+
+      // The storefront gets both menus in the reader's language.
+      const en = data(
+        await api()
+          .get(`${API}/content/menus`)
+          .query({ lang: 'en' })
+          .expect(200),
+      );
+      expect(en).toEqual({
+        header: [
+          { label: 'Gifts', href: `/collection/g-${t}` },
+          { label: 'Chat', href: 'https://wa.me/8801700000000' },
+        ],
+        footer: [{ label: 'Corporate', href: '/corporate' }],
+      });
+      const bn = data(await api().get(`${API}/content/menus`).expect(200));
+      expect(bn.header.map((l: { label: string }) => l.label)).toEqual([
+        'উপহার',
+        'চ্যাট',
+      ]);
+
+      // Reordering replaces the whole list; nothing is left behind.
+      await put('header', [
+        {
+          labelBn: 'চ্যাট',
+          labelEn: 'Chat',
+          href: 'https://wa.me/8801700000000',
+        },
+      ]);
+      expect(
+        await prisma.menuItem.findMany({
+          where: { menu: 'HEADER' },
+          select: { sortOrder: true, labelEn: true },
+        }),
+      ).toEqual([{ sortOrder: 0, labelEn: 'Chat' }]);
+
+      // A bad row refuses the whole save and says which row.
+      const bad = await put(
+        'header',
+        [
+          { labelBn: 'ক', labelEn: 'A', href: '/shop' },
+          { labelBn: 'খ', labelEn: 'B', href: 'javascript:alert(1)' },
+        ],
+        400,
+      );
+      expect(bad.body.message).toMatch(/^Link 2: /);
+      await put('sidebar', [], 400);
+      expect(await prisma.menuItem.count({ where: { menu: 'HEADER' } })).toBe(
+        1,
+      );
+
+      // The database refuses a dangerous link even if the API is bypassed.
+      await expect(
+        prisma.menuItem.create({
+          data: {
+            menu: 'FOOTER',
+            sortOrder: 5,
+            labelBn: 'x',
+            labelEn: 'x',
+            href: 'javascript:alert(1)',
+          },
+        }),
+      ).rejects.toThrow();
+
+      const audit = await prisma.auditLog.findFirst({
+        where: { entityType: 'MenuItem', entityId: 'HEADER' },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(audit?.summary).toBe('Header menu changed');
+
+      const customer = data(
+        await api()
+          .post(`${API}/auth/register`)
+          .send({
+            fullName: 'Menu Peeker',
+            phone: freshPhone(),
+            password: 'Sweet-Treats-9',
+          })
+          .expect(201),
+      ).accessToken as string;
+      await api()
+        .put(`${API}/admin/menus/header`)
+        .set(bearer(customer))
+        .send({ items: [] })
+        .expect(403);
+      await api().get(`${API}/admin/menus/header`).expect(401);
+    } finally {
+      await put('header', before.header);
+      await put('footer', before.footer);
+    }
+  });
 });

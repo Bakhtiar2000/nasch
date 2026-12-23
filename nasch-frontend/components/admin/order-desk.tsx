@@ -25,6 +25,8 @@ import {
   useReleaseHoldMutation,
 } from "@/lib/store/ops-api";
 import { StaffReturnForm } from "@/components/admin/returns-desk";
+import { MoreFilters, QueueBar } from "@/components/admin/order-filters";
+import { cleanFilter, type OrderFilter } from "@/lib/admin/order-filters";
 import { methodLabel } from "@/lib/payment-labels";
 
 const STATUSES = [
@@ -120,15 +122,18 @@ function ExportOrders({ status }: { status: string }) {
 export function OrderList() {
   const { locale } = useLocale();
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("");
+  // The applied filters (D-59); the search box is a draft until submitted.
+  const [filter, setFilter] = useState<OrderFilter>({});
   const [q, setQ] = useState("");
-  const [term, setTerm] = useState("");
-  const [heldOnly, setHeldOnly] = useState(false);
+  const apply = (f: OrderFilter) => {
+    const clean = cleanFilter(f);
+    setFilter(clean);
+    setQ(clean.searchTerm ?? "");
+    setPage(1);
+  };
   const { data, isLoading, isError, error } = useAdminOrdersQuery({
     page,
-    status: status || undefined,
-    q: term || undefined,
-    held: heldOnly || undefined,
+    filter,
   });
   const user = useAppSelector((s) => s.auth.user);
   const may = can(user, "orders.manage");
@@ -161,12 +166,12 @@ export function OrderList() {
   return (
     <div className="space-y-6">
       <h1 className="font-display text-3xl font-semibold">Orders</h1>
+      <QueueBar applied={filter} onPick={apply} mayManage={may} />
       <form
         className="flex flex-wrap gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          setPage(1);
-          setTerm(q.trim());
+          apply({ ...filter, searchTerm: q });
         }}
       >
         <Input
@@ -178,11 +183,8 @@ export function OrderList() {
         />
         <Select
           aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}
+          value={filter.status ?? ""}
+          onChange={(e) => apply({ ...filter, status: e.target.value })}
           className="w-48"
         >
           <option value="">All statuses</option>
@@ -196,19 +198,26 @@ export function OrderList() {
           <input
             type="checkbox"
             className="size-4"
-            checked={heldOnly}
-            onChange={(e) => {
-              setHeldOnly(e.target.checked);
-              setPage(1);
-            }}
+            checked={filter.held === true}
+            onChange={(e) => apply({ ...filter, held: e.target.checked })}
           />
           On hold only
         </label>
         <Button type="submit" variant="outline">
           Search
         </Button>
+        {Object.keys(filter).length ? (
+          <Button type="button" variant="ghost" onClick={() => apply({})}>
+            Show all orders
+          </Button>
+        ) : null}
       </form>
-      <ExportOrders status={status} />
+      <MoreFilters
+        key={JSON.stringify(filter)}
+        applied={filter}
+        onApply={(more) => apply({ ...filter, ...more })}
+      />
+      <ExportOrders status={filter.status ?? ""} />
       {may && picked.length > 0 ? (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-biscuit bg-ivory p-3 text-sm">
           <span>{picked.length} selected</span>

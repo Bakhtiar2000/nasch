@@ -151,7 +151,7 @@ async function Content({ params }: PageProps<"/[lang]/product/[slug]">) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+          __html: jsonLdScript(jsonLd),
         }}
       />
       <script

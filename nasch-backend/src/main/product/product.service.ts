@@ -41,6 +41,16 @@ import {
 const inStock = (v: { stockQuantity: number | null }) =>
   v.stockQuantity === null || v.stockQuantity > 0;
 
+/** The storefront's listing orders, each paged in SQL (D-60). */
+const LIST_SORTS = new Set([
+  'featured',
+  'newest',
+  'name',
+  'price_asc',
+  'price_desc',
+] as const);
+type ListSort = typeof LIST_SORTS extends Set<infer T> ? T : never;
+
 @Injectable()
 export class ProductService {
   constructor(
@@ -470,16 +480,12 @@ export class ProductService {
           },
         },
       });
+    // The price a card shows ("from", campaigns included; D-60), not any list price.
     if (q.priceMin != null || q.priceMax != null)
       and.push({
-        variants: {
-          some: {
-            status: ProductStatus.ACTIVE,
-            price: {
-              ...(q.priceMin != null && { gte: q.priceMin }),
-              ...(q.priceMax != null && { lte: q.priceMax }),
-            },
-          },
+        sortPrice: {
+          ...(q.priceMin != null && { gte: q.priceMin }),
+          ...(q.priceMax != null && { lte: q.priceMax }),
         },
       });
 
@@ -544,52 +550,39 @@ export class ProductService {
       (where.AND as Prisma.ProductWhereInput[]).push({ id: { in: ranked } });
     }
 
-    const sort = q.sort ?? (ranked ? undefined : 'featured');
-    // The common listings (shop, category, collection pages) page in SQL.
-    // Name and price orders still sort the matching set here: they need the
-    // name in the shopper's language and the lowest variant price (R-20).
-    if (!ranked && (sort === 'featured' || sort === 'newest')) {
-      const { ids, total } = await this.repo.pageIds(
+    // Every explicit order pages in SQL on stored keys (R-20, D-60); with a
+    // search term and no order, the best matches come first (the matches are
+    // capped by `searchIds`, so that order is sorted here).
+    const sort: ListSort | undefined = q.sort
+      ? LIST_SORTS.has(q.sort)
+        ? q.sort
+        : 'featured'
+      : ranked
+        ? undefined
+        : 'featured';
+    let ids: string[];
+    let total: number;
+    if (sort) {
+      ({ ids, total } = await this.repo.pageIds(
         where,
         sort,
+        locale,
         (page - 1) * size,
         size,
+      ));
+    } else {
+      const rank = new Map((ranked ?? []).map((id, i) => [id, i]));
+      const found = (await this.repo.matchingIds(where)).sort(
+        (a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0),
       );
-      return this.pageOf(ids, total, page, size, locale);
+      total = found.length;
+      ids = found.slice((page - 1) * size, page * size);
     }
-
-    const found = await this.repo.candidates(where);
-    const prices = await this.repo.minPrices(found.map((f) => f.id));
-    const name = (f: (typeof found)[number]) =>
-      pickTranslation(f.translations, locale)?.name ?? '';
-    const rank = new Map((ranked ?? []).map((id, i) => [id, i]));
-    const price = (id: string) => Number(prices.get(id) ?? 0);
-    const newest = (a: (typeof found)[number], b: (typeof found)[number]) =>
-      +(b.publishedAt ?? b.createdAt) - +(a.publishedAt ?? a.createdAt);
-
-    found.sort((a, b) => {
-      if (!sort && ranked) return (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0);
-      switch (sort) {
-        case 'price_asc':
-          return price(a.id) - price(b.id);
-        case 'price_desc':
-          return price(b.id) - price(a.id);
-        case 'name':
-          return name(a).localeCompare(name(b), locale);
-        case 'newest':
-          return newest(a, b);
-        default:
-          return Number(b.isFeatured) - Number(a.isFeatured) || newest(a, b);
-      }
-    });
-
-    const total = found.length;
-    const slice = found.slice((page - 1) * size, page * size).map((f) => f.id);
     if (term && term.length >= 2)
       void this.repo
         .logSearch(term.toLowerCase().slice(0, 120), locale, total)
         .catch(() => undefined);
-    return this.pageOf(slice, total, page, size, locale);
+    return this.pageOf(ids, total, page, size, locale);
   }
 
   /** Cards for one page of ids, in that order. */
@@ -725,16 +718,14 @@ export class ProductService {
       const ids = await this.repo.searchIds(q.q.trim());
       (where.AND as Prisma.ProductWhereInput[]).push({ id: { in: ids } });
     }
-    const ids = (await this.repo.candidates(where)).map((c) => c.id);
+    const ids = await this.repo.matchingIds(where);
     if (!ids.length) return { total: 0, price: null, attributes: [] };
-    const [counts, range, types] = await Promise.all([
+    const [counts, range, typeIds] = await Promise.all([
       this.repo.facetCounts(ids),
       this.repo.priceRange(ids),
       this.repo.typesOf(ids),
     ]);
-    const filterable = await this.repo.filterableAttributes(
-      types.map((t) => t.productTypeId),
-    );
+    const filterable = await this.repo.filterableAttributes(typeIds);
     const n = new Map(
       [...counts.descriptive, ...counts.axes].map((c) => [
         `${c.attributeId}:${c.optionId}`,

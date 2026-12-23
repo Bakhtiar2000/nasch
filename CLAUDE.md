@@ -21,7 +21,7 @@ Xecom wins; where they disagree on *product requirements*, the prompt wins
 | `docs/PROGRESS_TRACKER.md` | feature tracker: priority, status, dependencies, acceptance criteria, known issues |
 | `docs/IMPLEMENTATION_ROADMAP.md` | phases, module list, build order |
 | `docs/OPEN_ITEMS.md` | open risks, assumptions and questions |
-| `docs/SYSTEM_ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `API_SPECIFICATION.md`, `ORDER_LIFECYCLE.md`, `SECURITY.md`, `DEPLOYMENT.md`, `LOAD_TEST.md`, `PRODUCT_REQUIREMENTS.md` | reference |
+| `docs/SYSTEM_ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `API_SPECIFICATION.md`, `ORDER_LIFECYCLE.md`, `SECURITY.md`, `DEPLOYMENT.md`, `LOAD_TEST.md`, `WEB_VITALS.md`, `RUNBOOK.md`, `SECURITY_REVIEW.md`, `PRODUCT_REQUIREMENTS.md` | reference |
 
 Status vocabulary (tracker): **Not Started, In Progress, Blocked, Completed, Verified.**
 *Completed* = built and unit-tested. *Verified* = works end to end against a real database
@@ -84,6 +84,7 @@ cd nasch-backend  && npx tsc --noEmit && npx eslint src test && npx jest --silen
 cd nasch-backend  && npm run test:e2e        # local Docker Postgres, never Neon
 cd nasch-frontend && npx tsc --noEmit && npm test && npx next build && npx eslint .
 cd nasch-frontend && npm run test:ui     # browser suite: both apps built, local Docker; recreates nasch_ui
+cd nasch-frontend && npm run test:vitals # lab web vitals (docs/WEB_VITALS.md); build with MEDIA_ORIGIN set
 ```
 
 Never point e2e/QA at the Neon database. The QA guard refuses non-localhost hosts.

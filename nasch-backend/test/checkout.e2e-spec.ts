@@ -1,6 +1,8 @@
 import { randomBytes } from 'crypto';
+import { dhakaDate } from '../src/common/dhaka-time';
 import { NotificationService } from '../src/main/notification/notification.service';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { trackingToken } from '../src/main/order/tracking-link';
 import {
   API,
   bearer,
@@ -202,6 +204,18 @@ describe('cart and checkout (e2e)', () => {
     );
     const t = byPhone.trackingToken as string;
     expect(t).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    // Signed with the link key, never the session secret (R-23); the phone
+    // is the stored, normalised one.
+    expect(t).toBe(
+      trackingToken(process.env.LINK_SECRET!, o.orderNumber, '+8801712345678'),
+    );
+    expect(t).not.toBe(
+      trackingToken(
+        process.env.ACCESS_SECRET!,
+        o.orderNumber,
+        '+8801712345678',
+      ),
+    );
     const byLink = data(
       await api()
         .get(`${API}/orders/track`)
@@ -751,6 +765,84 @@ describe('cart and checkout (e2e)', () => {
       );
     });
 
+    it('holds a repeat of an order just placed, never refusing it (D-61)', async () => {
+      const v = await makeVariant(150, 20);
+      const phone = freshPhone();
+      const order = async (quantity: number, line1 = 'House 12, Road 5') => {
+        const tok = token();
+        await addToCart(v, quantity, tok).expect(201);
+        return data(
+          await place(
+            tok,
+            checkoutBody({
+              customerPhone: phone,
+              address: {
+                recipientName: 'Ayesha',
+                phone,
+                thanaId,
+                line1,
+                postalCode: '1212',
+              },
+            }),
+          ).expect(201),
+        );
+      };
+      const heldOf = async (id: string) =>
+        await prisma.order.findUniqueOrThrow({
+          where: { id },
+          select: { holdReason: true, heldById: true },
+        });
+
+      const first = await order(2);
+      expect((await heldOf(first.id)).holdReason).toBeNull();
+      // The same basket to the same address (written differently): placed,
+      // and held for a person, naming the first order.
+      const again = await order(2, 'house 12 road-5');
+      expect(again.orderNumber).not.toBe(first.orderNumber);
+      expect(await heldOf(again.id)).toEqual({
+        holdReason: expect.stringContaining(
+          `Possible duplicate of ${first.orderNumber}`,
+        ),
+        heldById: 'system',
+      });
+      const timeline = data(
+        await api()
+          .get(`${API}/admin/orders/${again.id}`)
+          .set(bearer(owner))
+          .expect(200),
+      );
+      expect(timeline.events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: 'HOLD_PLACED', actorType: 'SYSTEM' }),
+        ]),
+      );
+      // The customer sees an ordinary order.
+      const seen = data(
+        await api()
+          .get(`${API}/orders/track`)
+          .query({ number: again.orderNumber, phone })
+          .expect(200),
+      );
+      expect(JSON.stringify(seen)).not.toMatch(/duplicate|hold/i);
+
+      // A different basket is a different order.
+      expect((await heldOf((await order(3)).id)).holdReason).toBeNull();
+
+      // Off at 0 minutes.
+      const set = (minutes: number) =>
+        api()
+          .patch(`${API}/settings`)
+          .set(bearer(owner))
+          .send({ values: { 'order.duplicateWindowMinutes': minutes } })
+          .expect(200);
+      await set(0);
+      try {
+        expect((await heldOf((await order(2)).id)).holdReason).toBeNull();
+      } finally {
+        await set(30);
+      }
+    });
+
     it('holds an order: only confirm or end it until released, and the customer never sees why (D-57)', async () => {
       const v = await makeVariant(100, 5);
       const tok = token();
@@ -1173,6 +1265,188 @@ describe('cart and checkout (e2e)', () => {
         .query({ from: today, to: today })
         .set(bearer(user))
         .expect(403);
+    });
+
+    it('filters by payment, place, day and total, and keeps team queues with live counts (D-59)', async () => {
+      const who = `Queue Probe ${randomBytes(3).toString('hex')}`;
+      const placeAt = async (price: number) => {
+        const v = await makeVariant(price, 5);
+        const tok = token();
+        await addToCart(v, 1, tok);
+        return data(
+          await place(tok, checkoutBody({ customerName: who })).expect(201),
+        );
+      };
+      const small = await placeAt(200);
+      const big = await placeAt(900);
+      const list = async (query: object, status = 200) =>
+        (
+          await api()
+            .get(`${API}/admin/orders`)
+            .query({ searchTerm: who, ...query })
+            .set(bearer(owner))
+            .expect(status)
+        ).body;
+      const ids = async (query: object) =>
+        (await list(query)).data.map((o: any) => o.id).sort();
+
+      const today = dhakaDate(new Date());
+      const yesterday = dhakaDate(new Date(Date.now() - 86_400_000));
+      const thana = await prisma.thana.findUniqueOrThrow({
+        where: { id: thanaId },
+      });
+      const elsewhere = await prisma.district.findFirstOrThrow({
+        where: { id: { not: thana.districtId } },
+      });
+
+      expect(await ids({})).toEqual([small.id, big.id].sort());
+      expect(await ids({ minTotal: '500' })).toEqual([big.id]);
+      expect(await ids({ maxTotal: String(small.total) })).toEqual([small.id]);
+      expect(await ids({ from: today, to: today })).toHaveLength(2);
+      expect(await ids({ to: yesterday })).toEqual([]);
+      expect(
+        await ids({ paymentStatus: 'UNPAID', paymentMethod: 'COD' }),
+      ).toHaveLength(2);
+      expect(await ids({ paymentStatus: 'PAID' })).toEqual([]);
+      expect(await ids({ districtId: thana.districtId })).toHaveLength(2);
+      expect(await ids({ districtId: elsewhere.id })).toEqual([]);
+
+      expect((await list({ from: today, to: yesterday }, 400)).message).toMatch(
+        /not be after/,
+      );
+      await list({ minTotal: '12abc' }, 400);
+      await list({ minTotal: '900', maxTotal: '100' }, 400);
+      await list({ sortBy: 'total' }, 400);
+
+      const created: string[] = [];
+      try {
+        const save = (body: object, status = 201) =>
+          api()
+            .post(`${API}/admin/order-queues`)
+            .set(bearer(owner))
+            .send(body)
+            .expect(status);
+        const q = data(
+          await save({
+            name: `  Big   COD ${who} `,
+            filters: {
+              searchTerm: who,
+              minTotal: 500,
+              held: false,
+              paymentMethod: 'COD',
+            },
+          }),
+        );
+        created.push(q.id);
+        expect(q).toMatchObject({
+          name: `Big COD ${who}`,
+          filters: { searchTerm: who, minTotal: '500', paymentMethod: 'COD' },
+          count: 1,
+        });
+        expect(q.filters).not.toHaveProperty('held');
+
+        await save(
+          {
+            name: `big cod ${who.toLowerCase()}`,
+            filters: { status: 'PENDING' },
+          },
+          409,
+        );
+        expect(
+          (
+            await save(
+              { name: `Empty ${who}`, filters: { searchTerm: ' ' } },
+              400,
+            )
+          ).body.message,
+        ).toMatch(/at least one filter/);
+        await save({ name: `Bad ${who}`, filters: { pageNumber: 2 } }, 400);
+        await save(
+          { name: `Bad ${who}`, filters: { from: today, to: yesterday } },
+          400,
+        );
+
+        // The count follows the orders: no stored number to go stale.
+        await placeAt(1200);
+        const mine = (rows: any[]) => rows.find((r) => r.id === q.id);
+        const after = data(
+          await api()
+            .get(`${API}/admin/order-queues`)
+            .set(bearer(owner))
+            .expect(200),
+        );
+        expect(mine(after).count).toBe(2);
+
+        // A stored filter that no longer passes is reported, not run.
+        const broken = await prisma.orderQueue.create({
+          data: {
+            name: `Broken ${who}`,
+            nameKey: `broken ${who.toLowerCase()}`,
+            filters: { status: 'NOT_A_STATUS' },
+          },
+        });
+        created.push(broken.id);
+        const listed = data(
+          await api()
+            .get(`${API}/admin/order-queues`)
+            .set(bearer(owner))
+            .expect(200),
+        );
+        expect(mine(listed)).toBeDefined();
+        expect(listed.find((r: any) => r.id === broken.id)).toMatchObject({
+          count: null,
+          problem: expect.stringMatching(/no longer apply/),
+        });
+        // The database keeps the name key honest.
+        await expect(
+          prisma.orderQueue.create({
+            data: { name: 'Mixed Case', nameKey: 'Mixed Case', filters: {} },
+          }),
+        ).rejects.toThrow();
+
+        const user = data(
+          await api()
+            .post(`${API}/auth/register`)
+            .send({
+              fullName: 'Queue Peeker',
+              phone: freshPhone(),
+              password: 'Sweet-Treats-9',
+            })
+            .expect(201),
+        ).accessToken as string;
+        await api()
+          .get(`${API}/admin/order-queues`)
+          .set(bearer(user))
+          .expect(403);
+        await api()
+          .get(`${API}/locations/admin/districts`)
+          .set(bearer(user))
+          .expect(403);
+        const districts = data(
+          await api()
+            .get(`${API}/locations/admin/districts`)
+            .set(bearer(owner))
+            .expect(200),
+        );
+        expect(
+          districts.find((d: any) => d.id === thana.districtId),
+        ).toMatchObject({ isActive: true, division: expect.any(String) });
+        await api()
+          .delete(`${API}/admin/order-queues/${q.id}`)
+          .set(bearer(user))
+          .expect(403);
+
+        await api()
+          .delete(`${API}/admin/order-queues/${q.id}`)
+          .set(bearer(owner))
+          .expect(200);
+        await api()
+          .delete(`${API}/admin/order-queues/${q.id}`)
+          .set(bearer(owner))
+          .expect(404);
+      } finally {
+        await prisma.orderQueue.deleteMany({ where: { id: { in: created } } });
+      }
     });
   });
 });

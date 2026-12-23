@@ -249,28 +249,25 @@ export class ProductRepository {
 
   // ---- public ---------------------------------------------------------
 
-  /** Ids (with what sorting needs) of every ACTIVE product matching `where`. */
-  candidates(where: Prisma.ProductWhereInput) {
-    return this.prisma.product.findMany({
+  /** Ids of the ACTIVE products a filter selects (search results are capped). */
+  async matchingIds(where: Prisma.ProductWhereInput) {
+    const rows = await this.prisma.product.findMany({
       where: { ...where, status: ProductStatus.ACTIVE },
-      select: {
-        id: true,
-        isFeatured: true,
-        publishedAt: true,
-        createdAt: true,
-        translations: { select: { locale: true, name: true } },
-      },
+      select: { id: true },
     });
+    return rows.map((r) => r.id);
   }
 
   /**
    * One page of ACTIVE product ids in the database's order, and how many match
-   * (R-20): the shop's default and "newest" listings never load the whole
-   * catalogue. `id` last, so equal keys page the same way every time.
+   * (R-20, D-60): no listing loads the whole catalogue. Names and prices sort
+   * on keys the database keeps (`sortName*`, `sortPrice`); `id` last, so equal
+   * keys page the same way every time.
    */
   async pageIds(
     where: Prisma.ProductWhereInput,
-    sort: 'featured' | 'newest',
+    sort: 'featured' | 'newest' | 'name' | 'price_asc' | 'price_desc',
+    locale: Locale,
     skip: number,
     take: number,
   ) {
@@ -278,13 +275,23 @@ export class ProductRepository {
     const newest: Prisma.ProductOrderByWithRelationInput[] = [
       { publishedAt: { sort: 'desc', nulls: 'last' } },
       { createdAt: 'desc' },
-      { id: 'asc' },
     ];
+    const order: Record<typeof sort, Prisma.ProductOrderByWithRelationInput[]> =
+      {
+        featured: [{ isFeatured: 'desc' }, ...newest],
+        newest,
+        name: [
+          locale === Locale.en
+            ? { sortNameEn: { sort: 'asc', nulls: 'last' } }
+            : { sortNameBn: { sort: 'asc', nulls: 'last' } },
+        ],
+        price_asc: [{ sortPrice: { sort: 'asc', nulls: 'last' } }],
+        price_desc: [{ sortPrice: { sort: 'desc', nulls: 'last' } }],
+      };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.product.findMany({
         where: scoped,
-        orderBy:
-          sort === 'featured' ? [{ isFeatured: 'desc' }, ...newest] : newest,
+        orderBy: [...order[sort], { id: 'asc' }],
         skip,
         take,
         select: { id: true },
@@ -292,15 +299,6 @@ export class ProductRepository {
       this.prisma.product.count({ where: scoped }),
     ]);
     return { ids: rows.map((r) => r.id), total };
-  }
-
-  async minPrices(ids: string[]) {
-    const rows = await this.prisma.productVariant.groupBy({
-      by: ['productId'],
-      where: { productId: { in: ids }, status: ProductStatus.ACTIVE },
-      _min: { price: true },
-    });
-    return new Map(rows.map((r) => [r.productId, r._min.price!]));
   }
 
   cards(ids: string[]) {
@@ -384,6 +382,12 @@ export class ProductRepository {
     return (exact.length ? exact : rows).map((r) => r.id);
   }
 
+  /*
+   * The facet queries take the matching ids as ONE array parameter
+   * (`= ANY($1::text[])`), never one bind parameter per id: Postgres refuses a
+   * statement with more than 65,535 parameters, which an `IN (...)` list or a
+   * Prisma `in` over a large catalogue would reach (R-20).
+   */
   async facetCounts(productIds: string[]) {
     if (!productIds.length) return { descriptive: [], axes: [] };
     const [descriptive, axes] = await Promise.all([
@@ -392,14 +396,14 @@ export class ProductRepository {
       >(Prisma.sql`
         SELECT "attributeId", "optionId", COUNT(DISTINCT "productId")::int AS n
         FROM product_attribute_values
-        WHERE "productId" IN (${Prisma.join(productIds)}) AND "optionId" IS NOT NULL
+        WHERE "productId" = ANY(${productIds}::text[]) AND "optionId" IS NOT NULL
         GROUP BY 1, 2`),
       this.prisma.$queryRaw<
         { attributeId: string; optionId: string; n: number }[]
       >(Prisma.sql`
         SELECT vo."attributeId", vo."optionId", COUNT(DISTINCT v."productId")::int AS n
         FROM variant_options vo JOIN product_variants v ON v.id = vo."variantId"
-        WHERE v."productId" IN (${Prisma.join(productIds)}) AND v.status = 'ACTIVE'
+        WHERE v."productId" = ANY(${productIds}::text[]) AND v.status = 'ACTIVE'
         GROUP BY 1, 2`),
     ]);
     return { descriptive, axes };
@@ -417,20 +421,26 @@ export class ProductRepository {
     });
   }
 
-  priceRange(ids: string[]) {
-    return this.prisma.productVariant.aggregate({
-      where: { productId: { in: ids }, status: ProductStatus.ACTIVE },
-      _min: { price: true },
-      _max: { price: true },
-    });
+  /** Lowest and highest price the cards show (`sortPrice`, D-60) — the price filter's own scale. */
+  async priceRange(ids: string[]) {
+    const [row] = await this.prisma.$queryRaw<
+      { min: Prisma.Decimal | null; max: Prisma.Decimal | null }[]
+    >(Prisma.sql`
+      SELECT MIN("sortPrice") AS min, MAX("sortPrice") AS max
+      FROM products WHERE id = ANY(${ids}::text[])`);
+    return {
+      _min: { price: row?.min ?? null },
+      _max: { price: row?.max ?? null },
+    };
   }
 
-  typesOf(ids: string[]) {
-    return this.prisma.product.findMany({
-      where: { id: { in: ids } },
-      select: { productTypeId: true },
-      distinct: ['productTypeId'],
-    });
+  async typesOf(ids: string[]) {
+    const rows = await this.prisma.$queryRaw<{ productTypeId: string }[]>(
+      Prisma.sql`
+        SELECT DISTINCT "productTypeId" FROM products
+        WHERE id = ANY(${ids}::text[])`,
+    );
+    return rows.map((r) => r.productTypeId);
   }
 
   logSearch(query: string, locale: Locale, resultCount: number) {

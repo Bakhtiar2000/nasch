@@ -1,0 +1,39 @@
+# Weekly dependency updates (SECURITY.md §7). Grouped so a week is a few pull
+# requests, not dozens; security updates still arrive on their own at once.
+# Prisma's CLI and client move together (the generated client must match).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /nasch-backend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Dhaka
+    open-pull-requests-limit: 5
+    groups:
+      prisma:
+        patterns: ["prisma", "@prisma/*"]
+      nest:
+        patterns: ["@nestjs/*"]
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: npm
+    directory: /nasch-frontend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Dhaka
+    open-pull-requests-limit: 5
+    groups:
+      next-react:
+        patterns: ["next", "react", "react-dom", "@types/react*", "eslint-config-next"]
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Dhaka

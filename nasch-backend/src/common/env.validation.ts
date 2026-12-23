@@ -37,6 +37,14 @@ const ALWAYS_REQUIRED = [
  */
 const REQUIRED_OUTSIDE_LOCAL = ['API_URL', 'FRONTEND_URL'] as const;
 
+/**
+ * Keys kept apart from the session secrets (R-23, common/link-secrets.ts):
+ * links sent by SMS and email, and analytics visitor keys. Locally an unset
+ * one falls back to ACCESS_SECRET; anywhere else it must be its own value, or
+ * rotating the session secret would void every link already sent.
+ */
+const SEPARATE_SECRETS = ['LINK_SECRET', 'ANALYTICS_SECRET'] as const;
+
 /** Whole numbers, 0 or more. For the sweeps, 0 means "off". */
 const NON_NEGATIVE_INTEGERS = [
   'PORT',
@@ -70,6 +78,14 @@ const URLS = [
 /** bcrypt's own bounds. Below 4 it throws; above 31 it cannot represent. */
 const BCRYPT_MIN = 4;
 const BCRYPT_MAX = 31;
+/** What SECURITY.md promises for real passwords; tests may go lower for speed. */
+const BCRYPT_MIN_DEPLOYED = 12;
+/**
+ * The token signing secrets outside development and test. A short HMAC key
+ * can be guessed offline from one captured token, and then any token forged.
+ */
+const SIGNING_SECRETS = ['ACCESS_SECRET', 'REFRESH_SECRET'] as const;
+const SIGNING_SECRET_MIN = 32;
 
 type Environment = Record<string, unknown>;
 
@@ -133,7 +149,23 @@ export function environmentProblems(env: Environment): string[] {
     problems.push(
       `BCRYPT_SALT_ROUNDS must be a whole number from ${BCRYPT_MIN} to ${BCRYPT_MAX}`,
     );
+  } else if (
+    !local &&
+    rounds !== undefined &&
+    Number(rounds) < BCRYPT_MIN_DEPLOYED
+  ) {
+    problems.push(
+      `BCRYPT_SALT_ROUNDS must be at least ${BCRYPT_MIN_DEPLOYED} outside development and test`,
+    );
   }
+  if (!local)
+    for (const name of SIGNING_SECRETS) {
+      const value = valueOf(env, name);
+      if (value !== undefined && value.length < SIGNING_SECRET_MIN)
+        problems.push(
+          `${name} must be at least ${SIGNING_SECRET_MIN} characters outside development and test`,
+        );
+    }
 
   const database = valueOf(env, 'DATABASE_URL');
   if (
@@ -158,6 +190,27 @@ export function environmentProblems(env: Environment): string[] {
     valueOf(env, 'ACCESS_SECRET') === valueOf(env, 'REFRESH_SECRET')
   ) {
     problems.push('REFRESH_SECRET must differ from ACCESS_SECRET');
+  }
+
+  for (const name of SEPARATE_SECRETS) {
+    const value = valueOf(env, name);
+    if (value === undefined) {
+      if (!local)
+        problems.push(
+          `${name} is not set (only development and test may fall back to ACCESS_SECRET)`,
+        );
+      continue;
+    }
+    if (!local && value.length < SIGNING_SECRET_MIN)
+      problems.push(
+        `${name} must be at least ${SIGNING_SECRET_MIN} characters outside development and test`,
+      );
+    // Against every secret listed before it, so each equal pair is named once.
+    const earlier = [...SIGNING_SECRETS, ...SEPARATE_SECRETS];
+    const same = earlier
+      .slice(0, earlier.indexOf(name))
+      .find((other) => valueOf(env, other) === value);
+    if (same) problems.push(`${name} must differ from ${same}`);
   }
 
   // Optional (unset: no /metrics route). When set, a guessable token would

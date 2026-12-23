@@ -46,7 +46,9 @@ Documented in `nasch-backend/.env.example` and `nasch-frontend/.env.example` (cr
 | `PORT` | default 5000 |
 | `DATABASE_URL`, `DIRECT_URL` | Neon pooled / direct |
 | `REDIS_URL` | optional; shared throttler store |
-| `ACCESS_SECRET`, `REFRESH_SECRET`, `ACCESS_EXPIRES_IN`, `REFRESH_EXPIRES_IN` | session JWTs (distinct secrets) |
+| `ACCESS_SECRET`, `REFRESH_SECRET`, `ACCESS_EXPIRES_IN`, `REFRESH_EXPIRES_IN` | session JWTs (distinct secrets, each ≥ 32 characters outside development/test: boot refuses shorter). Rotating `ACCESS_SECRET` signs everyone out and nothing else (D-62) |
+| `LINK_SECRET`, `LINK_SECRET_PREVIOUS`, `ANALYTICS_SECRET` | required outside development/test, each ≥ 32 characters and different from every other secret (boot refuses otherwise; locally an unset one falls back to `ACCESS_SECRET`). `LINK_SECRET` signs the order-tracking and unsubscribe links sent by SMS/email; after rotating it, put the old value in `LINK_SECRET_PREVIOUS` (comma-separated) so links already sent keep opening, and drop it once they no longer matter (after a leak, do not keep it). `ANALYTICS_SECRET` keys the anonymous visitor/session ids; rotating it only restarts visitor counts. **First deploy after a shop has sent links under `ACCESS_SECRET`:** set `LINK_SECRET` to a new value and `LINK_SECRET_PREVIOUS` to the current `ACCESS_SECRET` (D-62) |
+| `BCRYPT_SALT_ROUNDS` | password hashing cost; ≥ 12 outside development/test (boot refuses lower); tests use 4 for speed |
 | `SETTINGS_ENCRYPTION_KEY`, `SETTINGS_ENCRYPTION_KEY_PREVIOUS` | AES-256-GCM for stored credentials; rotation |
 | `FRONTEND_URL` | CORS allow-list, link building fallback |
 | `TRUST_PROXY` | proxy hop count |
@@ -75,6 +77,7 @@ Documented in `nasch-backend/.env.example` and `nasch-frontend/.env.example` (cr
 | `NEXT_PUBLIC_API_URL` | inlined at build; usually the same-origin `/backend` |
 | `API_INTERNAL_URL` | server-side API origin (container network) |
 | `NEXT_PUBLIC_SITE_URL` | canonical/OG/sitemap origin |
+| `MEDIA_ORIGIN` | **required for photos**, at build *and* at start: the API's `S3_PUBLIC_URL` (the CDN base, e.g. `https://media.nasch.com.bd/nasch-public`). The storefront's image optimizer fetches, resizes and re-encodes photos only from under this URL and serves them from its own origin (`/_next/image`, D-63); unset, no uploaded photo is shown and the build prints a warning. Resized copies are cached on the web server's disk (`.next/cache/images`) for 31 days; give it a persistent volume or accept re-encoding after each deploy. A private-network host (localhost) is allowed only for local MinIO |
 | `REVALIDATE_SECRET` | runtime, not public; same value as the API's. Unset = `/api/revalidate` answers 404 and cached pages expire on their own (D-55). With more than one web instance, configure shared tag coordination first (OPEN_ITEMS R-21) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | captcha widget |
 | `NEXT_PUBLIC_GA_ID` (G-…), `NEXT_PUBLIC_GTM_ID` (GTM-…), `NEXT_PUBLIC_META_PIXEL_ID` (digits) | third-party tags, inlined at build **and** baked into the CSP at build: changing one needs a rebuild. Loaded only after consent; a malformed id is ignored. Tags added inside a GTM container need their origins added to the CSP in `next.config.ts` |
@@ -117,7 +120,7 @@ take the API down. Checked live by stopping the local database under a running A
 
 **Alerts** are in `nasch-backend/ops/prometheus-alerts.yml` (load with `rule_files:`; a unit test fails if a rule names a metric the API does not
 export): API down 2 min, 5xx > 2 % for 5 min, p95 > 1.5 s for 10 min, outbox lag > 10 min, new dead letters, metrics cannot read the database,
-a job failing repeatedly, the notification sender or campaign-price reload stalled, a retention sweep stalled for two days, memory, event-loop lag,
+a job failing repeatedly, the notification sender or campaign-price reload stalled, the listing price order not following campaigns (warning), a retention sweep stalled for two days, memory, event-loop lag,
 and the instance shedding load for 5 min (at capacity: add an instance; see `docs/LOAD_TEST.md`).
 Not covered by these rules: disk and certificate expiry (node/blackbox exporter on the host), and payment-gateway failures (no gateway is built
 yet; M-24 adds its counter and rule).

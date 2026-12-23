@@ -64,4 +64,80 @@ describe('environmentProblems', () => {
       'RUN_SCHEDULERS must be true or false',
     ]);
   });
+
+  it('wants real-strength passwords and signing secrets once deployed', () => {
+    const deployed = {
+      ...base,
+      NODE_ENV: 'production',
+      ACCESS_SECRET: 'a'.repeat(32),
+      REFRESH_SECRET: 'b'.repeat(32),
+      LINK_SECRET: 'l'.repeat(32),
+      ANALYTICS_SECRET: 'n'.repeat(32),
+      BCRYPT_SALT_ROUNDS: '12',
+    };
+    const extra = (p: string[]) =>
+      p.filter((x) => /BCRYPT|_SECRET must be at least/.test(x));
+    expect(extra(environmentProblems(deployed))).toEqual([]);
+    expect(
+      extra(environmentProblems({ ...deployed, BCRYPT_SALT_ROUNDS: '10' })),
+    ).toEqual([
+      'BCRYPT_SALT_ROUNDS must be at least 12 outside development and test',
+    ]);
+    expect(
+      extra(environmentProblems({ ...deployed, ACCESS_SECRET: 'short' })),
+    ).toEqual([
+      'ACCESS_SECRET must be at least 32 characters outside development and test',
+    ]);
+    expect(
+      extra(environmentProblems({ ...deployed, LINK_SECRET: 'short' })),
+    ).toEqual([
+      'LINK_SECRET must be at least 32 characters outside development and test',
+    ]);
+    // Tests keep their fast, short values.
+    expect(
+      extra(environmentProblems({ ...base, BCRYPT_SALT_ROUNDS: '4' })),
+    ).toEqual([]);
+  });
+
+  it('keeps link and analytics keys apart from the session secrets (R-23)', () => {
+    const deployed = {
+      ...base,
+      NODE_ENV: 'production',
+      API_URL: 'https://api.nasch.example',
+      FRONTEND_URL: 'https://nasch.example',
+      ACCESS_SECRET: 'a'.repeat(32),
+      REFRESH_SECRET: 'b'.repeat(32),
+      BCRYPT_SALT_ROUNDS: '12',
+    };
+    expect(environmentProblems(deployed)).toEqual([
+      'LINK_SECRET is not set (only development and test may fall back to ACCESS_SECRET)',
+      'ANALYTICS_SECRET is not set (only development and test may fall back to ACCESS_SECRET)',
+    ]);
+    expect(
+      environmentProblems({
+        ...deployed,
+        LINK_SECRET: 'a'.repeat(32),
+        ANALYTICS_SECRET: 'a'.repeat(32),
+      }),
+    ).toEqual([
+      'LINK_SECRET must differ from ACCESS_SECRET',
+      'ANALYTICS_SECRET must differ from ACCESS_SECRET',
+    ]);
+    expect(
+      environmentProblems({
+        ...deployed,
+        LINK_SECRET: 'l'.repeat(32),
+        ANALYTICS_SECRET: 'l'.repeat(32),
+      }),
+    ).toEqual(['ANALYTICS_SECRET must differ from LINK_SECRET']);
+    expect(
+      environmentProblems({
+        ...deployed,
+        LINK_SECRET: 'l'.repeat(32),
+        ANALYTICS_SECRET: 'n'.repeat(32),
+      }),
+    ).toEqual([]);
+    // Locally both may be left out (they fall back to ACCESS_SECRET).
+    expect(environmentProblems(base)).toEqual([]);
+  });
 });

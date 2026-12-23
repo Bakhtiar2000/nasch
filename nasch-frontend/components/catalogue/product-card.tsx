@@ -2,17 +2,19 @@ import Link from "next/link";
 import { localePath, type Locale } from "@/lib/i18n";
 import type { Messages } from "@/lib/messages";
 import type { ProductCard as Card } from "@/lib/catalogue/types";
-import { ProductImage } from "./product-image";
+import { ProductImage, type ImageLoad } from "./product-image";
 import { Price } from "./price";
 
 export function ProductCard({
   p,
   locale,
   t,
+  load,
 }: {
   p: Card;
   locale: Locale;
   t: Messages;
+  load?: ImageLoad;
 }) {
   return (
     <li className="group">
@@ -24,6 +26,7 @@ export function ProductCard({
           <ProductImage
             src={p.image}
             alt={p.name}
+            load={load}
             className="transition-transform duration-300 group-hover:scale-[1.03]"
           />
           {p.onSale ? (
@@ -56,15 +59,21 @@ export function ProductGrid({
   products,
   locale,
   t,
+  aboveFold,
 }: {
   products: Card[];
   locale: Locale;
   t: Messages;
+  /** The grid starts in the first screen: its first row loads at once (D-63). */
+  aboveFold?: boolean;
 }) {
+  // Two columns on a phone, up to four on a wide screen.
+  const loadOf = (i: number): ImageLoad | undefined =>
+    !aboveFold ? undefined : i < 2 ? "high" : i < 4 ? "eager" : undefined;
   return (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-      {products.map((p) => (
-        <ProductCard key={p.id} p={p} locale={locale} t={t} />
+      {products.map((p, i) => (
+        <ProductCard key={p.id} p={p} locale={locale} t={t} load={loadOf(i)} />
       ))}
     </ul>
   );

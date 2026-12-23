@@ -57,8 +57,12 @@ export function HomepageDesk() {
   );
 }
 
+type Msg = { ok: boolean; text: string } | null;
+
 function Sections() {
   const q = useHomeSectionsQuery();
+  // Kept here: a save refetches the list and remounts the editor.
+  const [msg, setMsg] = useState<Msg>(null);
   if (q.isLoading) return <p>Loading…</p>;
   if (q.isError || !q.data)
     return (
@@ -66,13 +70,27 @@ function Sections() {
         {apiMessage(q.error, "Could not load the homepage")}
       </p>
     );
-  return <SectionList key={JSON.stringify(q.data)} initial={q.data} />;
+  return (
+    <SectionList
+      key={JSON.stringify(q.data)}
+      initial={q.data}
+      msg={msg}
+      setMsg={setMsg}
+    />
+  );
 }
 
-function SectionList({ initial }: { initial: HomeSection[] }) {
+function SectionList({
+  initial,
+  msg,
+  setMsg,
+}: {
+  initial: HomeSection[];
+  msg: Msg;
+  setMsg: (m: Msg) => void;
+}) {
   const [list, setList] = useState(initial);
   const [save, saving] = useSaveHomeSectionsMutation();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const changed = JSON.stringify(list) !== JSON.stringify(initial);
   return (
     <section aria-labelledby="sections" className="space-y-3">
@@ -80,8 +98,7 @@ function SectionList({ initial }: { initial: HomeSection[] }) {
         Sections
       </h2>
       <p className="text-sm text-cocoa/70">
-        Top to bottom as the shop shows them. The shop updates within a few
-        minutes.
+        Top to bottom as the shop shows them.
       </p>
       <ol className="divide-y divide-biscuit rounded-lg border border-biscuit">
         {list.map((s, i) => (
@@ -94,7 +111,9 @@ function SectionList({ initial }: { initial: HomeSection[] }) {
                 onChange={(e) =>
                   setList(
                     list.map((x) =>
-                      x.key === s.key ? { ...x, isActive: e.target.checked } : x,
+                      x.key === s.key
+                        ? { ...x, isActive: e.target.checked }
+                        : x,
                     ),
                   )
                 }
@@ -144,7 +163,11 @@ function SectionList({ initial }: { initial: HomeSection[] }) {
           Save order
         </Button>
         {changed ? (
-          <Button type="button" variant="ghost" onClick={() => setList(initial)}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setList(initial)}
+          >
             Undo changes
           </Button>
         ) : null}
@@ -231,7 +254,11 @@ function Banners() {
                   <Badge>{BANNER_STATE[b.state]}</Badge>
                 </td>
                 <td className="py-2 text-right">
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(b)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setEditing(b)}
+                  >
                     Edit
                   </Button>
                   <Button
@@ -331,7 +358,12 @@ function BannerForm({
           hint="Lower comes first"
           error={e.sortOrder?.message}
         >
-          <Input id="b-sort" type="number" min={0} {...form.register("sortOrder")} />
+          <Input
+            id="b-sort"
+            type="number"
+            min={0}
+            {...form.register("sortOrder")}
+          />
         </Field>
         {text("titleBn", "Title (Bengali)")}
         {text("titleEn", "Title (English)")}
@@ -351,8 +383,15 @@ function BannerForm({
           <span className="block text-sm font-medium">Image (optional)</span>
           {image ? (
             <div className="flex items-center gap-2">
-              <span className="max-w-xs truncate font-mono text-xs">{image}</span>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setImage("")}>
+              <span className="max-w-xs truncate font-mono text-xs">
+                {image}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setImage("")}
+              >
                 Remove
               </Button>
             </div>
@@ -361,14 +400,26 @@ function BannerForm({
           )}
         </div>
         <Field id="b-start" label="Shows from (Dhaka time, optional)">
-          <Input id="b-start" type="datetime-local" {...form.register("startsAt")} />
+          <Input
+            id="b-start"
+            type="datetime-local"
+            {...form.register("startsAt")}
+          />
         </Field>
         <Field id="b-end" label="Until (optional)" error={e.endsAt?.message}>
-          <Input id="b-end" type="datetime-local" {...form.register("endsAt")} />
+          <Input
+            id="b-end"
+            type="datetime-local"
+            {...form.register("endsAt")}
+          />
         </Field>
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" className="size-4 accent-cocoa" {...form.register("isActive")} />
+        <input
+          type="checkbox"
+          className="size-4 accent-cocoa"
+          {...form.register("isActive")}
+        />
         On (shown while inside its dates)
       </label>
       {problem ? (

@@ -1,8 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { addDays, dhakaDayStart, isIsoDate } from 'src/common/dhaka-time';
 import { toCsv } from 'src/utils/csv';
+import { linkKeys } from 'src/common/link-secrets';
 import { tokenMatches, trackingToken, trackingUrl } from './tracking-link';
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { Prisma, AuditAction, type Locale } from 'src/generated/prisma';
 import { AnalyticsService } from 'src/main/analytics/analytics.service';
@@ -23,13 +24,29 @@ import {
   ONLINE_METHODS_NOT_YET,
   OrderExportQueryDto,
   HoldOrderDto,
+  OrderFilterDto,
   OrderListQueryDto,
   QuoteDto,
+  SaveQueueDto,
   ReleaseHoldDto,
   RecordCashDto,
 } from './order.dto';
 import type { AddressFields } from 'src/main/user/address-book';
-import { OrderRepository } from './order.repository';
+import { OrderRepository, type OrderListFilter } from './order.repository';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import {
+  duplicateOf,
+  duplicateReason,
+  type DuplicateCandidate,
+} from './order-duplicates';
+import {
+  filterProblem,
+  MAX_QUEUES,
+  normalizeFilter,
+  queueNameKey,
+  type OrderFilter,
+} from './order-queue';
 import {
   ALLOWED_WHILE_HELD,
   ORDER_TRANSITIONS,
@@ -42,6 +59,15 @@ import {
 import type { OrderStatus } from 'src/generated/prisma';
 
 const CURRENCY = 'BDT';
+
+/** The street line of an order's address snapshot (JSON), or "". */
+const lineOf = (address: unknown): string => {
+  const line =
+    address && typeof address === 'object'
+      ? (address as { line1?: unknown }).line1
+      : undefined;
+  return typeof line === 'string' ? line : '';
+};
 const conflict = (m: string) => new HttpException(m, HttpStatus.CONFLICT);
 
 interface Actor {
@@ -52,6 +78,8 @@ interface Actor {
 
 @Injectable()
 export class OrderService {
+  private readonly logger = new Logger(OrderService.name);
+
   constructor(
     private readonly repo: OrderRepository,
     private readonly cart: CartService,
@@ -65,8 +93,8 @@ export class OrderService {
     private readonly analytics: AnalyticsService,
   ) {}
 
-  private get linkSecret() {
-    return this.config.get<string>('ACCESS_SECRET') ?? '';
+  private get links() {
+    return linkKeys((name) => this.config.get<string>(name));
   }
 
   /** The signed link that opens this order without the phone (M-29). */
@@ -75,7 +103,7 @@ export class OrderService {
     customerPhone: string;
     locale: string;
   }) {
-    const secret = this.linkSecret;
+    const secret = this.links.sign;
     if (!secret) return undefined;
     return trackingUrl(
       this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000',
@@ -315,6 +343,7 @@ export class OrderService {
         })),
       });
       await this.announce(order, 'ORDER_PLACED', 'placed');
+      await this.holdIfDuplicate(order.id, order.customerPhone);
       // The funnel's "order placed", written by the server (D-23).
       await this.analytics.record('purchase', {
         orderId: order.id,
@@ -403,9 +432,8 @@ export class OrderService {
       (proof.phone
         ? order.customerPhone === proof.phone
         : !!proof.token &&
-          !!this.linkSecret &&
           tokenMatches(
-            this.linkSecret,
+            this.links.verify,
             order.orderNumber,
             order.customerPhone,
             proof.token,
@@ -415,7 +443,7 @@ export class OrderService {
     return {
       ...this.customerView(order),
       trackingToken: trackingToken(
-        this.linkSecret,
+        this.links.sign,
         order.orderNumber,
         order.customerPhone,
       ),
@@ -487,10 +515,11 @@ export class OrderService {
   async adminList(q: OrderListQueryDto) {
     const take = q.pageSize ?? 20;
     const page = q.pageNumber ?? 1;
+    const filter = normalizeFilter({ ...q });
+    const problem = filterProblem(filter);
+    if (problem) throw new HttpException(problem, HttpStatus.BAD_REQUEST);
     const { rows, total } = await this.repo.list({
-      status: q.status,
-      held: q.held,
-      searchTerm: q.searchTerm,
+      ...(filter as OrderListFilter),
       take,
       skip: (page - 1) * take,
     });
@@ -503,6 +532,138 @@ export class OrderService {
         totalCount: total,
       },
     };
+  }
+
+  /**
+   * Holds a new order for a person when it repeats one this phone placed a
+   * few minutes ago: same address, same basket (D-61, R-24). The order is
+   * already placed and stays placed; this never throws, so a failed check
+   * costs a missed flag, never an order.
+   */
+  private async holdIfDuplicate(orderId: string, phone: string) {
+    try {
+      const minutes = await this.settings.get<number>(
+        'order.duplicateWindowMinutes',
+      );
+      if (!minutes || minutes <= 0) return;
+      const recent = await this.repo.recentFromPhone(
+        phone,
+        new Date(Date.now() - (minutes + 1) * 60_000),
+      );
+      const candidate = (o: (typeof recent)[number]): DuplicateCandidate => ({
+        orderNumber: o.orderNumber,
+        placedAt: o.placedAt,
+        thanaId: o.thanaId,
+        line1: lineOf(o.shippingAddress),
+        lines: o.items,
+      });
+      const self = recent.find((o) => o.id === orderId);
+      if (!self) return;
+      const of = duplicateOf(
+        candidate(self),
+        recent.filter((o) => o.id !== orderId).map(candidate),
+        minutes,
+      );
+      if (!of) return;
+      await this.repo.placeHold(
+        orderId,
+        'system',
+        duplicateReason(of.orderNumber, minutes),
+        'SYSTEM',
+      );
+    } catch (e) {
+      this.logger.warn(
+        `Duplicate-order check skipped: ${e instanceof Error ? e.message : 'unknown error'}`,
+      );
+    }
+  }
+
+  // ---- saved queues (D-59) -------------------------------------------------
+
+  /**
+   * A stored filter checked again as it is read: the enums or the rules may
+   * have changed since it was saved. Null when it no longer passes.
+   */
+  private storedFilter(json: unknown): OrderFilter | null {
+    if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
+    const dto = plainToInstance(OrderFilterDto, json);
+    const errors = validateSync(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    if (errors.length) return null;
+    const f = normalizeFilter({ ...dto });
+    return filterProblem(f) ? null : f;
+  }
+
+  /** Every queue with how many orders it holds right now. */
+  async queues() {
+    const rows = await this.repo.queues();
+    return Promise.all(
+      rows.map(async (r) => {
+        const filters = this.storedFilter(r.filters);
+        return {
+          id: r.id,
+          name: r.name,
+          filters: filters ?? {},
+          count: filters
+            ? await this.repo.count(filters as OrderListFilter)
+            : null,
+          problem: filters
+            ? null
+            : 'Its filters no longer apply; delete it and save it again',
+        };
+      }),
+    );
+  }
+
+  async createQueue(dto: SaveQueueDto, userId: string) {
+    const filters = normalizeFilter({ ...dto.filters });
+    if (!Object.keys(filters).length)
+      throw new HttpException(
+        'Choose at least one filter before saving a queue',
+        HttpStatus.BAD_REQUEST,
+      );
+    const problem = filterProblem(filters);
+    if (problem) throw new HttpException(problem, HttpStatus.BAD_REQUEST);
+    if ((await this.repo.queueCount()) >= MAX_QUEUES)
+      throw new HttpException(
+        `There are already ${MAX_QUEUES} queues; delete one first`,
+        HttpStatus.BAD_REQUEST,
+      );
+    const name = dto.name.trim().replace(/\s+/g, ' ');
+    try {
+      const q = await this.repo.createQueue({
+        name,
+        nameKey: queueNameKey(name),
+        filters,
+        createdById: userId,
+      });
+      return {
+        id: q.id,
+        name: q.name,
+        filters,
+        count: await this.repo.count(filters as OrderListFilter),
+        problem: null,
+      };
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      )
+        throw new HttpException(
+          'A queue with that name already exists',
+          HttpStatus.CONFLICT,
+        );
+      throw e;
+    }
+  }
+
+  async deleteQueue(id: string) {
+    if (!(await this.repo.queueById(id)))
+      throw new HttpException('Queue not found', HttpStatus.NOT_FOUND);
+    await this.repo.deleteQueue(id);
+    return { id };
   }
 
   async adminGet(id: string) {

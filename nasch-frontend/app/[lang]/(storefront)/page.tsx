@@ -45,7 +45,7 @@ function Hero({ lang, banner }: { lang: Locale; banner: PublicBanner | null }) {
         <ProductImage
           src={banner.imageUrl}
           alt=""
-          priority
+          load="lcp"
           sizes="100vw"
           className="absolute inset-0 aspect-auto h-full w-full opacity-40"
         />
