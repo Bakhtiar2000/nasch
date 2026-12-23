@@ -28,7 +28,7 @@ jobs:
         ports: ["8026:8025", "1026:1025"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: nasch-backend/package-lock.json }
       - run: npm ci
       # Fails on a critical advisory in what ships. Known highs (2026-12): the
@@ -65,7 +65,7 @@ jobs:
     defaults: { run: { working-directory: nasch-frontend } }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: nasch-frontend/package-lock.json }
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=critical
@@ -100,7 +100,7 @@ jobs:
       MEDIA_ORIGIN: http://localhost:9100/nasch-public
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
