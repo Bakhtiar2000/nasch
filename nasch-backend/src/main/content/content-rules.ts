@@ -2,8 +2,11 @@
  * Content rules (M-45, D-51). A page is a list of typed blocks of plain text:
  * no HTML is stored or rendered, so there is nothing to sanitise and no way
  * for content to carry script, styles or tracking. Links are internal paths
- * or https addresses; images must come from our own media bucket.
+ * or https addresses; images must come from our own media bucket. A rich-text
+ * block holds a typed document (rich-text.ts), still never HTML.
  */
+import { hrefProblem } from './links';
+import { cleanRichDoc, type RichDoc } from './rich-text';
 
 export const BLOCK_TYPES = [
   'heading',
@@ -13,6 +16,7 @@ export const BLOCK_TYPES = [
   'image',
   'link',
   'faq',
+  'rich',
 ] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
@@ -23,7 +27,11 @@ export type Block =
   | { type: 'quote'; text: string; cite?: string }
   | { type: 'image'; url: string; alt: string; caption?: string }
   | { type: 'link'; label: string; href: string }
-  | { type: 'faq'; question: string; answer: string };
+  | { type: 'faq'; question: string; answer: string }
+  | { type: 'rich'; doc: RichDoc };
+
+/** Visible characters in one rich-text block. */
+export const RICH_BLOCK_MAX_CHARS = 20_000;
 
 export const MAX_BLOCKS = 100;
 
@@ -64,18 +72,7 @@ export const RESERVED_SLUGS = new Set([
 export const isReservedSlug = (slug: string) =>
   RESERVED_SLUGS.has(slug) || slug.startsWith('opengraph-image');
 
-/** An internal path ("/shop", "/blog/x?y=1") or an https address; null if fine. */
-export function hrefProblem(href: string): string | null {
-  if (href.length > 500) return 'A link is too long';
-  if (/^\/(?![/\\])[^\s\\]*$/.test(href)) return null;
-  try {
-    const u = new URL(href);
-    if (u.protocol === 'https:' && !u.username && !u.password) return null;
-  } catch {
-    /* fall through */
-  }
-  return 'A link must be a path on this site (starting with /) or an https:// address';
-}
+export { hrefProblem };
 
 const str = (v: unknown, max: number): string | null =>
   typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max
@@ -180,6 +177,14 @@ export function cleanBlocks(
         blocks.push({ type: 'faq', question, answer });
         break;
       }
+      case 'rich': {
+        const r = cleanRichDoc(o.doc, RICH_BLOCK_MAX_CHARS);
+        if ('problem' in r) return { problem: `${at}: ${r.problem}` };
+        if (!r.doc.length)
+          return { problem: `${at}: write something or remove the block` };
+        blocks.push({ type: 'rich', doc: r.doc });
+        break;
+      }
       default:
         return { problem: `${at}: unknown block type` };
     }
@@ -209,28 +214,21 @@ export function bannerState(
   return 'LIVE';
 }
 
-/** The homepage's sections; the migration inserts one row for each. */
-export const HOME_SECTIONS = [
-  'hero',
-  'promos',
-  'categories',
-  'featured',
+/**
+ * Storefront pages that can carry a PAGE banner (D-74): the picture and line
+ * at the top. The storefront asks for these keys; any other is refused.
+ */
+export const PAGE_BANNER_KEYS = [
+  'shop',
   'collections',
-  'posts',
-  'newsletter',
+  'blog',
+  'custom-orders',
+  'track',
+  'search',
+  'cart',
+  'account',
 ] as const;
-
-/** A new order must name every section exactly once. */
-export function sectionsProblem(keys: string[]): string | null {
-  const known = new Set<string>(HOME_SECTIONS);
-  const seen = new Set<string>();
-  for (const k of keys) {
-    if (!known.has(k)) return `Unknown section "${k}"`;
-    if (seen.has(k)) return `Section "${k}" appears twice`;
-    seen.add(k);
-  }
-  return seen.size === known.size ? null : 'Every section must be listed';
-}
+export type PageBannerKey = (typeof PAGE_BANNER_KEYS)[number];
 
 /**
  * A redirect's source as stored: decoded, lower case, no language prefix, no

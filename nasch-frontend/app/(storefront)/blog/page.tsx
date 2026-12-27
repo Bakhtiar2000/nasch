@@ -21,12 +21,7 @@ async function Content({ searchParams }: PageProps<"/blog">) {
   const page = Number.isInteger(raw) && raw > 1 && raw < 500 ? raw : 1;
   const r = await getPosts(page).catch(() => null);
   return (
-    <main>
-      <PageHeader
-        eyebrow={t.home.journalEyebrow}
-        title={b.title}
-        text={b.intro}
-      />
+    <>
       {!r || r.posts.length === 0 ? (
         <p className="rounded-3xl border border-dashed border-biscuit p-12 text-center text-cocoa/80">
           {b.empty}
@@ -78,16 +73,25 @@ async function Content({ searchParams }: PageProps<"/blog">) {
           ) : null}
         </div>
       )}
-    </main>
+    </>
   );
 }
 
 export default function Page(props: PageProps<"/blog">) {
   return (
-    <Suspense
-      fallback={<div aria-hidden className="shimmer h-96 rounded-3xl" />}
-    >
-      <Content {...props} />
-    </Suspense>
+    <main>
+      <PageHeader
+        eyebrow={t.home.journalEyebrow}
+        title={t.blog.title}
+        text={t.blog.intro}
+        crumbs={[{ label: t.blog.title, href: "/blog" }]}
+        pageKey="blog"
+      />
+      <Suspense
+        fallback={<div aria-hidden className="shimmer h-96 rounded-3xl" />}
+      >
+        <Content {...props} />
+      </Suspense>
+    </main>
   );
 }

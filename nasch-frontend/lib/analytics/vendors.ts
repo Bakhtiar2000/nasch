@@ -22,6 +22,7 @@ import {
   tagsFrom,
   type Consent,
 } from "./consent";
+import { siteConfig } from "@/site.config";
 
 export const TAGS = tagsFrom({
   ga4: process.env.NEXT_PUBLIC_GA_ID,
@@ -158,11 +159,19 @@ function ensureLoaded(consent: Consent | null) {
   return allow;
 }
 
-const COOKIES = { analytics: ["_ga", "_gid", "_gat"], marketing: ["_fbp", "_fbc", "_gcl"] };
+const COOKIES = {
+  analytics: ["_ga", "_gid", "_gat"],
+  marketing: ["_fbp", "_fbc", "_gcl"],
+};
 
 function clearCookies(prefixes: string[]) {
   const host = location.hostname;
-  const domains = ["", host, `.${host}`, `.${host.split(".").slice(-2).join(".")}`];
+  const domains = [
+    "",
+    host,
+    `.${host}`,
+    `.${host.split(".").slice(-2).join(".")}`,
+  ];
   for (const c of document.cookie.split(";")) {
     const name = c.split("=")[0]?.trim();
     if (!name || !prefixes.some((p) => name.startsWith(p))) continue;
@@ -184,7 +193,8 @@ export function chooseConsent(analytics: boolean, marketing: boolean) {
   if (!analytics) clearCookies(COOKIES.analytics);
   if (!marketing) clearCookies(COOKIES.marketing);
   const allow = ensureLoaded(consent);
-  if (allow.ga4 || allow.gtm || allow.metaPixel) forwardPageView(location.pathname);
+  if (allow.ga4 || allow.gtm || allow.metaPixel)
+    forwardPageView(location.pathname);
   listeners.forEach((f) => f());
 }
 
@@ -203,7 +213,10 @@ export function forwardPageView(path: string) {
   if (h.priv) {
     // GA4 gets the pattern, never the address; the others get nothing.
     if (allow.ga4 && loaded.ga4)
-      gtag("event", "page_view", { page_location: h.page, page_title: "NASCH" });
+      gtag("event", "page_view", {
+        page_location: h.page,
+        page_title: siteConfig.brand.name,
+      });
     return;
   }
   if (allow.ga4 && loaded.ga4)
@@ -230,7 +243,13 @@ export function forwardEvent(name: BrowserEvent, props: EventProps) {
   if (ga && allow.ga4 && loaded.ga4) gtag("event", ga[0], ga[1]);
   if (ga && allow.gtm && loaded.gtm && !priv) pushEcommerce(ga[0], ga[1]);
   const meta = metaEvent(name, props);
-  if (meta && meta[0] !== "PageView" && allow.metaPixel && loaded.metaPixel && !priv)
+  if (
+    meta &&
+    meta[0] !== "PageView" &&
+    allow.metaPixel &&
+    loaded.metaPixel &&
+    !priv
+  )
     fbq("track", meta[0], meta[1]);
 }
 

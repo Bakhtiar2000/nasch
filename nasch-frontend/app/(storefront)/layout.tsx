@@ -7,6 +7,15 @@ import { HeaderFallback, SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { WithStore } from "@/components/store-provider";
+import { WelcomePopup } from "@/components/welcome-popup";
+import { WhatsAppButton } from "@/components/whatsapp-button";
+import { getPopup } from "@/lib/content/server";
+
+/** The live welcome pop-up (D-75), if staff set one. */
+async function Popup() {
+  const popup = await getPopup().catch(() => null);
+  return popup ? <WelcomePopup popup={popup} /> : null;
+}
 
 function Header() {
   return (
@@ -40,6 +49,12 @@ export default function StorefrontLayout({ children }: LayoutProps<"/">) {
       </div>
       <Suspense fallback={null}>
         <SiteFooter />
+      </Suspense>
+      <Suspense fallback={null}>
+        <RuntimeOnly>
+          <WhatsAppButton />
+          <Popup />
+        </RuntimeOnly>
       </Suspense>
       <ConsentBanner />
       <CocoaFlurry />

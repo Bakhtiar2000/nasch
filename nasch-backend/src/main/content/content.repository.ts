@@ -137,7 +137,8 @@ export class ContentRepository {
         ],
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      take: 20,
+      // Hero, offers and one or two per page (PAGE_BANNER_KEYS).
+      take: 60,
     });
   }
 
@@ -156,16 +157,47 @@ export class ContentRepository {
   // ---- homepage sections -----------------------------------------------
 
   sections() {
-    return this.prisma.homeSection.findMany({ orderBy: { sortOrder: 'asc' } });
+    return this.prisma.homeSection.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    });
   }
 
-  saveSections(list: { key: string; isActive: boolean }[]) {
+  section(id: string) {
+    return this.prisma.homeSection.findUnique({ where: { id } });
+  }
+
+  /** Appended at the bottom of the page. */
+  async createSection(data: {
+    type: string;
+    settings: Prisma.InputJsonValue;
+    isActive: boolean;
+  }) {
+    const last = await this.prisma.homeSection.aggregate({
+      _max: { sortOrder: true },
+    });
+    return this.prisma.homeSection.create({
+      data: { ...data, sortOrder: (last._max.sortOrder ?? -1) + 1 },
+    });
+  }
+
+  updateSection(
+    id: string,
+    data: { settings?: Prisma.InputJsonValue; isActive?: boolean },
+  ) {
+    return this.prisma.homeSection.update({ where: { id }, data });
+  }
+
+  deleteSection(id: string) {
+    return this.prisma.homeSection.delete({ where: { id } });
+  }
+
+  /** The list order is the page order. */
+  saveSections(list: { id: string; isActive: boolean }[]) {
     return this.prisma.$transaction(
       list.map((s, i) =>
-        this.prisma.homeSection.upsert({
-          where: { key: s.key },
-          create: { key: s.key, sortOrder: i, isActive: s.isActive },
-          update: { sortOrder: i, isActive: s.isActive },
+        this.prisma.homeSection.update({
+          where: { id: s.id },
+          data: { sortOrder: i, isActive: s.isActive },
         }),
       ),
     );

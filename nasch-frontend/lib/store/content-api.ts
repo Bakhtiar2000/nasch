@@ -1,5 +1,6 @@
 import type { Block } from "@/lib/content/types";
 import type { ContentState } from "@/lib/admin/content";
+import type { SectionTypeDef } from "@/lib/admin/home-sections";
 import { baseApi, unwrap } from "./base-api";
 
 const cast = <T>() => unwrap as (r: unknown) => T;
@@ -25,7 +26,8 @@ export type BannerState = "OFF" | "SCHEDULED" | "LIVE" | "ENDED";
 
 export interface Banner {
   id: string;
-  placement: "HERO" | "PROMO";
+  placement: "HERO" | "PROMO" | "PAGE";
+  pageKey: string | null;
   titleEn: string;
   textEn: string | null;
   ctaEn: string | null;
@@ -38,10 +40,13 @@ export interface Banner {
   state: BannerState;
 }
 
+/** A homepage section as the console edits it (D-81). */
 export interface HomeSection {
-  key: string;
+  id: string;
+  type: string;
   sortOrder: number;
   isActive: boolean;
+  settings: Record<string, unknown>;
 }
 
 export type MenuName = "header" | "footer";
@@ -137,9 +142,37 @@ export const contentApi = baseApi.injectEndpoints({
       transformResponse: cast<HomeSection[]>(),
       providesTags: ["HomeSections"],
     }),
+    homeSectionTypes: b.query<SectionTypeDef[], void>({
+      query: () => "/admin/home-sections/types",
+      transformResponse: cast<SectionTypeDef[]>(),
+    }),
+    saveHomeSection: b.mutation<
+      HomeSection,
+      {
+        id?: string;
+        type: string;
+        settings: Record<string, unknown>;
+        isActive: boolean;
+      }
+    >({
+      query: ({ id, type, ...body }) =>
+        id
+          ? { url: `/admin/home-sections/${id}`, method: "PUT", body }
+          : {
+              url: "/admin/home-sections",
+              method: "POST",
+              body: { type, ...body },
+            },
+      transformResponse: cast<HomeSection>(),
+      invalidatesTags: ["HomeSections"],
+    }),
+    deleteHomeSection: b.mutation<unknown, string>({
+      query: (id) => ({ url: `/admin/home-sections/${id}`, method: "DELETE" }),
+      invalidatesTags: ["HomeSections"],
+    }),
     saveHomeSections: b.mutation<
       HomeSection[],
-      { key: string; isActive: boolean }[]
+      { id: string; isActive: boolean }[]
     >({
       query: (sections) => ({
         url: "/admin/home-sections",
@@ -196,6 +229,9 @@ export const {
   useDeleteBannerMutation,
   useHomeSectionsQuery,
   useSaveHomeSectionsMutation,
+  useHomeSectionTypesQuery,
+  useSaveHomeSectionMutation,
+  useDeleteHomeSectionMutation,
   useMenuQuery,
   useSaveMenuMutation,
   useRedirectsQuery,

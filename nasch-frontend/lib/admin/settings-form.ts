@@ -11,6 +11,16 @@ export const SECTIONS: Record<string, string> = {
   segments: "Customer segments",
   auth: "Sign-in and security",
   feature: "Features",
+  social: "Social media",
+};
+
+const isHttps = (v: string) => {
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" && !u.username && !u.password;
+  } catch {
+    return false;
+  }
 };
 
 export function groupSettings(settings: AdminSetting[]) {
@@ -36,6 +46,15 @@ export function parseSetting(
   if (s.type === "text") {
     if (s.maxLength !== undefined && text.length > s.maxLength)
       return { problem: `At most ${s.maxLength} characters` };
+    if (text && s.format === "digits") {
+      // People type a number as they say it: +880 1711-000000.
+      const digits = text.replace(/[\s()+-]/g, "");
+      return /^\d{8,15}$/.test(digits)
+        ? { value: digits }
+        : { problem: "8–15 digits with the country code, e.g. 8801711000000" };
+    }
+    if (text && s.format === "url" && !isHttps(text))
+      return { problem: "A full address starting with https://" };
     return { value: text };
   }
   if (!/^-?\d+(\.\d+)?$/.test(text)) return { problem: "Enter a number" };

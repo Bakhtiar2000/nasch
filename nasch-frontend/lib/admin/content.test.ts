@@ -85,7 +85,8 @@ describe("forms", () => {
   });
 
   const banner = {
-    placement: "HERO" as const,
+    placement: "HERO" as "HERO" | "PAGE",
+    pageKey: "shop",
     titleEn: "Festive",
     textEn: "",
     ctaEn: "Shop",
@@ -106,6 +107,18 @@ describe("forms", () => {
     expect(bannerSchema.safeParse({ ...banner, href: "" }).success).toBe(false);
     expect(
       bannerSchema.safeParse({ ...banner, endsAt: "2026-12-24T09:00" }).success,
+    ).toBe(false);
+  });
+
+  it("names a page only for a page banner, and needs one there", () => {
+    expect(toBannerBody(bannerSchema.parse(banner)).pageKey).toBeNull();
+    const page = { ...banner, placement: "PAGE" as const };
+    expect(toBannerBody(bannerSchema.parse(page)).pageKey).toBe("shop");
+    expect(bannerSchema.safeParse({ ...page, pageKey: "" }).success).toBe(
+      false,
+    );
+    expect(
+      bannerSchema.safeParse({ ...page, pageKey: "checkout" }).success,
     ).toBe(false);
   });
 

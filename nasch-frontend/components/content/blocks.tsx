@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { RichText } from "@/components/rich-text/rich-text";
 import type { Block } from "@/lib/content/types";
 
 /**
@@ -88,6 +89,8 @@ function BlockView({ block: b }: { block: Block }) {
           </a>
         </p>
       );
+    case "rich":
+      return <RichText doc={b.doc} />;
     case "faq":
       return (
         <details className="rounded-lg border border-biscuit bg-ivory px-4 py-3">

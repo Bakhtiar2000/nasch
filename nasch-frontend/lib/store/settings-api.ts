@@ -16,6 +16,8 @@ export interface AdminSetting {
   min?: number;
   max?: number;
   maxLength?: number;
+  /** A text setting that must be an https address or an international number. */
+  format?: "url" | "digits";
   value: SettingValue;
   defaultValue: SettingValue;
   source: "default" | "saved";

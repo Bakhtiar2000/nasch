@@ -58,6 +58,13 @@ describe("query building", () => {
     expect(q.get("pageSize")).toBe("12");
     expect(q.get("inStock")).toBe("true");
   });
+  it("carries a known shop label and drops an unknown one", () => {
+    const b = parseSearchParams({ badge: "BEST_SELLER" });
+    expect(b.badge).toBe("BEST_SELLER");
+    expect(new URLSearchParams(toApiQuery(b)).get("badge")).toBe("BEST_SELLER");
+    expect(toUrlQuery(b)).toBe("?badge=BEST_SELLER");
+    expect(parseSearchParams({ badge: "CHEAP" }).badge).toBeUndefined();
+  });
   it("builds a clean URL query, omitting defaults", () => {
     expect(toUrlQuery(parseSearchParams({}))).toBe("");
     expect(toUrlQuery(p)).toContain("page=2");

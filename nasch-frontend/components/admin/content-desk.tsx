@@ -5,6 +5,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ContentBlocks } from "@/components/content/blocks";
 import { ImageUpload } from "@/components/admin/image-upload";
+import { RichEditor } from "@/components/rich-text/rich-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -18,6 +19,7 @@ import {
   contentSchema,
   move,
   newBlock,
+  RICH_BLOCK_MAX_CHARS,
   STATE_LABEL,
   toContentBody,
   type ContentValues,
@@ -477,14 +479,30 @@ function BlockList({
   blocks: Block[];
   onChange: (b: Block[]) => void;
 }) {
-  const [adding, setAdding] = useState<BlockType>("paragraph");
+  const [adding, setAdding] = useState<BlockType>("rich");
+  // Stable keys that move with their block: rich-text editors are
+  // uncontrolled and must not swap places when blocks are reordered.
+  const [keys, setKeys] = useState(() => ({
+    list: blocks.map((_, i) => i),
+    next: blocks.length,
+  }));
+  // Every change goes through here, so the keys follow the blocks.
+  const change = (next: Block[], list: number[], fresh = 0) => {
+    setKeys((k) => ({ list, next: k.next + fresh }));
+    onChange(next);
+  };
+  // Negative fallbacks never collide with the counter.
+  const keyOf = (i: number) => keys.list[i] ?? -1 - i;
   const set = (i: number, b: Block) =>
-    onChange(blocks.map((x, j) => (j === i ? b : x)));
+    change(
+      blocks.map((x, j) => (j === i ? b : x)),
+      keys.list,
+    );
   return (
     <div className="space-y-3">
       {blocks.map((b, i) => (
         <div
-          key={i}
+          key={keyOf(i)}
           className="space-y-2 rounded-lg border border-biscuit bg-ivory p-3"
         >
           <div className="flex items-center justify-between gap-2 text-sm">
@@ -498,7 +516,9 @@ function BlockList({
                 variant="ghost"
                 aria-label={`Move block ${i + 1} up`}
                 disabled={i === 0}
-                onClick={() => onChange(move(blocks, i, -1))}
+                onClick={() =>
+                  change(move(blocks, i, -1), move(keys.list, i, -1))
+                }
               >
                 ↑
               </Button>
@@ -508,7 +528,9 @@ function BlockList({
                 variant="ghost"
                 aria-label={`Move block ${i + 1} down`}
                 disabled={i === blocks.length - 1}
-                onClick={() => onChange(move(blocks, i, 1))}
+                onClick={() =>
+                  change(move(blocks, i, 1), move(keys.list, i, 1))
+                }
               >
                 ↓
               </Button>
@@ -517,7 +539,12 @@ function BlockList({
                 size="sm"
                 variant="ghost"
                 aria-label={`Remove block ${i + 1}`}
-                onClick={() => onChange(blocks.filter((_, j) => j !== i))}
+                onClick={() =>
+                  change(
+                    blocks.filter((_, j) => j !== i),
+                    keys.list.filter((_, j) => j !== i),
+                  )
+                }
               >
                 ✕
               </Button>
@@ -544,7 +571,9 @@ function BlockList({
           size="sm"
           variant="outline"
           disabled={blocks.length >= 100}
-          onClick={() => onChange([...blocks, newBlock(adding)])}
+          onClick={() =>
+            change([...blocks, newBlock(adding)], [...keys.list, keys.next], 1)
+          }
         >
           Add block
         </Button>
@@ -564,6 +593,16 @@ function BlockFields({
 }) {
   const id = (f: string) => `b-${n}-${f}`;
   switch (b.type) {
+    case "rich":
+      return (
+        <RichEditor
+          label="Text"
+          value={b.doc}
+          onChange={(doc) => onChange({ ...b, doc })}
+          maxChars={RICH_BLOCK_MAX_CHARS}
+          hint="Headings, lists, links, colours and more. Pasted text keeps only this formatting."
+        />
+      );
     case "heading":
       return (
         <div className="flex gap-2">

@@ -1,3 +1,5 @@
+import type { ProductBadge } from "./badges";
+
 export interface ProductCard {
   id: string;
   slug: string;
@@ -11,6 +13,7 @@ export interface ProductCard {
   onSale: boolean;
   inStock: boolean;
   isFeatured: boolean;
+  badges: ProductBadge[];
   fulfilmentMode: "STOCKED" | "MADE_TO_ORDER";
 }
 

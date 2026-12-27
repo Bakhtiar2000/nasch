@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { MyWishlist } from "@/components/catalogue/my-wishlist";
 import { WithStore } from "@/components/store-provider";
+import { PageHeader } from "@/components/page-header";
 import { t } from "@/lib/messages";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -13,9 +14,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Page() {
   return (
     <main>
-      <h1 className="mb-8 font-display text-4xl font-semibold">
-        {t.saved.wishlist}
-      </h1>
+      <PageHeader
+        title={t.saved.wishlist}
+        crumbs={[{ label: t.saved.wishlist, href: "/account/wishlist" }]}
+        pageKey="account"
+      />
       <WithStore>
         <MyWishlist />
       </WithStore>

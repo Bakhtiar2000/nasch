@@ -44,11 +44,15 @@ model ContentPage {
 enum BannerPlacement {
   HERO
   PROMO
+  // The picture and line at the top of one storefront page (D-74).
+  PAGE
 }
 
 model Banner {
   id        String          @id @default(uuid())
   placement BannerPlacement
+  // PAGE banners only: which page (PAGE_BANNER_KEYS in content-rules.ts).
+  pageKey   String?
   titleBn   String?
   titleEn   String
   textBn    String?
@@ -70,14 +74,70 @@ model Banner {
   @@map("banners")
 }
 
-// The homepage's sections in order; the keys are fixed in code
-// (HOME_SECTIONS), the migration inserts them, staff reorder and switch.
+// The welcome pop-up (D-75): an offer or notice shown once to a visitor. Its
+// body is a rich-text document (rich-text.ts): typed JSON, never HTML. The
+// live one with the lowest priority wins; editing it shows it again to people
+// who closed the old version (the storefront keys "seen" on updatedAt).
+enum PopupPages {
+  HOME
+  ALL
+}
+
+enum PopupTrigger {
+  DELAY // after `triggerValue` seconds
+  SCROLL // after `triggerValue` per cent of the page
+  EXIT // when the pointer leaves the window (desktop); else after 20 s
+}
+
+enum PopupFrequency {
+  ONCE // once per visitor (per version)
+  SESSION // once per browser session
+  DAILY // at most once a day
+}
+
+model Popup {
+  id           String         @id @default(uuid())
+  // For the console list only.
+  name         String
+  title        String
+  body         Json           @default("[]")
+  imageUrl     String?
+  imageAlt     String?
+  ctaLabel     String?
+  // An internal path ("/shop") or an https address.
+  ctaHref      String?
+  // Shown with a copy button; not checked against coupons.
+  couponCode   String?
+  pages        PopupPages     @default(HOME)
+  trigger      PopupTrigger   @default(DELAY)
+  triggerValue Int            @default(3)
+  frequency    PopupFrequency @default(ONCE)
+  isActive     Boolean        @default(false)
+  startsAt     DateTime?
+  endsAt       DateTime?
+  priority     Int            @default(0)
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([isActive, priority])
+  @@map("popups")
+}
+
+// The homepage (D-81): sections in order. Each has a type (HOME_SECTION_TYPES
+// in home-sections.ts) and settings checked against that type's fields; a
+// type may appear more than once, except the hero.
 model HomeSection {
-  key       String   @id
+  id        String   @id @default(uuid())
+  type      String
   sortOrder Int
   isActive  Boolean  @default(true)
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([sortOrder])
   @@map("home_sections")
 }
 

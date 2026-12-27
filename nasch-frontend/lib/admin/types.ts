@@ -1,3 +1,4 @@
+import type { ProductBadge } from "@/lib/catalogue/badges";
 export type Locale2 = "bn" | "en";
 export type ProductStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
 
@@ -67,6 +68,7 @@ export interface AdminProductRow {
   name: string;
   status: ProductStatus;
   isFeatured: boolean;
+  badges?: ProductBadge[];
   category: string;
   image: string | null;
   variantCount: number;
@@ -108,6 +110,7 @@ export interface ProductForm {
   shelfLifeDays: string;
   trackBatches: boolean;
   isFeatured: boolean;
+  badges: ProductBadge[];
   /** English only (D-72). */
   translations: { en: ProductTranslationForm };
   variants: VariantForm[];

@@ -1,6 +1,5 @@
 import { TrackOnView } from "@/components/analytics";
 import { Suspense } from "react";
-import Link from "next/link";
 import { redirectOrNotFound } from "@/lib/content/redirect";
 import type { Metadata } from "next";
 import { ProductPurchase } from "@/components/catalogue/product-purchase";
@@ -8,7 +7,9 @@ import { ProductReviews } from "@/components/catalogue/product-reviews";
 import { RecentlyViewed } from "@/components/catalogue/recently-viewed";
 import { getProduct } from "@/lib/catalogue/server";
 import { siteConfig } from "@/site.config";
-import { breadcrumbJsonLd, jsonLdScript, canonical, ogImages } from "@/lib/seo";
+import { jsonLdScript, canonical, ogImages } from "@/lib/seo";
+import { Breadcrumbs } from "@/components/breadcrumbs";
+import { ProductBadges } from "@/components/catalogue/product-badges";
 import { t } from "@/lib/messages";
 
 export async function generateMetadata({
@@ -73,22 +74,19 @@ async function Content({ params }: PageProps<"/product/[slug]">) {
         product={p}
         header={
           <>
-            <nav
-              aria-label={t.shop.breadcrumb}
-              className="mb-4 flex flex-wrap items-center gap-1.5 text-sm text-cocoa/70"
-            >
-              <Link href="/shop" className="link-draw">
-                {t.shop.all}
-              </Link>
-              {trail.map((b) => (
-                <span key={b.slug} className="flex items-center gap-1.5">
-                  <span aria-hidden>/</span>
-                  <Link href={`/category/${b.slug}`} className="link-draw">
-                    {b.name}
-                  </Link>
-                </span>
-              ))}
-            </nav>
+            <Breadcrumbs
+              jsonLd
+              className="mb-4"
+              items={[
+                { label: t.shop.all, href: "/shop" },
+                ...trail.map((c) => ({
+                  label: c.name,
+                  href: `/category/${c.slug}`,
+                })),
+                { label: p.name, href: `/product/${slug}` },
+              ]}
+            />
+            <ProductBadges badges={p.badges} size="md" className="mb-3" />
             <h1 className="text-balance font-display text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">
               {p.name}
             </h1>
@@ -151,21 +149,6 @@ async function Content({ params }: PageProps<"/product/[slug]">) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: jsonLdScript(jsonLd),
-        }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: jsonLdScript(
-            breadcrumbJsonLd([
-              { name: t.shop.all, path: "/shop" },
-              ...trail.map((b) => ({
-                name: b.name,
-                path: `/category/${b.slug}`,
-              })),
-              { name: p.name, path: `/product/${slug}` },
-            ]),
-          ),
         }}
       />
     </main>

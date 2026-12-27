@@ -1,7 +1,6 @@
 /**
  * Cocoa flurry: chocolate shavings fall, pile up along the bottom of the
- * window, then two truffles roll through the pile like snowballs, stack up,
- * catch a white-chocolate head and dress up as a little snowman who waves.
+ * window, rest there a moment, then melt away.
  *
  * A self-contained canvas toy. It draws only; it never reads the page, and it
  * removes nothing but its own frames. Loaded on demand (cocoa-flurry.tsx).
@@ -9,8 +8,6 @@
 import { siteConfig } from "@/site.config";
 
 export interface FlurryCallbacks {
-  /** The snowman is dressed: where the top of his hat is, in CSS pixels. */
-  onGreet(at: { x: number; y: number }): void;
   /** Everything has melted away; the canvas can go. */
   onDone(): void;
 }
@@ -36,17 +33,6 @@ interface Speck {
   r: number;
   color: string;
 }
-interface Ball {
-  x: number;
-  y: number;
-  r: number;
-  angle: number;
-  color: string;
-  light: string;
-  dust: string;
-  squash: number;
-}
-
 // ── colours, all from the brand palette ────────────────────────────────────
 function hex(c: string): [number, number, number] {
   const n = parseInt(c.slice(1), 16);
@@ -69,7 +55,6 @@ const PAL = {
   gold: mix(C.gold, "#000000", 0),
   goldDark: mix(C.gold, C.cocoa, 0.35),
   burgundy: mix(C.burgundy, "#000000", 0),
-  orange: mix(C.caramel, C.gold, 0.4),
 };
 const PIECE_COLORS = [
   PAL.dark,
@@ -86,17 +71,30 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const ease = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 3;
 
 // ── timings (seconds) ──────────────────────────────────────────────────────
-const FALL = 10;
+/** How long it rains for a pull of strength p (0..1): a tug 6 s, a full pull 14 s. */
+const fallFor = (p: number) => 6 + 8 * p;
+const MAX_FALL = 24;
 const BIN = 4;
 
+export interface FlurryHandle {
+  stop(): void;
+  /** Heavier and longer rain while it is still falling; false once it has stopped falling. */
+  boost(strength: number): boolean;
+}
+
+/**
+ * `intensity` is how hard the rope was pulled, 0..1 (the default is the
+ * classic shower): it sets how thick and how long the chocolate falls.
+ */
 export function runFlurry(
   canvas: HTMLCanvasElement,
   cb: FlurryCallbacks,
-): { stop(): void } {
+  opts: { intensity?: number } = {},
+): FlurryHandle {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     cb.onDone();
-    return { stop() {} };
+    return { stop() {}, boost: () => false };
   }
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const W = window.innerWidth;
@@ -114,64 +112,14 @@ export function runFlurry(
   const pieces: Piece[] = [];
   const specks: Speck[] = [];
   let spawnDebt = 0;
+  let power = clamp(opts.intensity ?? 0.5, 0.1, 1);
+  let fallEnd = fallFor(power);
 
-  // The snowman stands on the right, clear of most content.
-  const x0 = clamp(W * (small ? 0.72 : 0.84), 80, W - 70);
-  const R1 = small ? 32 : 48;
-  const R2 = R1 * 0.74;
-  const R3 = R1 * 0.54;
-  const bottom: Ball = {
-    x: -20,
-    y: H,
-    r: 6,
-    angle: 0,
-    color: PAL.dark,
-    light: PAL.cocoa,
-    dust: PAL.milk,
-    squash: 0,
-  };
-  const middle: Ball = {
-    x: W + 20,
-    y: H,
-    r: 6,
-    angle: 0,
-    color: PAL.milk,
-    light: PAL.caramel,
-    dust: PAL.dark,
-    squash: 0,
-  };
-  const head: Ball = {
-    x: x0,
-    y: -40,
-    r: R3,
-    angle: 0,
-    color: PAL.white,
-    light: PAL.whiteLight,
-    dust: PAL.caramel,
-    squash: 0,
-  };
-  let headVy = 0;
-  let headBounced = 0;
-  let massLeft = 0;
-  let massRight = 0;
-  let absorbedLeft = 0;
-  let absorbedRight = 0;
-
-  type Phase =
-    | "fall"
-    | "settle"
-    | "roll1"
-    | "roll2"
-    | "hop"
-    | "drop"
-    | "dress"
-    | "wave"
-    | "melt";
+  type Phase = "fall" | "settle" | "rest" | "melt";
   let phase: Phase = "fall";
   let t = 0; // seconds in this run
   let pt = 0; // seconds in this phase
   let alpha = 1;
-  let greeted = false;
   let raf = 0;
   let last = performance.now();
   let stopped = false;
@@ -208,32 +156,6 @@ export function runFlurry(
       }
   };
   const heapAt = (x: number) => heap[clamp(Math.floor(x / BIN), 0, n - 1)];
-  const massBetween = (a: number, b: number) => {
-    let m = 0;
-    for (
-      let i = Math.max(0, Math.floor(a / BIN));
-      i < Math.min(n, Math.ceil(b / BIN));
-      i++
-    )
-      m += heap[i];
-    return m;
-  };
-  /** A rolling ball eats the pile under its front edge. */
-  const absorb = (from: number, to: number) => {
-    let m = 0;
-    for (
-      let i = Math.max(0, Math.floor(from / BIN));
-      i < Math.min(n, Math.ceil(to / BIN));
-      i++
-    ) {
-      m += heap[i];
-      heap[i] = 0;
-    }
-    for (let k = specks.length - 1; k >= 0; k--)
-      if (specks[k].x >= from && specks[k].x < to) specks.splice(k, 1);
-    return m;
-  };
-
   // ── falling pieces ───────────────────────────────────────────────────────
   const spawn = () => {
     const kinds: Kind[] = [
@@ -342,187 +264,6 @@ export function runFlurry(
     }
   };
 
-  const drawBall = (b: Ball) => {
-    if (b.r < 1) return;
-    ctx.save();
-    ctx.translate(b.x, b.y);
-    ctx.scale(1 + b.squash, 1 - b.squash);
-    const g = ctx.createRadialGradient(
-      -b.r * 0.35,
-      -b.r * 0.4,
-      b.r * 0.1,
-      0,
-      0,
-      b.r,
-    );
-    g.addColorStop(0, b.light);
-    g.addColorStop(0.55, b.color);
-    g.addColorStop(1, mix(C.cocoa, "#000000", 0.45));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, b.r, 0, Math.PI * 2);
-    ctx.fill();
-    // Dusting that turns with the ball, so you can see it roll.
-    ctx.rotate(b.angle);
-    ctx.fillStyle = b.dust;
-    for (let k = 0; k < 9; k++) {
-      const a = k * 2.39996;
-      const d = b.r * (0.25 + ((k * 37) % 60) / 100);
-      ctx.globalAlpha = 0.55;
-      ctx.beginPath();
-      ctx.arc(
-        Math.cos(a) * d,
-        Math.sin(a) * d,
-        Math.max(0.8, b.r * 0.045),
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    }
-    ctx.restore();
-  };
-
-  /** Face, buttons, arms, scarf and hat; each part pops in on its own beat. */
-  const drawDress = (k: number, wave: number) => {
-    const pop = (start: number) => ease((k - start) / 0.25);
-    const hx = head.x;
-    const hy = head.y;
-    const r = head.r;
-    // Arms: wafer sticks out of the middle truffle.
-    const arms = pop(0.6);
-    if (arms > 0) {
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.strokeStyle = PAL.caramel;
-      ctx.lineWidth = small ? 3 : 4;
-      const my = middle.y - middle.r * 0.15;
-      const len = middle.r * 1.15 * arms;
-      // Left arm rests; right arm waves.
-      ctx.beginPath();
-      ctx.moveTo(middle.x - middle.r * 0.8, my);
-      ctx.lineTo(
-        middle.x - middle.r * 0.8 - len * Math.cos(0.5),
-        my - len * Math.sin(0.5) * 0.6,
-      );
-      ctx.stroke();
-      const a = -0.9 + Math.sin(wave * 7) * 0.45;
-      ctx.beginPath();
-      ctx.moveTo(middle.x + middle.r * 0.8, my);
-      ctx.lineTo(
-        middle.x + middle.r * 0.8 + len * Math.cos(a),
-        my + len * Math.sin(a),
-      );
-      ctx.stroke();
-      ctx.restore();
-    }
-    // Buttons: gold-foil dots.
-    const buttons = pop(0.4);
-    if (buttons > 0) {
-      ctx.fillStyle = PAL.gold;
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.arc(
-          middle.x,
-          middle.y - middle.r * 0.4 + i * middle.r * 0.4,
-          middle.r * 0.09 * buttons,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-    }
-    // Eyes and a smile of chocolate chips.
-    const face = pop(0);
-    if (face > 0) {
-      ctx.fillStyle = PAL.dark;
-      for (const sx of [-1, 1]) {
-        ctx.beginPath();
-        ctx.arc(
-          hx + sx * r * 0.32,
-          hy - r * 0.15,
-          r * 0.1 * face,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-      for (let i = 0; i < 5; i++) {
-        const a = Math.PI * (0.3 + i * 0.1);
-        ctx.beginPath();
-        ctx.arc(
-          hx + Math.cos(a) * r * 0.5,
-          hy + Math.sin(a) * r * 0.42,
-          r * 0.045 * face,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-    }
-    // Nose: a sliver of candied orange peel.
-    const nose = pop(0.2);
-    if (nose > 0) {
-      ctx.fillStyle = PAL.orange;
-      ctx.beginPath();
-      ctx.moveTo(hx, hy - r * 0.04);
-      ctx.lineTo(hx + r * 0.62 * nose, hy + r * 0.06);
-      ctx.lineTo(hx, hy + r * 0.16);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // Scarf in burgundy, its tail swinging.
-    const scarf = pop(0.8);
-    if (scarf > 0) {
-      const sy = hy + r * 0.85;
-      ctx.fillStyle = PAL.burgundy;
-      ctx.beginPath();
-      ctx.roundRect(
-        hx - r * 0.95 * scarf,
-        sy - r * 0.18,
-        r * 1.9 * scarf,
-        r * 0.36,
-        r * 0.18,
-      );
-      ctx.fill();
-      ctx.save();
-      ctx.translate(hx + r * 0.45, sy);
-      ctx.rotate(0.15 + Math.sin(wave * 3) * 0.12);
-      ctx.beginPath();
-      ctx.roundRect(-r * 0.15, 0, r * 0.3, r * 0.95 * scarf, r * 0.1);
-      ctx.fill();
-      ctx.restore();
-    }
-    // Hat: a fluted gold praline cup, dropped on at a jaunty angle.
-    const hat = pop(1.05);
-    if (hat > 0) {
-      ctx.save();
-      const fall = (1 - hat) * 60;
-      ctx.translate(hx + r * 0.05, hy - r * 0.78 - fall);
-      ctx.rotate(-0.16);
-      const w = r * 1.25;
-      const h = r * 0.85;
-      ctx.fillStyle = PAL.gold;
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.62, 0);
-      ctx.lineTo(w * 0.62, 0);
-      ctx.lineTo(w * 0.42, -h);
-      ctx.lineTo(-w * 0.42, -h);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = PAL.goldDark;
-      ctx.lineWidth = 1;
-      for (let i = -3; i <= 3; i++) {
-        ctx.beginPath();
-        ctx.moveTo((i / 3) * w * 0.6, 0);
-        ctx.lineTo((i / 3) * w * 0.4, -h);
-        ctx.stroke();
-      }
-      ctx.fillStyle = PAL.goldDark;
-      ctx.fillRect(-w * 0.7, -2, w * 1.4, 4);
-      ctx.restore();
-    }
-  };
-
   // ── the loop ─────────────────────────────────────────────────────────────
   const frame = (now: number) => {
     if (stopped) return;
@@ -533,13 +274,16 @@ export function runFlurry(
 
     if (phase === "fall") {
       const rate =
-        (small ? 26 : 46) * ease(t / 2) * (1 - ease((t - FALL + 2) / 2) * 0.8);
+        (small ? 26 : 46) *
+        (0.3 + 1.4 * power) *
+        ease(t / 2) *
+        (1 - ease((t - fallEnd + 2) / 2) * 0.8);
       spawnDebt += rate * dt;
-      while (spawnDebt >= 1 && pieces.length < 320) {
+      while (spawnDebt >= 1 && pieces.length < 260 + 260 * power) {
         spawn();
         spawnDebt -= 1;
       }
-      if (t > FALL) go("settle");
+      if (t > fallEnd) go("settle");
     }
 
     for (let i = pieces.length - 1; i >= 0; i--) {
@@ -557,98 +301,15 @@ export function runFlurry(
 
     if (phase === "settle" && (pieces.length === 0 || pt > 4)) {
       pieces.length = 0;
-      massLeft = Math.max(1, massBetween(0, x0));
-      massRight = Math.max(1, massBetween(x0, W));
-      bottom.y = H - bottom.r;
-      go("roll1");
+      go("rest");
     }
-
-    if (phase === "roll1") {
-      // Roll in from the left, gathering the pile up to the snowman's spot.
-      const speed = clamp(W / 3.2, 160, 520);
-      const step = Math.min(speed * dt, x0 - bottom.x);
-      bottom.x += step;
-      absorbedLeft += absorb(0, bottom.x + bottom.r * 0.6);
-      bottom.r = 6 + (R1 - 6) * clamp(absorbedLeft / massLeft, 0, 1) ** 0.6;
-      bottom.angle += step / bottom.r;
-      bottom.y = H - bottom.r;
-      if (bottom.x >= x0 - 0.5) {
-        bottom.r = R1;
-        bottom.y = H - R1;
-        middle.y = H - middle.r;
-        go("roll2");
-      }
-    }
-
-    if (phase === "roll2") {
-      // The second rolls in from the right and stops beside the first.
-      const stopAt = x0 + R1 + R2 + 2;
-      const speed = clamp(W / 4, 140, 420);
-      const step = Math.min(speed * dt, middle.x - stopAt);
-      middle.x -= step;
-      absorbedRight += absorb(middle.x - middle.r * 0.6, W + 40);
-      middle.r = 6 + (R2 - 6) * clamp(absorbedRight / massRight, 0, 1) ** 0.6;
-      middle.angle -= step / middle.r;
-      middle.y = H - middle.r;
-      if (middle.x <= stopAt + 0.5) {
-        middle.r = R2;
-        // Whatever crumbs are left melt into the floor.
-        absorb(0, W + 40);
-        go("hop");
-      }
-    }
-
-    if (phase === "hop") {
-      // A hop up onto the first truffle.
-      const k = ease(pt / 0.55);
-      const fromX = x0 + R1 + R2 + 2;
-      const fromY = H - R2;
-      const toY = H - R1 * 2 - R2 + R1 * 0.22;
-      middle.x = fromX + (x0 - fromX) * k;
-      middle.y = fromY + (toY - fromY) * k - Math.sin(Math.PI * k) * R1 * 1.1;
-      middle.angle -= dt * 6 * (1 - k);
-      if (pt >= 0.55) {
-        middle.x = x0;
-        middle.y = toY;
-        head.y = -R3 * 2;
-        headVy = 0;
-        go("drop");
-      }
-    }
-
-    if (phase === "drop") {
-      // The head falls from the sky and lands with a soft squash.
-      const rest = middle.y - middle.r - head.r + R2 * 0.2;
-      headVy += 2200 * dt;
-      head.y += headVy * dt;
-      if (head.y >= rest) {
-        head.y = rest;
-        if (headBounced < 1 && headVy > 300) {
-          headVy = -headVy * 0.28;
-          head.squash = 0.18;
-          headBounced++;
-        } else {
-          headVy = 0;
-          go("dress");
-        }
-      }
-    }
-    head.squash *= 0.86;
-
-    if (phase === "dress" && pt > 1.4) {
-      go("wave");
-      if (!greeted) {
-        greeted = true;
-        cb.onGreet({ x: head.x, y: head.y - head.r * 1.9 });
-      }
-    }
-    if (phase === "wave" && pt > 6.5) go("melt");
+    if (phase === "rest" && pt > 1.6) go("melt");
     if (phase === "melt") {
-      alpha = 1 - ease(pt / 1.4);
-      bottom.y += dt * 30;
-      middle.y += dt * 30;
-      head.y += dt * 30;
-      if (pt > 1.4) {
+      // The pile sinks into the floor as it fades.
+      const k = ease(pt / 2.2);
+      alpha = 1 - k;
+      for (let i = 0; i < n; i++) heap[i] *= 1 - dt * 1.2;
+      if (pt > 2.2) {
         stopped = true;
         ctx.clearRect(0, 0, W, H);
         cb.onDone();
@@ -662,25 +323,6 @@ export function runFlurry(
     for (const p of pieces) drawPiece(p);
     ctx.globalAlpha = alpha;
     drawHeap();
-    const built =
-      phase === "drop" ||
-      phase === "dress" ||
-      phase === "wave" ||
-      phase === "melt";
-    if (phase !== "fall" && phase !== "settle") {
-      // A soft shadow under the snowman.
-      ctx.fillStyle = "rgba(0,0,0,0.18)";
-      ctx.beginPath();
-      ctx.ellipse(bottom.x, H - 1, bottom.r * 1.1, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      drawBall(bottom);
-      drawBall(middle);
-      if (built) drawBall(head);
-    }
-    if (phase === "dress" || phase === "wave" || phase === "melt") {
-      const k = phase === "dress" ? pt : 2;
-      drawDress(k, t);
-    }
     ctx.globalAlpha = 1;
     raf = requestAnimationFrame(frame);
   };
@@ -691,6 +333,13 @@ export function runFlurry(
       stopped = true;
       cancelAnimationFrame(raf);
       ctx.clearRect(0, 0, W, H);
+    },
+    boost(strength: number) {
+      if (stopped || phase !== "fall") return false;
+      const s = clamp(strength, 0.1, 1);
+      power = Math.min(1.6, power + s * 0.7);
+      fallEnd = Math.min(MAX_FALL, Math.max(fallEnd, t + fallFor(s)));
+      return true;
     },
   };
 }

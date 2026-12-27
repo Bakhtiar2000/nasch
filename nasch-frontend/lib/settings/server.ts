@@ -2,26 +2,46 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { get } from "../catalogue/server";
 import type { StoreContact } from "../seo";
+import {
+  socialLinks,
+  whatsApp,
+  type SocialLink,
+  type WhatsApp,
+} from "../social";
 
 /**
  * The store's public settings (`GET /settings/public`), cached like other
  * public reads. A setting that is switched off arrives as null. When the API
  * cannot answer, the page renders without them rather than failing.
  */
-export async function getStoreContact(): Promise<StoreContact> {
+async function publicSettings(): Promise<Record<string, unknown>> {
   "use cache";
   cacheLife("minutes");
   cacheTag("settings");
   try {
-    const r = await get<Record<string, unknown>>("/settings/public");
-    const text = (k: string) =>
-      typeof r?.data?.[k] === "string" ? (r.data[k] as string) : null;
-    return {
-      name: text("store.name"),
-      supportPhone: text("store.supportPhone"),
-      supportEmail: text("store.supportEmail"),
-    };
+    return (await get<Record<string, unknown>>("/settings/public"))?.data ?? {};
   } catch {
     return {};
   }
+}
+
+export async function getStoreContact(): Promise<StoreContact> {
+  const r = await publicSettings();
+  const text = (k: string) =>
+    typeof r[k] === "string" ? (r[k] as string) : null;
+  return {
+    name: text("store.name"),
+    supportPhone: text("store.supportPhone"),
+    supportEmail: text("store.supportEmail"),
+  };
+}
+
+/** Social profiles staff set (D-77), in display order. */
+export async function getSocialLinks(): Promise<SocialLink[]> {
+  return socialLinks(await publicSettings());
+}
+
+/** The WhatsApp chat, when a number is set. */
+export async function getWhatsApp(): Promise<WhatsApp | null> {
+  return whatsApp(await publicSettings());
 }

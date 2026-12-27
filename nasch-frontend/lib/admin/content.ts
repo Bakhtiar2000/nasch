@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { Block, BlockType } from "@/lib/content/types";
+import {
+  PAGE_BANNER_KEYS,
+  type Block,
+  type BlockType,
+} from "@/lib/content/types";
+import { charCount, isEmptyDoc } from "@/lib/rich-text";
 import { fromDhakaInput } from "./campaigns";
 
 /**
@@ -16,7 +21,11 @@ export const STATE_LABEL: Record<ContentState, string> = {
   LIVE: "Live",
 };
 
+/** Same limit as the API (RICH_BLOCK_MAX_CHARS). */
+export const RICH_BLOCK_MAX_CHARS = 20_000;
+
 export const BLOCK_LABEL: Record<BlockType, string> = {
+  rich: "Rich text",
   heading: "Heading",
   paragraph: "Paragraph",
   list: "List",
@@ -43,6 +52,8 @@ export function newBlock(type: BlockType): Block {
       return { type, label: "", href: "" };
     case "faq":
       return { type, question: "", answer: "" };
+    case "rich":
+      return { type, doc: [] };
   }
 }
 
@@ -91,6 +102,11 @@ export function blockProblem(b: Block): string | null {
       return blank(b.question) || blank(b.answer)
         ? "Write the question and its answer"
         : null;
+    case "rich":
+      if (isEmptyDoc(b.doc)) return "Write something or remove the block";
+      return charCount(b.doc) > RICH_BLOCK_MAX_CHARS
+        ? `Keep it to ${RICH_BLOCK_MAX_CHARS.toLocaleString("en")} characters`
+        : null;
   }
 }
 
@@ -137,7 +153,9 @@ export function toContentBody(v: ContentValues, blocksEn: Block[]) {
 
 export const bannerSchema = z
   .object({
-    placement: z.enum(["HERO", "PROMO"]),
+    placement: z.enum(["HERO", "PROMO", "PAGE"]),
+    /** Which page, for a banner at the top of a page (D-74). */
+    pageKey: z.string(),
     titleEn: z.string().trim().min(1, "Give it a title").max(120),
     textEn: z.string().trim().max(300),
     ctaEn: z.string().trim().max(40),
@@ -169,12 +187,23 @@ export const bannerSchema = z
         path: ["href"],
         message: "A button needs an address",
       });
+    if (
+      v.placement === "PAGE" &&
+      !(PAGE_BANNER_KEYS as readonly string[]).includes(v.pageKey)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["pageKey"],
+        message: "Choose the page it shows on",
+      });
   });
 export type BannerValues = z.input<typeof bannerSchema>;
 
 export function toBannerBody(v: z.output<typeof bannerSchema>) {
   return {
     ...v,
+    // Only a page banner names a page.
+    pageKey: v.placement === "PAGE" ? v.pageKey : null,
     startsAt: fromDhakaInput(v.startsAt),
     endsAt: fromDhakaInput(v.endsAt),
   };

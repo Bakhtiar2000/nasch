@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import type { Messages } from "@/lib/messages";
 import type { ProductCard as Card } from "@/lib/catalogue/types";
 import { siteConfig } from "@/site.config";
+import { ProductBadges } from "./product-badges";
 import { ProductImage, type ImageLoad } from "./product-image";
 import { Price } from "./price";
 
@@ -49,13 +50,18 @@ export function ProductCard({
             photo
           )}
           <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-            {p.onSale ? (
-              <span className="rounded-full bg-burgundy px-2.5 py-1 text-[0.7rem] font-semibold uppercase tracking-wider text-ivory shadow-soft">
-                {t.shop.sale}
-              </span>
-            ) : (
-              <span />
-            )}
+            <div className="flex flex-col items-start gap-1.5">
+              {p.onSale ? (
+                <span className="badge-shine rounded-full bg-burgundy px-2.5 py-1 text-[0.7rem] font-semibold uppercase tracking-wider text-ivory shadow-soft">
+                  {t.shop.sale}
+                </span>
+              ) : null}
+              <ProductBadges
+                badges={p.badges}
+                max={p.onSale ? 1 : 2}
+                className="flex-col items-start"
+              />
+            </div>
             <span
               aria-hidden
               className="flex size-9 translate-y-1 items-center justify-center rounded-full bg-ivory/90 text-cocoa opacity-0 shadow-soft backdrop-blur transition-all duration-500 ease-soft group-hover:translate-y-0 group-hover:opacity-100"

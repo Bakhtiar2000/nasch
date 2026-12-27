@@ -1,3 +1,5 @@
+import { siteConfig } from "@/site.config";
+
 /**
  * The public origin of the storefront, for absolute URLs in canonical links,
  * Open Graph, JSON-LD and the sitemap. Server-side only (SITE_URL).
@@ -59,7 +61,7 @@ export function organizationJsonLd(store: StoreContact) {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: filled(store.name) ?? "NASCH",
+    name: filled(store.name) ?? siteConfig.brand.name,
     url: absolute("/"),
     ...(telephone || email
       ? {
@@ -85,7 +87,7 @@ export const DEFAULT_OG_IMAGE = {
   url: "/opengraph-image",
   width: 1200,
   height: 630,
-  alt: "NASCH: a little bite of delight",
+  alt: `${siteConfig.brand.name}: a little bite of delight`,
 };
 
 export const ogImages = (src: string | null | undefined) =>

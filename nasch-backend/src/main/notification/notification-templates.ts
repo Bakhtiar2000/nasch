@@ -40,16 +40,17 @@ const LINES: Record<Template, (d: OrderMessageData) => string> = {
   ORDER_PLACED: (d) =>
     `Thank you, ${d.name}! We received your order ${d.orderNumber} (total ${money(d.total)}, cash on delivery). We will contact you shortly to confirm it.`,
   ORDER_CONFIRMED: (d) =>
-    `Your NASCH order ${d.orderNumber} is confirmed. We are getting it ready.`,
-  ORDER_SHIPPED: (d) => `Your NASCH order ${d.orderNumber} is on its way.`,
+    `Your Nasch Chocolate order ${d.orderNumber} is confirmed. We are getting it ready.`,
+  ORDER_SHIPPED: (d) =>
+    `Your Nasch Chocolate order ${d.orderNumber} is on its way.`,
   ORDER_OUT_FOR_DELIVERY: (d) =>
-    `Your NASCH order ${d.orderNumber} is out for delivery today. Please keep your phone nearby.`,
+    `Your Nasch Chocolate order ${d.orderNumber} is out for delivery today. Please keep your phone nearby.`,
   ORDER_DELIVERED: (d) =>
-    `Your NASCH order ${d.orderNumber} was delivered. We hope you enjoy every bite!`,
+    `Your Nasch Chocolate order ${d.orderNumber} was delivered. We hope you enjoy every bite!`,
   ORDER_CANCELLED: (d) =>
-    `Your NASCH order ${d.orderNumber} was cancelled.${d.reason ? ` Reason: ${d.reason}` : ''}`,
+    `Your Nasch Chocolate order ${d.orderNumber} was cancelled.${d.reason ? ` Reason: ${d.reason}` : ''}`,
   ORDER_REJECTED: (d) =>
-    `Sorry, we could not accept your NASCH order ${d.orderNumber}.${d.reason ? ` ${d.reason}` : ''}`,
+    `Sorry, we could not accept your Nasch Chocolate order ${d.orderNumber}.${d.reason ? ` ${d.reason}` : ''}`,
 };
 
 /** A back-in-stock alert: the customer asked for it, so it is not promotional. */
@@ -92,8 +93,8 @@ export const NEWSLETTER_CONFIRM = 'NEWSLETTER_CONFIRM';
 
 function confirmMessage(d: ConfirmMessageData) {
   return {
-    subject: 'Confirm your NASCH newsletter',
-    text: `Confirm that you would like news and offers from NASCH by opening this link. If you did not ask for this, do nothing; the link works for 48 hours.\n${d.link}`,
+    subject: 'Confirm your Nasch Chocolate newsletter',
+    text: `Confirm that you would like news and offers from Nasch Chocolate by opening this link. If you did not ask for this, do nothing; the link works for 48 hours.\n${d.link}`,
   };
 }
 
@@ -127,7 +128,7 @@ function renderOrderMessage(
   const t = template as Template;
   const link = data.link ? `\nView your order: ${data.link}` : '';
   return {
-    subject: `NASCH order ${data.orderNumber}`,
+    subject: `Nasch Chocolate order ${data.orderNumber}`,
     text: LINES[t](data) + link,
   };
 }

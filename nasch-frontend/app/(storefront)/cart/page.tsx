@@ -1,6 +1,7 @@
 import { TrackOnView } from "@/components/analytics";
 import type { Metadata } from "next";
 import { CartView } from "@/components/cart/cart-view";
+import { PageHeader } from "@/components/page-header";
 import { WithStore } from "@/components/store-provider";
 import { t } from "@/lib/messages";
 
@@ -14,9 +15,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Page() {
   return (
     <main>
-      <h1 className="mb-8 font-display text-4xl font-semibold">
-        {t.cart.title}
-      </h1>
+      <PageHeader
+        title={t.cart.title}
+        crumbs={[{ label: t.nav.cart, href: "/cart" }]}
+        pageKey="cart"
+      />
       <TrackOnView name="view_cart" />
       <WithStore>
         <CartView />

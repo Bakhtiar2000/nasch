@@ -5,10 +5,8 @@ import {
   MAX_MENU_ITEMS,
   contentState,
   hrefProblem,
-  HOME_SECTIONS,
   normalizePath,
   redirectProblem,
-  sectionsProblem,
   isReservedSlug,
 } from './content-rules';
 
@@ -120,15 +118,6 @@ describe('states', () => {
     expect(at()).toBe('LIVE');
     expect(at('2026-12-24T00:00:00Z')).toBe('SCHEDULED');
     expect(at(undefined, '2026-12-23T00:00:00Z')).toBe('ENDED');
-  });
-});
-
-describe('homepage sections', () => {
-  it('needs every section exactly once', () => {
-    expect(sectionsProblem([...HOME_SECTIONS].reverse())).toBeNull();
-    expect(sectionsProblem(['hero'])).toBe('Every section must be listed');
-    expect(sectionsProblem([...HOME_SECTIONS, 'hero'])).toMatch(/twice/);
-    expect(sectionsProblem(['banner'])).toMatch(/Unknown/);
   });
 });
 

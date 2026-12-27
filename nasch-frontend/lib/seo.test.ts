@@ -6,6 +6,7 @@ import {
   ogImages,
   organizationJsonLd,
 } from "./seo";
+import { siteConfig } from "@/site.config";
 
 describe("canonical", () => {
   it("is the bare path, one language, no alternates", () => {
@@ -45,7 +46,7 @@ describe("organizationJsonLd", () => {
     ).toEqual({
       "@context": "https://schema.org",
       "@type": "Organization",
-      name: "NASCH",
+      name: siteConfig.brand.name,
       url: "http://localhost:3000/",
     });
     const o = organizationJsonLd({

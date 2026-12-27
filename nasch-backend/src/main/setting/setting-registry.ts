@@ -28,6 +28,8 @@ interface TextSetting extends Base {
   type: 'text';
   maxLength: number;
   default: string;
+  /** A non-empty value must be an https address, or digits only. */
+  format?: 'url' | 'digits';
 }
 export type SettingDefinition = NumberSetting | BooleanSetting | TextSetting;
 export type SettingValue = number | boolean | string;
@@ -236,7 +238,7 @@ export const SETTING_REGISTRY = {
     label: 'Store name',
     description: 'Shown in emails, invoices and the footer.',
     maxLength: 60,
-    default: 'NASCH',
+    default: 'Nasch Chocolate',
     isPublic: true,
   },
   'store.supportPhone': {
@@ -259,9 +261,66 @@ export const SETTING_REGISTRY = {
     type: 'text',
     label: 'WhatsApp number',
     description:
-      'International format, digits only. Used for "chat with us" links.',
+      'International format, digits only (8801…). Shows the WhatsApp chat button on every shop page.',
     maxLength: 20,
     default: '',
+    format: 'digits',
+    isPublic: true,
+  },
+  'store.whatsappMessage': {
+    type: 'text',
+    label: 'WhatsApp first message',
+    description:
+      'Written for the customer when they open the chat; they can change it before sending.',
+    maxLength: 160,
+    default: 'Hello! I have a question about your chocolates.',
+    isPublic: true,
+  },
+  // Social profiles (D-77): each one set shows its icon in the footer and on
+  // the contact pages. Leave empty to hide it.
+  'social.facebook': {
+    type: 'text',
+    label: 'Facebook page',
+    description: 'The full https:// address of the page.',
+    maxLength: 200,
+    default: '',
+    format: 'url',
+    isPublic: true,
+  },
+  'social.instagram': {
+    type: 'text',
+    label: 'Instagram',
+    description: 'The full https:// address of the profile.',
+    maxLength: 200,
+    default: '',
+    format: 'url',
+    isPublic: true,
+  },
+  'social.tiktok': {
+    type: 'text',
+    label: 'TikTok',
+    description: 'The full https:// address of the profile.',
+    maxLength: 200,
+    default: '',
+    format: 'url',
+    isPublic: true,
+  },
+  'social.youtube': {
+    type: 'text',
+    label: 'YouTube',
+    description: 'The full https:// address of the channel.',
+    maxLength: 200,
+    default: '',
+    format: 'url',
+    isPublic: true,
+  },
+  'social.x': {
+    type: 'text',
+    label: 'X (Twitter)',
+    description: 'The full https:// address of the profile.',
+    maxLength: 200,
+    default: '',
+    format: 'url',
     isPublic: true,
   },
   'auth.requireStaffTwoFactor': {
@@ -313,6 +372,15 @@ export function deploymentDefault(
   return { value: def.integer ? Math.round(parsed) : parsed, enabled: true };
 }
 
+const isHttps = (v: string) => {
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+};
+
 /** A sentence saying why `value` is not acceptable, or null when it is. */
 export function validateSettingValue(
   key: SettingKey,
@@ -340,6 +408,12 @@ export function validateSettingValue(
       // eslint-disable-next-line no-control-regex
       if (/[<>\u0000-\u001f]/.test(value))
         return `${def.label} cannot contain markup or control characters`;
+      if (value !== '' && 'format' in def) {
+        if (def.format === 'digits' && !/^\d{8,15}$/.test(value))
+          return `${def.label} must be 8–15 digits, in international format`;
+        if (def.format === 'url' && !isHttps(value))
+          return `${def.label} must be a full https:// address`;
+      }
       return null;
   }
 }

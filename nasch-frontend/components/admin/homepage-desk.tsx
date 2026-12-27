@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { HomeSectionsDesk } from "@/components/admin/home-sections-desk";
 import { ImageUpload } from "@/components/admin/image-upload";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,35 +13,23 @@ import { Select } from "@/components/ui/select";
 import { toDhakaInput } from "@/lib/admin/campaigns";
 import {
   bannerSchema,
-  move,
   toBannerBody,
   type BannerValues,
 } from "@/lib/admin/content";
+import {
+  PAGE_BANNER_KEYS,
+  PAGE_BANNER_LABEL,
+  type PageBannerKey,
+} from "@/lib/content/types";
 import { formatDhakaDateTime } from "@/lib/format";
 import { apiMessage } from "@/lib/store/base-api";
 import {
   useBannersQuery,
   useDeleteBannerMutation,
-  useHomeSectionsQuery,
   useSaveBannerMutation,
-  useSaveHomeSectionsMutation,
   type Banner,
   type BannerState,
-  type HomeSection,
 } from "@/lib/store/content-api";
-import { siteConfig } from "@/site.config";
-
-const SECTION_LABEL: Record<string, string> = {
-  hero: "Hero (the first live hero banner, else the standard one)",
-  promos: "Offer banners (up to three live ones)",
-  categories: siteConfig.catalogue.categories
-    ? "Shop by category"
-    : "Shop by category (not shown while the shop has one category)",
-  featured: "Favourites (featured products)",
-  collections: "Collections",
-  posts: "From our journal (three newest posts)",
-  newsletter: "Newsletter sign-up",
-};
 
 const BANNER_STATE: Record<BannerState, string> = {
   LIVE: "Showing",
@@ -49,141 +38,14 @@ const BANNER_STATE: Record<BannerState, string> = {
   ENDED: "Ended",
 };
 
-/** The homepage: which sections, in what order, and the banners it shows (M-45). */
+/** The homepage: its sections in order (D-81) and the banners they show (M-45). */
 export function HomepageDesk() {
   return (
     <div className="space-y-10">
       <h1 className="font-display text-3xl font-semibold">Homepage</h1>
-      <Sections />
+      <HomeSectionsDesk />
       <Banners />
     </div>
-  );
-}
-
-type Msg = { ok: boolean; text: string } | null;
-
-function Sections() {
-  const q = useHomeSectionsQuery();
-  // Kept here: a save refetches the list and remounts the editor.
-  const [msg, setMsg] = useState<Msg>(null);
-  if (q.isLoading) return <p>Loading…</p>;
-  if (q.isError || !q.data)
-    return (
-      <p role="alert" className="text-burgundy">
-        {apiMessage(q.error, "Could not load the homepage")}
-      </p>
-    );
-  return (
-    <SectionList
-      key={JSON.stringify(q.data)}
-      initial={q.data}
-      msg={msg}
-      setMsg={setMsg}
-    />
-  );
-}
-
-function SectionList({
-  initial,
-  msg,
-  setMsg,
-}: {
-  initial: HomeSection[];
-  msg: Msg;
-  setMsg: (m: Msg) => void;
-}) {
-  const [list, setList] = useState(initial);
-  const [save, saving] = useSaveHomeSectionsMutation();
-  const changed = JSON.stringify(list) !== JSON.stringify(initial);
-  return (
-    <section aria-labelledby="sections" className="space-y-3">
-      <h2 id="sections" className="text-xl font-semibold">
-        Sections
-      </h2>
-      <p className="text-sm text-cocoa/70">
-        Top to bottom as the shop shows them.
-      </p>
-      <ol className="divide-y divide-biscuit rounded-lg border border-biscuit">
-        {list.map((s, i) => (
-          <li key={s.key} className="flex items-center gap-3 px-3 py-2 text-sm">
-            <label className="flex flex-1 items-center gap-2">
-              <input
-                type="checkbox"
-                className="size-4 accent-cocoa"
-                checked={s.isActive}
-                onChange={(e) =>
-                  setList(
-                    list.map((x) =>
-                      x.key === s.key
-                        ? { ...x, isActive: e.target.checked }
-                        : x,
-                    ),
-                  )
-                }
-              />
-              <span className={s.isActive ? "" : "text-cocoa/50 line-through"}>
-                {SECTION_LABEL[s.key] ?? s.key}
-              </span>
-            </label>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label={`Move ${s.key} up`}
-              disabled={i === 0}
-              onClick={() => setList(move(list, i, -1))}
-            >
-              ↑
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label={`Move ${s.key} down`}
-              disabled={i === list.length - 1}
-              onClick={() => setList(move(list, i, 1))}
-            >
-              ↓
-            </Button>
-          </li>
-        ))}
-      </ol>
-      <div className="flex items-center gap-3">
-        <Button
-          disabled={!changed || saving.isLoading}
-          onClick={async () => {
-            setMsg(null);
-            try {
-              await save(
-                list.map((s) => ({ key: s.key, isActive: s.isActive })),
-              ).unwrap();
-              setMsg({ ok: true, text: "Saved" });
-            } catch (e) {
-              setMsg({ ok: false, text: apiMessage(e, "Could not save") });
-            }
-          }}
-        >
-          Save order
-        </Button>
-        {changed ? (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setList(initial)}
-          >
-            Undo changes
-          </Button>
-        ) : null}
-        {msg ? (
-          <p
-            role={msg.ok ? "status" : "alert"}
-            className={msg.ok ? "text-sm" : "text-sm text-burgundy"}
-          >
-            {msg.text}
-          </p>
-        ) : null}
-      </div>
-    </section>
   );
 }
 
@@ -245,7 +107,12 @@ function Banners() {
                   <span className="font-medium">{b.titleEn}</span>
                 </td>
                 <td className="py-2">
-                  {b.placement === "HERO" ? "Hero" : "Offer"} · #{b.sortOrder}
+                  {b.placement === "PAGE"
+                    ? `Top of ${PAGE_BANNER_LABEL[b.pageKey as PageBannerKey] ?? b.pageKey}`
+                    : b.placement === "HERO"
+                      ? "Hero"
+                      : "Offer"}{" "}
+                  · #{b.sortOrder}
                 </td>
                 <td className="py-2 text-cocoa/80">
                   {b.startsAt ? formatDhakaDateTime(b.startsAt) : "Now"}
@@ -299,6 +166,7 @@ function BannerForm({
     resolver: zodResolver(bannerSchema),
     defaultValues: {
       placement: banner?.placement ?? "HERO",
+      pageKey: banner?.pageKey ?? "",
       titleEn: banner?.titleEn ?? "",
       textEn: banner?.textEn ?? "",
       ctaEn: banner?.ctaEn ?? "",
@@ -314,6 +182,7 @@ function BannerForm({
   const [save, saving] = useSaveBannerMutation();
   const [problem, setProblem] = useState<string | null>(null);
   const e = form.formState.errors;
+  const placement = useWatch({ control: form.control, name: "placement" });
   const text = (name: "titleEn" | "textEn" | "ctaEn", label: string) => (
     <Field id={`b-${name}`} label={label} error={e[name]?.message}>
       <Input id={`b-${name}`} {...form.register(name)} />
@@ -340,10 +209,30 @@ function BannerForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="b-placement" label="Where">
           <Select id="b-placement" {...form.register("placement")}>
-            <option value="HERO">Hero (top of the homepage)</option>
+            <option value="HERO">
+              Hero (top of the homepage; the slider shows every live one)
+            </option>
             <option value="PROMO">Offer (row of up to three)</option>
+            <option value="PAGE">Top of a page (behind its title)</option>
           </Select>
         </Field>
+        {placement === "PAGE" ? (
+          <Field
+            id="b-page"
+            label="Which page"
+            hint="The first live banner for a page shows; its picture sits behind the page's title"
+            error={e.pageKey?.message}
+          >
+            <Select id="b-page" {...form.register("pageKey")}>
+              <option value="">Choose…</option>
+              {PAGE_BANNER_KEYS.map((k) => (
+                <option key={k} value={k}>
+                  {PAGE_BANNER_LABEL[k]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
         <Field
           id="b-sort"
           label="Order"

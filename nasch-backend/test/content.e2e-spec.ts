@@ -143,13 +143,64 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
         .get(`${API}/admin/home-sections`)
         .set(bearer(owner))
         .expect(200),
-    ) as { key: string; isActive: boolean }[];
+    ) as { id: string; type: string; isActive: boolean }[];
     const banners: string[] = [];
     let postId: string | null = null;
+    let sectionId: string | null = null;
     try {
-      const reordered = [...before]
+      // D-81: the console draws its forms from the types the API checks.
+      const types = data(
+        await api()
+          .get(`${API}/admin/home-sections/types`)
+          .set(bearer(owner))
+          .expect(200),
+      ) as { type: string; single?: boolean; fields: { key: string }[] }[];
+      expect(types.find((x) => x.type === 'hero')).toMatchObject({
+        single: true,
+      });
+      expect(
+        types.find((x) => x.type === 'split')?.fields.map((x) => x.key),
+      ).toEqual(expect.arrayContaining(['image', 'title', 'linkHref']));
+
+      const st = tag();
+      await post('/admin/home-sections', { type: 'split', settings: {} }, 400);
+      await post('/admin/home-sections', { type: 'video' }, 400);
+      await post('/admin/home-sections', { type: 'hero' }, 409);
+      const split = data(
+        await post('/admin/home-sections', {
+          type: 'split',
+          isActive: true,
+          settings: {
+            title: `  Story ${st} `,
+            linkLabel: 'Read it',
+            linkHref: '/blog',
+            onclick: 'x',
+          },
+        }),
+      );
+      sectionId = split.id;
+      expect(split.settings).toEqual({
+        imageSide: 'left',
+        tone: 'cream',
+        title: `Story ${st}`,
+        linkLabel: 'Read it',
+        linkHref: '/blog',
+      });
+      await api()
+        .put(`${API}/admin/home-sections/${split.id}`)
+        .set(bearer(owner))
+        .send({ settings: { title: 'x', image: 'https://evil.test/a.png' } })
+        .expect(400);
+      await api()
+        .put(`${API}/admin/home-sections/${split.id}`)
+        .set(bearer(owner))
+        .send({ settings: { title: `Story ${st}`, accent: 'in every bite' } })
+        .expect(200);
+
+      const all = [...before, { id: split.id, type: 'split', isActive: true }];
+      const reordered = [...all]
         .reverse()
-        .map((s) => ({ key: s.key, isActive: s.key !== 'collections' }));
+        .map((s) => ({ id: s.id, isActive: s.type !== 'collections' }));
       await api()
         .put(`${API}/admin/home-sections`)
         .set(bearer(owner))
@@ -210,9 +261,24 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
       const home = data(
         await api().get(`${API}/content/home?lang=en`).expect(200),
       );
-      expect(home.sections).toEqual(
-        reordered.filter((s) => s.isActive).map((s) => s.key),
+      expect(home.sections.map((s: { id: string }) => s.id)).toEqual(
+        reordered.filter((s) => s.isActive).map((s) => s.id),
       );
+      expect(
+        home.sections.find((s: { id: string }) => s.id === split.id),
+      ).toEqual({
+        id: split.id,
+        type: 'split',
+        settings: expect.objectContaining({
+          title: `Story ${st}`,
+          accent: 'in every bite',
+        }),
+      });
+      expect(
+        home.sections.find((s: { type: string }) => s.type === 'hero')
+          ?.settings,
+      ).toMatchObject({ layout: 'classic', showMascot: true });
+      expect(home.heroes[0]).toEqual(home.hero);
       expect(home.hero).toMatchObject({
         title: `Festive ${t}`,
         cta: 'Shop the box',
@@ -235,6 +301,11 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
       ).toMatchObject({ kind: 'POST', blocksLocale: 'en' });
     } finally {
       if (postId) await post(`/admin/content/${postId}/unpublish`, {}, 200);
+      if (sectionId)
+        await api()
+          .delete(`${API}/admin/home-sections/${sectionId}`)
+          .set(bearer(owner))
+          .expect(200);
       for (const id of banners)
         await api()
           .delete(`${API}/admin/banners/${id}`)
@@ -244,9 +315,212 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
         .put(`${API}/admin/home-sections`)
         .set(bearer(owner))
         .send({
-          sections: before.map((s) => ({ key: s.key, isActive: s.isActive })),
+          sections: before.map((s) => ({ id: s.id, isActive: s.isActive })),
         })
         .expect(200);
+    }
+  });
+
+  it('puts a staff banner at the top of a named page only (D-74)', async () => {
+    const t = tag();
+    const ids: string[] = [];
+    try {
+      // A page banner must name a known page.
+      await post('/admin/banners', { placement: 'PAGE', titleEn: 'x' }, 400);
+      await post(
+        '/admin/banners',
+        { placement: 'PAGE', pageKey: 'checkout', titleEn: 'x' },
+        400,
+      );
+      const shop = data(
+        await post('/admin/banners', {
+          placement: 'PAGE',
+          pageKey: 'shop',
+          titleEn: `Eid treats ${t}`,
+          ctaEn: 'See the boxes',
+          href: '/collection/eid',
+          imageUrl: `${MEDIA}/eid.webp`,
+          isActive: true,
+          sortOrder: 0,
+        }),
+      );
+      ids.push(shop.id);
+      // Another placement never keeps a page.
+      const promo = data(
+        await post('/admin/banners', {
+          placement: 'PROMO',
+          pageKey: 'blog',
+          titleEn: `Offer ${t}`,
+          isActive: true,
+        }),
+      );
+      ids.push(promo.id);
+      expect(promo.pageKey).toBeNull();
+
+      const pages = data(
+        await api().get(`${API}/content/page-banners`).expect(200),
+      );
+      expect(pages.shop).toMatchObject({
+        placement: 'PAGE',
+        pageKey: 'shop',
+        title: `Eid treats ${t}`,
+        cta: 'See the boxes',
+        href: '/collection/eid',
+      });
+      expect(pages.blog).toBeUndefined();
+      // A page banner is not a homepage offer.
+      const home = data(await api().get(`${API}/content/home`).expect(200));
+      expect(home.promos.map((b: any) => b.title)).not.toContain(
+        `Eid treats ${t}`,
+      );
+
+      // Switched off, it leaves the page.
+      await api()
+        .patch(`${API}/admin/banners/${shop.id}`)
+        .set(bearer(owner))
+        .send({ isActive: false })
+        .expect(200);
+      expect(
+        data(await api().get(`${API}/content/page-banners`).expect(200)).shop
+          ?.title,
+      ).not.toBe(`Eid treats ${t}`);
+    } finally {
+      for (const id of ids)
+        await api()
+          .delete(`${API}/admin/banners/${id}`)
+          .set(bearer(owner))
+          .expect(200);
+    }
+  });
+
+  it('shows one welcome pop-up at a time, checked like any content (D-75)', async () => {
+    const t = tag();
+    const base = {
+      name: `Welcome ${t}`,
+      title: 'A sweet welcome',
+      body: [
+        {
+          type: 'paragraph',
+          spans: [
+            { text: 'Take ', style: 'color:red' },
+            { text: '10% off', marks: ['bold'] },
+            { text: ' your first box.' },
+          ],
+        },
+      ],
+      pages: 'ALL',
+      trigger: 'DELAY',
+      triggerValue: 4,
+      frequency: 'ONCE',
+      isActive: true,
+      priority: 0,
+    };
+    const put = (id: string, body: unknown, status = 200) =>
+      api()
+        .put(`${API}/admin/popups/${id}`)
+        .set(bearer(owner))
+        .send(body as object)
+        .expect(status);
+    const ids: string[] = [];
+    try {
+      const bad = (over: object) =>
+        post('/admin/popups', { ...base, ...over }, 400);
+      await bad({ ctaLabel: 'Shop now' }); // a button needs an address
+      await bad({ ctaLabel: 'Shop', ctaHref: 'javascript:alert(1)' });
+      await bad({ imageUrl: 'https://evil.test/x.png', imageAlt: 'x' });
+      await bad({ imageUrl: `${MEDIA}/gift.webp` }); // no alt text
+      await bad({ trigger: 'SCROLL', triggerValue: 2 });
+      await bad({ couponCode: '10% OFF' });
+      await bad({
+        body: [
+          { type: 'paragraph', spans: [{ text: 'x', href: 'javascript:x' }] },
+        ],
+      });
+
+      const live = data(
+        await post('/admin/popups', {
+          ...base,
+          couponCode: ' welcome10 ',
+          ctaLabel: 'Shop now',
+          ctaHref: '/shop',
+        }),
+      );
+      ids.push(live.id);
+      expect(live).toMatchObject({ state: 'LIVE', couponCode: 'WELCOME10' });
+      // A newer one that starts later waits for its time.
+      const later = data(
+        await post('/admin/popups', {
+          ...base,
+          name: `Later ${t}`,
+          priority: 0,
+          startsAt: new Date(Date.now() + HOUR).toISOString(),
+        }),
+      );
+      ids.push(later.id);
+      expect(later.state).toBe('SCHEDULED');
+
+      const shown = data(await api().get(`${API}/content/popup`).expect(200));
+      expect(shown).toMatchObject({
+        id: live.id,
+        title: 'A sweet welcome',
+        couponCode: 'WELCOME10',
+        ctaHref: '/shop',
+        trigger: 'DELAY',
+        triggerValue: 4,
+        frequency: 'ONCE',
+      });
+      // Unknown fields never reach visitors.
+      expect(shown.body).toEqual([
+        {
+          type: 'paragraph',
+          spans: [
+            { text: 'Take ' },
+            { text: '10% off', marks: ['bold'] },
+            { text: ' your first box.' },
+          ],
+        },
+      ]);
+      expect(shown).not.toHaveProperty('name');
+
+      // Saving it again gives a new version, so it shows again.
+      const v1 = shown.version;
+      await put(live.id, { ...base, title: 'A sweeter welcome' });
+      const again = data(await api().get(`${API}/content/popup`).expect(200));
+      expect(again.version).not.toBe(v1);
+      expect(again.title).toBe('A sweeter welcome');
+
+      // Off: nothing shows.
+      await put(live.id, { ...base, isActive: false });
+      expect(
+        data(await api().get(`${API}/content/popup`).expect(200)),
+      ).toBeNull();
+      expect(
+        (
+          await prisma.auditLog.findFirst({
+            where: { entityType: 'Popup', entityId: live.id },
+            orderBy: { createdAt: 'desc' },
+          })
+        )?.summary,
+      ).toBe(`Pop-up "Welcome ${t}" now off`);
+
+      const customer = data(
+        await api()
+          .post(`${API}/auth/register`)
+          .send({
+            fullName: 'Pop Peeker',
+            phone: freshPhone(),
+            password: 'Sweet-Treats-9',
+          })
+          .expect(201),
+      ).accessToken as string;
+      await api().get(`${API}/admin/popups`).set(bearer(customer)).expect(403);
+      await api().post(`${API}/admin/popups`).send(base).expect(401);
+    } finally {
+      for (const id of ids)
+        await api()
+          .delete(`${API}/admin/popups/${id}`)
+          .set(bearer(owner))
+          .expect(200);
     }
   });
 

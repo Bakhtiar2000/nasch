@@ -22,6 +22,12 @@ import {
   toPayload,
 } from "@/lib/admin/product-form";
 import type { ProductForm, VariantForm } from "@/lib/admin/types";
+import {
+  BADGE_HINT,
+  BADGE_LABEL,
+  orderBadges,
+  PRODUCT_BADGES,
+} from "@/lib/catalogue/badges";
 import { can } from "@/lib/permissions";
 import {
   useAdminCategoriesQuery,
@@ -313,15 +319,51 @@ export function ProductEditor({ id }: { id?: string }) {
                 onChange={(e) => patch({ slug: e.target.value })}
               />
             </Field>
-            <label className="flex items-center gap-2 self-end pb-3 text-sm">
-              <input
-                type="checkbox"
-                checked={form.isFeatured}
-                onChange={(e) => patch({ isFeatured: e.target.checked })}
-                className="size-4"
-              />
-              Featured on the home page
-            </label>
+            <fieldset className="rounded-xl border border-biscuit/70 p-3 sm:col-span-2">
+              <legend className="px-1 text-sm font-medium">Shop labels</legend>
+              <p className="mb-2 text-xs text-cocoa/70">
+                Shown on the product’s card and page. Kept with the product when
+                you save, for new products too.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.isFeatured}
+                    onChange={(e) => patch({ isFeatured: e.target.checked })}
+                    className="mt-0.5 size-4 accent-cocoa"
+                  />
+                  <span>
+                    Featured
+                    <span className="block text-xs text-cocoa/70">
+                      Listed under “Favourites” on the home page
+                    </span>
+                  </span>
+                </label>
+                {PRODUCT_BADGES.map((b) => (
+                  <label key={b} className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={form.badges.includes(b)}
+                      onChange={(e) =>
+                        patch({
+                          badges: e.target.checked
+                            ? orderBadges([...form.badges, b])
+                            : form.badges.filter((x) => x !== b),
+                        })
+                      }
+                      className="mt-0.5 size-4 accent-cocoa"
+                    />
+                    <span>
+                      {BADGE_LABEL[b]}
+                      <span className="block text-xs text-cocoa/70">
+                        {BADGE_HINT[b]}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             {!made ? (
               <label className="flex items-center gap-2 self-end pb-3 text-sm">
                 <input

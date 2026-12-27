@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   AuditAction,
+  BannerPlacement,
   ContentKind,
   ContentStatus,
   Locale,
@@ -23,18 +24,27 @@ import {
   normalizePath,
   redirectProblem,
   isReservedSlug,
-  sectionsProblem,
   type Block,
 } from './content-rules';
+import {
+  cleanSettings,
+  HOME_SECTION_TYPES,
+  isSectionType,
+  MAX_HOME_SECTIONS,
+  orderProblem,
+  sectionTypeList,
+} from './home-sections';
 import type {
   CreateBannerDto,
   CreateContentDto,
+  CreateHomeSectionDto,
   CreateRedirectDto,
   HomeSectionsDto,
   PublishContentDto,
   SaveMenuDto,
   UpdateBannerDto,
   UpdateContentDto,
+  UpdateHomeSectionDto,
 } from './content.dto';
 import {
   ContentRepository,
@@ -128,6 +138,7 @@ export class ContentService {
     return {
       id: b.id,
       placement: b.placement,
+      pageKey: b.pageKey,
       title: pick(locale, b.titleBn, b.titleEn),
       text: pick(locale, b.textBn, b.textEn),
       cta: pick(locale, b.ctaBn, b.ctaEn),
@@ -329,23 +340,51 @@ export class ContentService {
     }));
   }
 
+  /**
+   * The homepage (D-81): the switched-on sections in order with their clean
+   * settings, the live hero banners (the slider shows several), the live
+   * offers and the newest posts. A section whose stored settings no longer
+   * pass its type's rules is left out rather than shown broken.
+   */
   async home(locale: Locale) {
     const now = new Date();
-    const [sections, banners, posts] = await Promise.all([
+    const [rows, banners, posts] = await Promise.all([
       this.repo.sections(),
       this.repo.liveBanners(now),
-      this.repo.livePosts(now, 0, 3),
+      this.repo.livePosts(now, 0, 6),
     ]);
-    const hero = banners.find((b) => b.placement === 'HERO');
+    const sections = rows.flatMap((r) => {
+      if (!r.isActive) return [];
+      const c = cleanSettings(r.type, r.settings, (u) =>
+        this.storage.isPublicMedia(u),
+      );
+      return 'problem' in c
+        ? []
+        : [{ id: r.id, type: r.type, settings: c.settings }];
+    });
+    const heroes = banners
+      .filter((b) => b.placement === BannerPlacement.HERO)
+      .slice(0, 6)
+      .map((b) => this.bannerPublic(b, locale));
     return {
-      sections: sections.filter((s) => s.isActive).map((s) => s.key),
-      hero: hero ? this.bannerPublic(hero, locale) : null,
+      sections,
+      heroes,
+      hero: heroes[0] ?? null,
       promos: banners
-        .filter((b) => b.placement === 'PROMO')
-        .slice(0, 3)
+        .filter((b) => b.placement === BannerPlacement.PROMO)
+        .slice(0, 6)
         .map((b) => this.bannerPublic(b, locale)),
       posts: posts.rows.map((r) => this.cardView(r, locale)),
     };
+  }
+
+  /** The first live PAGE banner of each page, by page key (D-74). */
+  async pageBanners(locale: Locale) {
+    const out: Record<string, ReturnType<ContentService['bannerPublic']>> = {};
+    for (const b of await this.repo.liveBanners(new Date()))
+      if (b.placement === BannerPlacement.PAGE && b.pageKey && !out[b.pageKey])
+        out[b.pageKey] = this.bannerPublic(b, locale);
+    return out;
   }
 
   async sitemap() {
@@ -363,6 +402,8 @@ export class ContentService {
   }
 
   private checkBanner(b: {
+    placement: BannerPlacement;
+    pageKey?: string | null;
     href?: string | null;
     imageUrl?: string | null;
     startsAt?: Date | null;
@@ -373,6 +414,8 @@ export class ContentService {
       if (p) throw new BadRequestException(p);
     }
     this.media(b.imageUrl, 'banner image');
+    if (b.placement === BannerPlacement.PAGE && !b.pageKey)
+      throw new BadRequestException('Choose the page this banner sits on');
     if (b.startsAt && b.endsAt && b.endsAt <= b.startsAt)
       throw new BadRequestException('The end must be after the start');
   }
@@ -382,6 +425,7 @@ export class ContentService {
       v === undefined ? undefined : v === null ? null : new Date(v);
     return {
       placement: dto.placement,
+      pageKey: dto.pageKey,
       titleBn: dto.titleBn,
       titleEn: dto.titleEn,
       textBn: dto.textBn,
@@ -399,9 +443,12 @@ export class ContentService {
 
   async createBanner(dto: CreateBannerDto) {
     const data = this.bannerData(dto);
-    this.checkBanner(data);
+    this.checkBanner({ ...data, placement: dto.placement });
     const b = await this.repo.createBanner({
       ...data,
+      // Only a PAGE banner belongs to a page.
+      pageKey:
+        dto.placement === BannerPlacement.PAGE ? (dto.pageKey ?? null) : null,
       placement: dto.placement,
       titleBn: dto.titleBn ?? null,
       titleEn: dto.titleEn,
@@ -413,13 +460,20 @@ export class ContentService {
     const current = await this.repo.bannerById(id);
     if (!current) throw new NotFoundException('Banner not found');
     const data = this.bannerData(dto);
+    const placement = data.placement ?? current.placement;
+    const pageKey = data.pageKey === undefined ? current.pageKey : data.pageKey;
     this.checkBanner({
+      placement,
+      pageKey,
       href: data.href === undefined ? current.href : data.href,
       imageUrl: data.imageUrl === undefined ? current.imageUrl : data.imageUrl,
       startsAt: data.startsAt === undefined ? current.startsAt : data.startsAt,
       endsAt: data.endsAt === undefined ? current.endsAt : data.endsAt,
     });
-    const b = await this.repo.updateBanner(id, data);
+    const b = await this.repo.updateBanner(id, {
+      ...data,
+      pageKey: placement === BannerPlacement.PAGE ? pageKey : null,
+    });
     return this.bannerView(b, new Date());
   }
 
@@ -436,14 +490,74 @@ export class ContentService {
     return this.repo.sections();
   }
 
+  /** What each section type holds, for the console's forms. */
+  sectionTypes() {
+    return sectionTypeList();
+  }
+
+  private settings(type: string, raw: unknown): Prisma.InputJsonValue {
+    const c = cleanSettings(type, raw, (u) => this.storage.isPublicMedia(u));
+    if ('problem' in c) throw new BadRequestException(c.problem);
+    return c.settings as Prisma.InputJsonValue;
+  }
+
+  async createSection(dto: CreateHomeSectionDto) {
+    const all = await this.repo.sections();
+    if (all.length >= MAX_HOME_SECTIONS)
+      throw new BadRequestException(
+        `The homepage holds at most ${MAX_HOME_SECTIONS} sections`,
+      );
+    if (!isSectionType(dto.type))
+      throw new BadRequestException('Unknown section type');
+    const def = HOME_SECTION_TYPES[dto.type] as {
+      single?: boolean;
+      label: string;
+    };
+    if (def.single && all.some((s) => s.type === dto.type))
+      throw new ConflictException(
+        `The homepage already has a ${def.label.toLowerCase()}; edit that one`,
+      );
+    return this.repo.createSection({
+      type: dto.type,
+      settings: this.settings(dto.type, dto.settings ?? {}),
+      isActive: dto.isActive ?? false,
+    });
+  }
+
+  async updateSection(id: string, dto: UpdateHomeSectionDto) {
+    const row = await this.repo.section(id);
+    if (!row) throw new NotFoundException('Section not found');
+    return this.repo.updateSection(id, {
+      ...(dto.settings !== undefined
+        ? { settings: this.settings(row.type, dto.settings) }
+        : {}),
+      ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+    });
+  }
+
+  async removeSection(id: string) {
+    const row = await this.repo.section(id);
+    if (!row) throw new NotFoundException('Section not found');
+    await this.repo.deleteSection(id);
+    return { id };
+  }
+
+  /** Order and on/off for every section at once. */
   async saveSections(dto: HomeSectionsDto) {
-    const p = sectionsProblem(dto.sections.map((s) => s.key));
-    if (p) throw new BadRequestException(p);
     const before = await this.repo.sections();
+    const p = orderProblem(
+      dto.sections.map((s) => s.id),
+      before.map((s) => s.id),
+    );
+    if (p) throw new BadRequestException(p);
     await this.repo.saveSections(dto.sections);
     const after = await this.repo.sections();
+    const label = (type: string) =>
+      isSectionType(type) ? HOME_SECTION_TYPES[type].label : type;
     const show = (l: typeof after) =>
-      l.map((s) => (s.isActive ? s.key : `(${s.key})`)).join(', ');
+      l
+        .map((s) => (s.isActive ? label(s.type) : `(${label(s.type)})`))
+        .join(', ');
     if (show(before) !== show(after))
       await this.audit.record({
         entityType: 'HomeSection',

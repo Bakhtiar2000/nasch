@@ -1,15 +1,15 @@
 /**
- * NASCH storefront configuration: the one place to change the brand's
+ * Nasch Chocolate storefront configuration: the one place to change the brand's
  * colours, the shop's launch switches and the playful extras.
  *
- * Colours become CSS variables on <html> (app/[lang]/layout.tsx), which the
+ * Colours become CSS variables on <html> (app/layout.tsx), which the
  * Tailwind tokens read (`bg-cocoa`, `text-burgundy/70`, …), so a change here
  * restyles the storefront and the console together. `lib/contrast.test.ts`
  * checks the text pairs still reach WCAG AA after a change — run `npm test`.
  */
 export const siteConfig = {
   brand: {
-    name: "NASCH",
+    name: "Nasch Chocolate",
     colors: {
       /** Body text, primary buttons, dark sections. */
       cocoa: "#39251f",
@@ -28,6 +28,19 @@ export const siteConfig = {
       sage: "#89917a",
       /** Single-series chart marks (≥3:1 on cream and ivory). */
       chart: "#b8652e",
+      /** The WhatsApp chat button: a deep WhatsApp green, ivory icon at 4.5:1 or better. */
+      whatsapp: "#0f7a40",
+    },
+    /**
+     * The text colours the rich-text editor offers (D-76): brand hues dark
+     * enough for body copy (≥4.5:1 on cream and ivory, lib/contrast.test.ts).
+     * Stored by name, so a change here recolours every page.
+     */
+    richTextColors: {
+      burgundy: "#7a343d",
+      caramel: "#875231",
+      gold: "#7a5c22",
+      sage: "#566048",
     },
   },
 
@@ -45,11 +58,23 @@ export const siteConfig = {
 
   delight: {
     /**
-     * Falling chocolate shavings that pile up and roll into a truffle
-     * snowman. Plays once per visit on the home page (never for visitors who
-     * ask for reduced motion); the footer button replays or stops it.
+     * Falling chocolate shavings that pile up along the bottom of the window
+     * and melt away. Plays once per visit on the home page (never for visitors who
+     * ask for reduced motion); pulling the rope replays it.
      */
     cocoaFlurry: true,
+    /**
+     * The rope hanging under the header, top right (D-78): pull it down for
+     * chocolate rain. The further it is pulled, the heavier the rain; pulling
+     * again while it rains makes it heavier still.
+     */
+    rainRope: true,
+    /**
+     * Chunk, the chocolate-square mascot (D-82): waves in the home banner, peeks from
+     * page banners and the footer, and cheers whenever it rains chocolate.
+     */
+    mascot: true,
+    mascotName: "Chunk",
     /** A truffle hops into the basket when something is added. */
     truffleToBasket: true,
   },

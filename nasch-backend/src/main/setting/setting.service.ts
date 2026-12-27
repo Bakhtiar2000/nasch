@@ -59,6 +59,7 @@ export class SettingService {
           ? { unit: def.unit, integer: def.integer, min: def.min, max: def.max }
           : {}),
         ...('maxLength' in def ? { maxLength: def.maxLength } : {}),
+        ...('format' in def ? { format: def.format } : {}),
         value: value ?? fallback.value,
         defaultValue: fallback.value,
         source: value === undefined ? ('default' as const) : ('saved' as const),

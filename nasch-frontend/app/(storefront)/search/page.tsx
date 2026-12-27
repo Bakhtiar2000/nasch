@@ -16,6 +16,8 @@ async function Content({ searchParams }: PageProps<"/search">) {
       <PageHeader
         eyebrow={t.shop.search}
         title={q ? `${t.shop.searchResults} “${q}”` : t.shop.search}
+        crumbs={[{ label: t.shop.search, href: "/search" }]}
+        pageKey="search"
       />
       {q ? <TrackOnView name="search" searchTerm={q.slice(0, 100)} /> : null}
       <Listing

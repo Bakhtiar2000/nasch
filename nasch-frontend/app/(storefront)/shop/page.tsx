@@ -16,22 +16,26 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function Content({ searchParams }: PageProps<"/shop">) {
   return (
-    <main>
+    <>
       <TrackOnView name="view_item_list" listName="shop" />
-      <PageHeader
-        eyebrow={t.tagline}
-        title={t.shop.all}
-        text={t.home.heroText}
-      />
       <Listing basePath="/shop" scope={{}} searchParams={searchParams} />
-    </main>
+    </>
   );
 }
 
 export default function Page(props: PageProps<"/shop">) {
   return (
-    <Suspense fallback={<ListSkeleton />}>
-      <Content {...props} />
-    </Suspense>
+    <main>
+      <PageHeader
+        eyebrow={t.tagline}
+        title={t.shop.all}
+        text={t.home.heroText}
+        crumbs={[{ label: t.shop.all, href: "/shop" }]}
+        pageKey="shop"
+      />
+      <Suspense fallback={<ListSkeleton />}>
+        <Content {...props} />
+      </Suspense>
+    </main>
   );
 }

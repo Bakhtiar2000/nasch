@@ -22,7 +22,7 @@ const MENUS: { name: MenuName; title: string; where: string }[] = [
     name: "footer",
     title: "Footer",
     where:
-      "In the footer’s “About NASCH” column, after the pages marked “show in footer”.",
+      "In the footer’s “About Nasch Chocolate” column, after the pages marked “show in footer”.",
   },
 ];
 

@@ -3,6 +3,7 @@ import {
   AttributeRole,
   Locale,
   Prisma,
+  ProductBadge,
   ProductStatus,
 } from 'src/generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -50,6 +51,7 @@ export interface SaveProductData {
   shelfLifeDays: number | null;
   trackBatches: boolean;
   isFeatured: boolean;
+  badges: ProductBadge[];
   publishedAt: Date | null;
 }
 

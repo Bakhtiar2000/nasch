@@ -897,4 +897,73 @@ describe('catalogue (e2e)', () => {
       expect(await order('bn')).toEqual([alpha, banik, bori, eclair, zebra]);
     });
   });
+
+  describe('shop labels (D-73)', () => {
+    it('keeps featured and its labels through a save, and lists by label', async () => {
+      const bad = await api()
+        .post(`${API}/admin/products`)
+        .set(bearer(owner))
+        .send(product({ badges: ['CHEAPEST'] }, 'b0'));
+      expect(bad.status).toBe(400);
+
+      const created = body(
+        await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(
+            product(
+              {
+                isFeatured: true,
+                badges: ['BEST_SELLER', 'GIFT_PICK', 'BEST_SELLER'],
+              },
+              'b1',
+            ),
+          )
+          .expect(201),
+      );
+      const plain = body(
+        await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(product({}, 'b2'))
+          .expect(201),
+      );
+      // Each label once; the editor reads back what it saved.
+      const admin = body(
+        await api()
+          .get(`${API}/admin/products/${created.id}`)
+          .set(bearer(owner))
+          .expect(200),
+      );
+      expect(admin.isFeatured).toBe(true);
+      expect([...admin.badges].sort()).toEqual(['BEST_SELLER', 'GIFT_PICK']);
+
+      const best = async () =>
+        (
+          await api()
+            .get(`${API}/products?badge=BEST_SELLER&pageSize=48`)
+            .expect(200)
+        ).body.data as any[];
+      const listed = await best();
+      expect(listed.map((p) => p.id)).toContain(created.id);
+      expect(listed.map((p) => p.id)).not.toContain(plain.id);
+      expect(listed.find((p) => p.id === created.id).badges).toEqual(
+        expect.arrayContaining(['BEST_SELLER', 'GIFT_PICK']),
+      );
+      await api().get(`${API}/products?badge=CHEAPEST`).expect(400);
+
+      // Taking a label off takes the product out of that list.
+      const edit = product({ isFeatured: true, badges: [] }, 'b1');
+      edit.variants = (edit.variants as any[]).map((v) => ({
+        ...v,
+        id: created.variants.find((c: any) => c.sku === v.sku).id,
+      }));
+      await api()
+        .put(`${API}/admin/products/${created.id}`)
+        .set(bearer(owner))
+        .send(edit)
+        .expect(200);
+      expect((await best()).map((p) => p.id)).not.toContain(created.id);
+    });
+  });
 });

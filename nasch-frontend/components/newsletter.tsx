@@ -15,6 +15,7 @@ import {
 } from "@/lib/store/engagement-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import { t } from "@/lib/messages";
+import { cn } from "@/lib/utils";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -97,34 +98,47 @@ function Signup() {
 }
 
 /** Email sign-up; nothing is sent until the address confirms (double opt-in). */
-export function NewsletterSignup() {
+/**
+ * The homepage's sign-up band (D-81): a full-width colour, centred words,
+ * one email field. Staff may change the words and the colour.
+ */
+export function NewsletterSignup({
+  eyebrow,
+  title,
+  text,
+  band = "bg-biscuit/45 text-cocoa",
+  eyebrowClass = "text-burgundy",
+  className,
+}: {
+  eyebrow?: string | null;
+  title?: string | null;
+  text?: string | null;
+  /** Background and text colour classes of the band. */
+  band?: string;
+  eyebrowClass?: string;
+  className?: string;
+}) {
   return (
     <section
       aria-labelledby="newsletter-title"
-      className="reveal relative mt-20 overflow-hidden rounded-3xl border border-biscuit/60 bg-ivory px-6 py-12 text-center shadow-soft sm:px-12"
+      className={cn("full-bleed", band, className)}
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-caramel/15 blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-20 -left-10 size-56 rounded-full bg-burgundy/10 blur-3xl"
-      />
-      <p className="eyebrow text-burgundy">{t.tagline}</p>
-      <h2
-        id="newsletter-title"
-        className="mt-3 font-display text-4xl font-semibold tracking-tight"
-      >
-        {t.newsletter.title}
-      </h2>
-      <p className="mx-auto mb-6 mt-2 max-w-md text-cocoa/80">
-        {t.newsletter.hint}
-      </p>
-      <div className="relative mx-auto flex max-w-md justify-center">
-        <WithStore>
-          <Signup />
-        </WithStore>
+      <div className="reveal mx-auto max-w-2xl px-4 py-16 text-center sm:px-6 sm:py-24">
+        <p className={cn("eyebrow", eyebrowClass)}>{eyebrow ?? t.tagline}</p>
+        <h2
+          id="newsletter-title"
+          className="mt-4 text-balance font-display text-4xl font-normal tracking-tight sm:text-5xl"
+        >
+          {title ?? t.newsletter.title}
+        </h2>
+        <p className="mx-auto mb-8 mt-4 max-w-md opacity-80">
+          {text ?? t.newsletter.hint}
+        </p>
+        <div className="relative mx-auto flex max-w-md justify-center">
+          <WithStore>
+            <Signup />
+          </WithStore>
+        </div>
       </div>
     </section>
   );

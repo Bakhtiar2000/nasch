@@ -50,6 +50,14 @@ enum FulfilmentMode {
   MADE_TO_ORDER
 }
 
+/// Merchandising labels on a product (D-73).
+enum ProductBadge {
+  BEST_SELLER
+  NEW_ARRIVAL
+  LIMITED_EDITION
+  GIFT_PICK
+}
+
 enum AttributeKind {
   SELECT // one of a fixed set of options
   NUMBER

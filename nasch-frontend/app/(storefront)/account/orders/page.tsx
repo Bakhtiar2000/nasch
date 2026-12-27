@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { MyOrders } from "@/components/cart/my-orders";
 import { WithStore } from "@/components/store-provider";
 import Link from "next/link";
+import { PageHeader } from "@/components/page-header";
 import { t } from "@/lib/messages";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,9 +15,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Page() {
   return (
     <main>
-      <h1 className="mb-8 font-display text-4xl font-semibold">
-        {t.order.myOrders}
-      </h1>
+      <PageHeader
+        title={t.order.myOrders}
+        crumbs={[{ label: t.order.myOrders, href: "/account/orders" }]}
+        pageKey="account"
+      />
       <WithStore>
         <MyOrders />
       </WithStore>

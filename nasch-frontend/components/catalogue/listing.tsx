@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { BADGE_LABEL, PRODUCT_BADGES } from "@/lib/catalogue/badges";
 import { getFacets, getProducts } from "@/lib/catalogue/server";
 import {
   activeFilterCount,
@@ -60,6 +61,14 @@ export async function Listing({
           },
         ]
       : []),
+    ...(params.badge
+      ? [
+          {
+            label: BADGE_LABEL[params.badge],
+            href: href({ ...params, badge: undefined, page: 1 }),
+          },
+        ]
+      : []),
     ...Object.entries(params.filters).flatMap(([key, values]) => {
       const facet = facets?.attributes.find((a) => a.key === key);
       return values.map((v) => ({
@@ -97,6 +106,21 @@ export async function Listing({
             on={!!params.inStock}
             label={t.shop.inStockOnly}
           />
+        </Dropdown>
+        <Dropdown label={t.shop.label} count={params.badge ? n(1) : undefined}>
+          <Choice
+            href={href({ ...params, badge: undefined, page: 1 })}
+            on={!params.badge}
+            label={t.shop.allLabels}
+          />
+          {PRODUCT_BADGES.map((b) => (
+            <Choice
+              key={b}
+              href={href({ ...params, badge: b, page: 1 })}
+              on={params.badge === b}
+              label={BADGE_LABEL[b]}
+            />
+          ))}
         </Dropdown>
         {facets?.attributes.map((a) => {
           const picked = params.filters[a.key]?.length ?? 0;

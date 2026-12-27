@@ -113,6 +113,9 @@ model Product {
   ratingAverage  Decimal?       @db.Decimal(3, 2)
   ratingCount    Int            @default(0)
   isFeatured     Boolean        @default(false)
+  // Merchandising labels staff set in the editor (D-73); shown on cards and
+  // the product page, and "Best sellers" on the home page lists BEST_SELLER.
+  badges         ProductBadge[] @default([])
   publishedAt    DateTime?
   // Listing sort keys (R-20, D-60), so name and price orders page in SQL.
   // Names: lower-cased, the other language when one is missing; kept by a

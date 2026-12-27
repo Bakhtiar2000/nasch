@@ -25,6 +25,8 @@ export default function Page() {
       <PageHeader
         eyebrow={t.home.collectionsEyebrow}
         title={t.home.collections}
+        crumbs={[{ label: t.home.collections, href: "/collections" }]}
+        pageKey="collections"
       />
       <Suspense fallback={null}>
         <RuntimeOnly>

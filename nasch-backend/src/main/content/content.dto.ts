@@ -7,8 +7,10 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -23,11 +25,12 @@ import {
 } from 'src/generated/prisma';
 import { SLUG_PATTERN } from 'src/main/category/category.dto';
 import {
-  HOME_SECTIONS,
   MAX_BLOCKS,
   MAX_MENU_ITEMS,
   MENU_LABEL_MAX,
+  PAGE_BANNER_KEYS,
 } from './content-rules';
+import { HOME_SECTION_KEYS, MAX_HOME_SECTIONS } from './home-sections';
 
 const trim = () =>
   Transform(({ value }: { value: unknown }) =>
@@ -116,6 +119,8 @@ export class PostsQueryDto {
 
 export class CreateBannerDto {
   @IsEnum(BannerPlacement) placement: BannerPlacement;
+  /** PAGE banners: which page. */
+  @IsOptional() @blankToNull() @IsIn(PAGE_BANNER_KEYS) pageKey?: string | null;
   @IsOptional() @blankToNull() @IsString() @MaxLength(120) titleBn?:
     string | null;
   @trim() @IsString() @MinLength(1) @MaxLength(120) titleEn: string;
@@ -136,6 +141,7 @@ export class CreateBannerDto {
 
 export class UpdateBannerDto {
   @IsOptional() @IsEnum(BannerPlacement) placement?: BannerPlacement;
+  @IsOptional() @blankToNull() @IsIn(PAGE_BANNER_KEYS) pageKey?: string | null;
   @IsOptional()
   @trim()
   @IsString()
@@ -163,17 +169,31 @@ export class UpdateBannerDto {
   @IsOptional() @IsInt() @Min(0) @Max(1000) sortOrder?: number;
 }
 
-export class HomeSectionDto {
-  @IsIn(HOME_SECTIONS) key: string;
+// The homepage (D-81). Settings are checked field by field against the
+// section's type by `cleanSettings` in the service, so a problem names the
+// field; here only the envelope is checked.
+export class CreateHomeSectionDto {
+  @IsIn(HOME_SECTION_KEYS, { message: 'Unknown section type' }) type: string;
+  @IsOptional() @IsObject() settings?: Record<string, unknown>;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+export class UpdateHomeSectionDto {
+  @IsOptional() @IsObject() settings?: Record<string, unknown>;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+export class HomeSectionOrderDto {
+  @IsUUID() id: string;
   @IsBoolean() isActive: boolean;
 }
 
 export class HomeSectionsDto {
   @IsArray()
-  @ArrayMaxSize(HOME_SECTIONS.length)
+  @ArrayMaxSize(MAX_HOME_SECTIONS)
   @ValidateNested({ each: true })
-  @Type(() => HomeSectionDto)
-  sections: HomeSectionDto[];
+  @Type(() => HomeSectionOrderDto)
+  sections: HomeSectionOrderDto[];
 }
 
 export class MenuParamDto {

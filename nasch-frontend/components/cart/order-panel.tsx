@@ -23,22 +23,26 @@ function Details({
   order,
   justPlaced,
   mine,
+  titled,
 }: {
   order: OrderView;
   justPlaced: boolean;
   mine: boolean;
+  titled?: boolean;
 }) {
   const [cancel, cancelState] = useCancelMyOrderMutation();
   const statuses = t.order.statuses as Record<string, string>;
   const a = order.shippingAddress;
+  // Under a page banner the page already has its h1.
+  const H = titled ? "h2" : "h1";
   return (
     <div className="space-y-8">
       <div className="space-y-2">
         {justPlaced ? (
-          <h1 className="font-display text-3xl font-semibold">
+          <H className="font-display text-3xl font-semibold">
             {t.order.thanks}
-          </h1>
-        ) : (
+          </H>
+        ) : titled ? null : (
           <h1 className="font-display text-3xl font-semibold">
             {t.order.trackTitle}
           </h1>
@@ -167,9 +171,12 @@ function Details({
 export function OrderPanel({
   number,
   token,
+  titled,
 }: {
   number?: string;
   token?: string;
+  /** The page shows the title in its banner (the tracking page). */
+  titled?: boolean;
 }) {
   const [typed, setTyped] = useState<{ number: string; phone: string } | null>(
     null,
@@ -206,9 +213,18 @@ export function OrderPanel({
   });
 
   if (own.data)
-    return <Details order={own.data} justPlaced={justPlaced} mine />;
+    return (
+      <Details order={own.data} justPlaced={justPlaced} mine titled={titled} />
+    );
   if (lookup && result.data)
-    return <Details order={result.data} justPlaced={justPlaced} mine={false} />;
+    return (
+      <Details
+        order={result.data}
+        justPlaced={justPlaced}
+        mine={false}
+        titled={titled}
+      />
+    );
   if (lookup && result.isLoading)
     return <p role="status">{t.common.loading}</p>;
 
@@ -226,10 +242,14 @@ export function OrderPanel({
         });
       }}
     >
-      <h1 className="font-display text-3xl font-semibold">
-        {t.order.trackTitle}
-      </h1>
-      <p className="text-cocoa/80">{t.order.trackHint}</p>
+      {titled ? null : (
+        <>
+          <h1 className="font-display text-3xl font-semibold">
+            {t.order.trackTitle}
+          </h1>
+          <p className="text-cocoa/80">{t.order.trackHint}</p>
+        </>
+      )}
       <Field id="tn" label={t.order.number}>
         <Input
           id="tn"

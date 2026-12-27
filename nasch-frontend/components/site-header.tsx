@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Search, User, X } from "lucide-react";
 import { CartLink } from "@/components/cart/cart-link";
 import { SearchBox } from "@/components/catalogue/search-box";
+import { RainRope } from "@/components/delight/rain-rope";
 import { isStaff } from "@/lib/permissions";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import { useLogoutMutation } from "@/lib/store/auth-api";
@@ -13,9 +14,10 @@ import { signedOut } from "@/lib/store/auth-slice";
 import { baseApi } from "@/lib/store/base-api";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/messages";
+import { siteConfig } from "@/site.config";
 
 const ICON_BTN =
-  "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm sm:px-3 font-medium text-cocoa transition-colors hover:bg-biscuit/35 focus-visible:outline-2 focus-visible:outline-burgundy";
+  "wiggle-hover inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm sm:px-3 font-medium text-cocoa transition-[background-color,transform] duration-300 ease-soft hover:bg-biscuit/35 active:scale-95 focus-visible:outline-2 focus-visible:outline-burgundy";
 
 /** The wordmark. Also the fallback while the header's store loads. */
 export function Wordmark() {
@@ -24,7 +26,7 @@ export function Wordmark() {
       href="/"
       className="sheen inline-flex min-h-11 items-center font-display text-[1.4rem] font-semibold leading-none tracking-[0.12em] min-[360px]:text-2xl sm:text-[1.75rem] sm:tracking-[0.18em] text-cocoa"
     >
-      NASCH
+      {siteConfig.brand.name}
     </Link>
   );
 }
@@ -196,6 +198,12 @@ export function SiteHeader({ nav }: { nav?: React.ReactNode }) {
           ) : null}
           <div className="flex h-11 items-center border-t border-biscuit/40 ps-4 sm:ps-6 lg:hidden">
             {nav}
+          </div>
+          {/* The rain rope hangs from the header's lower edge, top right (D-78). */}
+          <div className="pointer-events-none absolute inset-x-0 top-full h-0">
+            <div className="relative mx-auto h-0 max-w-7xl">
+              <RainRope />
+            </div>
           </div>
         </>
       )}

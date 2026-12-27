@@ -6,6 +6,7 @@ import { apiMessage } from "@/lib/store/base-api";
 import { useAdminOrderQuery } from "@/lib/store/ops-api";
 import { usePublicSettingsQuery } from "@/lib/store/shop-api";
 import { methodLabel } from "@/lib/payment-labels";
+import { siteConfig } from "@/site.config";
 
 const label = (s: string) =>
   s
@@ -33,7 +34,8 @@ export function OrderPrint({ id }: { id: string }) {
         {apiMessage(error, "Order not found")}
       </p>
     );
-  const shop = (settings?.["store.name"] as string | null) || "NASCH";
+  const shop =
+    (settings?.["store.name"] as string | null) || siteConfig.brand.name;
   const phone = settings?.["store.supportPhone"] as string | null;
   const email = settings?.["store.supportEmail"] as string | null;
   const a = o.shippingAddress;

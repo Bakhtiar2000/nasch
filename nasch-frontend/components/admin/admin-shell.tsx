@@ -105,6 +105,11 @@ const NAV: {
     permission: "content.manage",
   },
   {
+    href: "/admin/popups",
+    label: "Welcome pop-up",
+    permission: "content.manage",
+  },
+  {
     href: "/admin/menus",
     label: "Menus",
     permission: "content.manage",

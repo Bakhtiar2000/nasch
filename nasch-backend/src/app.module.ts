@@ -42,6 +42,7 @@ import { CampaignModule } from './main/campaign/campaign.module';
 import { AnalyticsModule } from './main/analytics/analytics.module';
 import { ReportModule } from './main/report/report.module';
 import { ContentModule } from './main/content/content.module';
+import { PopupModule } from './main/popup/popup.module';
 import { OrderModule } from './main/order/order.module';
 import { ShippingModule } from './main/shipping/shipping.module';
 import { CollectionModule } from './main/collection/collection.module';
@@ -96,6 +97,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AnalyticsModule,
     ReportModule,
     ContentModule,
+    PopupModule,
     HealthModule,
     MetricsModule,
   ],

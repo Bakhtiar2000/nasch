@@ -16,8 +16,9 @@
   --color-gold: var(--brand-gold);
   /* Single-series chart marks: validated (lightness, chroma, ≥3:1 on cream and ivory). */
   --color-chart: var(--brand-chart);
-  --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-display: var(--font-cormorant), Georgia, serif;
+  --color-whatsapp: var(--brand-whatsapp);
+  --font-sans: var(--font-poppins), system-ui, sans-serif;
+  --font-display: var(--font-playfair), Georgia, serif;
 }
 
 @theme {
@@ -336,6 +337,415 @@ body {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
   }
+}
+
+/* ── Chunk, the mascot (components/delight/mascot.tsx, D-82) ────────────── */
+.mascot-body,
+.mascot-eyes,
+.mascot-arm-left,
+.mascot-arm-right,
+.mascot-sparkle,
+.mascot-flake,
+.mascot-look {
+  transform-box: fill-box;
+}
+.mascot-body {
+  transform-origin: 50% 100%;
+}
+.mascot-eyes,
+.mascot-sparkle,
+.mascot-flake {
+  transform-origin: center;
+}
+.mascot-arm-right {
+  transform-origin: 15% 85%;
+}
+.mascot-arm-left {
+  transform-origin: 85% 85%;
+}
+
+@keyframes mascot-bob {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.012, 0.99);
+  }
+}
+@keyframes mascot-blink {
+  0%,
+  91%,
+  97%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes mascot-wave {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20%,
+  60% {
+    transform: rotate(-38deg);
+  }
+  40%,
+  80% {
+    transform: rotate(-8deg);
+  }
+}
+@keyframes mascot-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+  35%,
+  60% {
+    transform: translateY(-16px) scale(0.97, 1.04);
+  }
+}
+@keyframes mascot-cheer-right {
+  0%,
+  100% {
+    transform: rotate(-20deg);
+  }
+  50% {
+    transform: rotate(-70deg);
+  }
+}
+@keyframes mascot-cheer-left {
+  0%,
+  100% {
+    transform: rotate(20deg);
+  }
+  50% {
+    transform: rotate(70deg);
+  }
+}
+@keyframes mascot-twinkle {
+  0%,
+  100% {
+    transform: scale(0.3) rotate(0);
+    opacity: 0.2;
+  }
+  50% {
+    transform: scale(1.25) rotate(45deg);
+    opacity: 1;
+  }
+}
+@keyframes mascot-tilt {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes mascot-look {
+  0%,
+  40%,
+  100% {
+    transform: translateX(-2px);
+  }
+  55%,
+  85% {
+    transform: translateX(2.5px);
+  }
+}
+@keyframes mascot-enter {
+  from {
+    opacity: 0;
+    transform: translateY(40%) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes mascot-peek {
+  0%,
+  12%,
+  100% {
+    transform: translateY(46%);
+  }
+  22%,
+  70% {
+    transform: translateY(0);
+  }
+  80% {
+    transform: translateY(8%);
+  }
+}
+@keyframes bubble-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* ── The rain rope (components/delight/rain-rope.tsx, D-78) ──────────────── */
+@keyframes rope-sway {
+  0%,
+  100% {
+    transform: rotate(2.5deg);
+  }
+  50% {
+    transform: rotate(-2.5deg);
+  }
+}
+@keyframes rope-hint {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+  }
+  88% {
+    transform: translateY(7px);
+  }
+  94% {
+    transform: translateY(-2px);
+  }
+}
+
+/* ── Small motions all over (buttons, badges, crumbs, chat) ─────────────── */
+/* A sheen sweeps across solid buttons on hover, like light on a bar. */
+.btn-fx {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.btn-fx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.22) 50%,
+    transparent 70%
+  );
+  transform: translateX(-130%);
+}
+@keyframes badge-sheen {
+  0%,
+  70% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+.badge-shine {
+  position: relative;
+  overflow: hidden;
+}
+.badge-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 35%,
+    rgb(255 255 255 / 0.45) 50%,
+    transparent 65%
+  );
+  transform: translateX(-130%);
+}
+/* The chat button clears the phone's sticky add-to-basket bar. */
+.wa-float {
+  transition: bottom 0.3s var(--ease-soft);
+}
+@media (width < 48rem) {
+  body:has(.sticky-buy) .wa-float {
+    bottom: 6rem;
+  }
+}
+@keyframes wa-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-10deg);
+  }
+  75% {
+    transform: rotate(10deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mascot .mascot-body {
+    animation: mascot-bob 3.6s ease-in-out infinite;
+  }
+  .mascot .mascot-eyes {
+    animation: mascot-blink 5.5s infinite;
+  }
+  .mascot .mascot-flake {
+    animation: mascot-twinkle 3.2s ease-in-out infinite;
+  }
+  .mascot[data-mood="wave"] .mascot-arm-right {
+    animation: mascot-wave 1.8s ease-in-out infinite;
+  }
+  .mascot[data-mood="happy"] .mascot-body {
+    animation: mascot-hop 0.62s var(--ease-soft) infinite;
+  }
+  .mascot[data-mood="happy"] .mascot-arm-right {
+    animation: mascot-cheer-right 0.31s ease-in-out infinite;
+  }
+  .mascot[data-mood="happy"] .mascot-arm-left {
+    animation: mascot-cheer-left 0.31s ease-in-out infinite;
+  }
+  .mascot[data-mood="curious"] .mascot-body {
+    animation: mascot-tilt 3s ease-in-out infinite;
+  }
+  .mascot .mascot-look {
+    animation: mascot-look 4s ease-in-out infinite;
+  }
+  .mascot .mascot-sparkle {
+    animation: mascot-twinkle 0.9s ease-in-out infinite;
+  }
+  .mascot .mascot-bubble {
+    animation:
+      pop-in 0.35s var(--ease-soft) both,
+      bubble-float 4s ease-in-out 0.35s infinite;
+  }
+  .mascot-enter {
+    animation: mascot-enter 0.9s var(--ease-soft) 0.4s both;
+  }
+  .mascot-peek {
+    animation: mascot-peek 9s var(--ease-soft) 1s infinite both;
+  }
+  button.mascot:hover .mascot-art {
+    transition: transform 0.3s var(--ease-soft);
+    transform: rotate(-4deg) scale(1.04);
+  }
+
+  .rope-idle {
+    transform-origin: 50% 0;
+    animation: rope-sway 4.5s ease-in-out infinite;
+  }
+  .rope-hint {
+    animation: rope-hint 7s ease-in-out 3s infinite;
+  }
+
+  .btn-fx::after {
+    transition: transform 0.85s var(--ease-soft);
+  }
+  .btn-fx:hover::after {
+    transform: translateX(130%);
+  }
+  .badge-shine::after {
+    animation: badge-sheen 5s ease-in-out infinite;
+  }
+  .wa-pulse {
+    animation: wa-pulse 2.4s ease-out infinite;
+  }
+  /* The welcome pop-up rises in over a fading backdrop. */
+  .popup-dialog[open] {
+    animation: popup-in 0.45s var(--ease-soft) both;
+  }
+  .popup-dialog[open]::backdrop {
+    animation: fade-in 0.35s ease-out both;
+  }
+  .wiggle-hover:hover > svg,
+  .wiggle-hover:focus-visible > svg {
+    animation: wiggle 0.5s ease-in-out;
+  }
+  .crumb {
+    animation: fade-in 0.5s var(--ease-soft) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+  /* Inputs lift a little as they take focus. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea,
+  select {
+    transition:
+      border-color 0.25s var(--ease-soft),
+      box-shadow 0.25s var(--ease-soft),
+      background-color 0.25s var(--ease-soft);
+  }
+}
+input:not([type="checkbox"]):not([type="radio"]):not(
+    [type="file"]
+  ):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  box-shadow: 0 0 0 4px
+    color-mix(in oklab, var(--brand-caramel) 18%, transparent);
+}
+
+/* ── The rich-text editor's surface (components/rich-text/rich-editor.tsx) ─ */
+.rich-editor > * + * {
+  margin-top: 0.75rem;
+}
+.rich-editor h2 {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.rich-editor h3 {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+.rich-editor ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+.rich-editor ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.rich-editor blockquote {
+  border-left: 4px solid
+    color-mix(in oklab, var(--brand-caramel) 60%, transparent);
+  padding-left: 1rem;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.2rem;
+  font-style: italic;
+}
+.rich-editor a {
+  color: var(--brand-burgundy);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rich-editor hr {
+  margin-inline: auto;
+  width: 6rem;
+  border: 0;
+  border-top: 2px dotted
+    color-mix(in oklab, var(--brand-caramel) 60%, transparent);
 }
 
 /* Printed pages show everything, at rest. */

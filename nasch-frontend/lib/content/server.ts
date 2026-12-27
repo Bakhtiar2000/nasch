@@ -1,14 +1,24 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { get } from "../catalogue/server";
-import type { ContentCard, HomeContent, Menus, PublicContent } from "./types";
+import type { PublicPopup } from "../popup";
+import { DEFAULT_SECTIONS } from "./home";
+import type {
+  ContentCard,
+  HomeContent,
+  Menus,
+  PageBannerKey,
+  PublicBanner,
+  PublicContent,
+} from "./types";
 
 // Public content reads, cached for minutes like the catalogue: a scheduled
 // page goes live within minutes of its time.
 
-/** The homepage before M-45, used when the API cannot answer. */
+/** The standard homepage, used when the API cannot answer. */
 export const DEFAULT_HOME: HomeContent = {
-  sections: ["hero", "categories", "featured", "collections", "newsletter"],
+  sections: DEFAULT_SECTIONS,
+  heroes: [],
   hero: null,
   promos: [],
   posts: [],
@@ -18,7 +28,35 @@ export async function getHome(): Promise<HomeContent> {
   "use cache";
   cacheLife("minutes");
   cacheTag("content");
-  return (await get<HomeContent>("/content/home"))?.data ?? DEFAULT_HOME;
+  const home = (await get<HomeContent>("/content/home"))?.data;
+  // An API from before D-81 answers with bare section names: use the standard page.
+  if (!home || !home.sections.every((s) => typeof s === "object"))
+    return DEFAULT_HOME;
+  return { ...home, heroes: home.heroes ?? (home.hero ? [home.hero] : []) };
+}
+
+/** The live staff banner for each page that has one (D-74). */
+export async function getPageBanners(): Promise<
+  Partial<Record<PageBannerKey, PublicBanner>>
+> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("content");
+  return (
+    (
+      await get<Partial<Record<PageBannerKey, PublicBanner>>>(
+        "/content/page-banners",
+      )
+    )?.data ?? {}
+  );
+}
+
+/** The welcome pop-up that is live now (D-75), if any. */
+export async function getPopup(): Promise<PublicPopup | null> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("content");
+  return (await get<PublicPopup | null>("/content/popup"))?.data ?? null;
 }
 
 export async function getFooterPages(): Promise<

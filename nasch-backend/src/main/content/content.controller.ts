@@ -24,7 +24,9 @@ import {
   CreateBannerDto,
   CreateContentDto,
   CreateRedirectDto,
+  CreateHomeSectionDto,
   HomeSectionsDto,
+  UpdateHomeSectionDto,
   MenuParamDto,
   PostsQueryDto,
   PublishContentDto,
@@ -54,6 +56,15 @@ export class ContentController {
   @Get('content/home')
   async home(@Req() req: Request, @Res() res: Response) {
     ok(res, 'Homepage fetched', await this.content.home(resolveLocale(req)));
+  }
+
+  @Get('content/page-banners')
+  async pageBanners(@Req() req: Request, @Res() res: Response) {
+    ok(
+      res,
+      'Page banners fetched',
+      await this.content.pageBanners(resolveLocale(req)),
+    );
   }
 
   @Get('content/footer')
@@ -228,10 +239,46 @@ export class ContentController {
     ok(res, 'Homepage sections fetched', await this.content.sections());
   }
 
+  @Get('admin/home-sections/types')
+  @UseGuards(AuthGuard, Can('content.manage'))
+  sectionTypes(@Res() res: Response) {
+    ok(res, 'Section types fetched', this.content.sectionTypes());
+  }
+
   @Put('admin/home-sections')
   @UseGuards(AuthGuard, Can('content.manage'))
   async saveSections(@Body() dto: HomeSectionsDto, @Res() res: Response) {
     ok(res, 'Homepage saved', await this.content.saveSections(dto));
+  }
+
+  @Post('admin/home-sections')
+  @UseGuards(AuthGuard, Can('content.manage'))
+  async createSection(@Body() dto: CreateHomeSectionDto, @Res() res: Response) {
+    ok(
+      res,
+      'Section added',
+      await this.content.createSection(dto),
+      HttpStatus.CREATED,
+    );
+  }
+
+  @Put('admin/home-sections/:id')
+  @UseGuards(AuthGuard, Can('content.manage'))
+  async updateSection(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateHomeSectionDto,
+    @Res() res: Response,
+  ) {
+    ok(res, 'Section saved', await this.content.updateSection(id, dto));
+  }
+
+  @Delete('admin/home-sections/:id')
+  @UseGuards(AuthGuard, Can('content.manage'))
+  async removeSection(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ) {
+    ok(res, 'Section deleted', await this.content.removeSection(id));
   }
 
   // ---- console: menus (D-58) -----------------------------------------------

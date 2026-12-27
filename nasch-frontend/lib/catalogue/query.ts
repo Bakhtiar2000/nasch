@@ -1,4 +1,5 @@
 import { siteConfig } from "@/site.config";
+import { PRODUCT_BADGES, type ProductBadge } from "./badges";
 
 /** The shop's filter state lives in the URL: shareable, back-button-safe, server-rendered. */
 export interface ListParams {
@@ -6,6 +7,8 @@ export interface ListParams {
   sort?: string;
   page: number;
   inStock?: boolean;
+  /** Only products with this shop label (D-73). */
+  badge?: ProductBadge;
   priceMin?: string;
   priceMax?: string;
   filters: Record<string, string[]>;
@@ -38,12 +41,16 @@ export function parseSearchParams(sp: SP): ListParams {
   }
   const sort = first(sp.sort);
   const page = Number(first(sp.page));
+  const badge = first(sp.badge);
   return {
     q: first(sp.q)?.trim().slice(0, 120) || undefined,
     sort:
       sort && (SORTS as readonly string[]).includes(sort) ? sort : undefined,
     page: Number.isInteger(page) && page > 0 && page < 1000 ? page : 1,
     inStock: first(sp.inStock) === "true" ? true : undefined,
+    badge: (PRODUCT_BADGES as readonly string[]).includes(badge ?? "")
+      ? (badge as ProductBadge)
+      : undefined,
     priceMin: num(first(sp.priceMin)),
     priceMax: num(first(sp.priceMax)),
     filters,
@@ -63,6 +70,7 @@ export function toApiQuery(
   if (p.q) u.set("q", p.q);
   if (p.sort) u.set("sort", p.sort);
   if (p.inStock) u.set("inStock", "true");
+  if (p.badge) u.set("badge", p.badge);
   if (p.priceMin) u.set("priceMin", p.priceMin);
   if (p.priceMax) u.set("priceMax", p.priceMax);
   for (const [k, v] of Object.entries(p.filters)) u.set(`f_${k}`, v.join(","));
@@ -77,6 +85,7 @@ export function toUrlQuery(p: ListParams): string {
   if (p.q) u.set("q", p.q);
   if (p.sort) u.set("sort", p.sort);
   if (p.inStock) u.set("inStock", "true");
+  if (p.badge) u.set("badge", p.badge);
   if (p.priceMin) u.set("priceMin", p.priceMin);
   if (p.priceMax) u.set("priceMax", p.priceMax);
   for (const [k, v] of Object.entries(p.filters)) u.set(`f_${k}`, v.join(","));
@@ -104,6 +113,7 @@ export function toggleFilter(
 export const activeFilterCount = (p: ListParams) =>
   Object.values(p.filters).reduce((n, v) => n + v.length, 0) +
   (p.inStock ? 1 : 0) +
+  (p.badge ? 1 : 0) +
   (p.priceMin || p.priceMax ? 1 : 0);
 
 /**

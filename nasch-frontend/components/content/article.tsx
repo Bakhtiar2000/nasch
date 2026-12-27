@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ContentBlocks } from "@/components/content/blocks";
 import { ProductImage } from "@/components/catalogue/product-image";
 import { formatDhakaDate } from "@/lib/format";
@@ -15,19 +14,18 @@ export function ContentArticle({ content: c }: { content: PublicContent }) {
     <main className="mx-auto max-w-3xl">
       <article>
         <header className="stagger mb-10 space-y-4 text-center">
-          {post ? (
-            <Link
-              href="/blog"
-              className="group inline-flex min-h-11 items-center gap-2 text-sm font-medium text-burgundy"
-              style={{ "--i": 0 } as React.CSSProperties}
-            >
-              <ArrowLeft
-                aria-hidden
-                className="size-4 transition-transform duration-300 group-hover:-translate-x-1"
-              />
-              <span className="link-draw">{t.blog.back}</span>
-            </Link>
-          ) : null}
+          <Breadcrumbs
+            jsonLd
+            className="pb-2 [&_ol]:justify-center"
+            items={
+              post
+                ? [
+                    { label: t.blog.title, href: "/blog" },
+                    { label: c.title, href: `/blog/${c.slug}` },
+                  ]
+                : [{ label: c.title, href: `/${c.slug}` }]
+            }
+          />
           {post ? (
             <p
               className="eyebrow text-burgundy"

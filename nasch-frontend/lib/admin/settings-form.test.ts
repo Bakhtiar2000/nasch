@@ -36,6 +36,32 @@ describe("parseSetting", () => {
       parseSetting({ ...num, type: "text", maxLength: 3 }, "abcd"),
     ).toEqual({ problem: "At most 3 characters" });
   });
+  it("checks a WhatsApp number and a profile address (D-77)", () => {
+    const phone = {
+      ...num,
+      type: "text" as const,
+      maxLength: 20,
+      format: "digits" as const,
+    };
+    expect(parseSetting(phone, "+880 1711-000000")).toEqual({
+      value: "8801711000000",
+    });
+    expect(parseSetting(phone, "01711")).toHaveProperty("problem");
+    expect(parseSetting(phone, "")).toEqual({ value: "" });
+    const url = {
+      ...num,
+      type: "text" as const,
+      maxLength: 200,
+      format: "url" as const,
+    };
+    expect(parseSetting(url, "https://facebook.com/nasch")).toEqual({
+      value: "https://facebook.com/nasch",
+    });
+    expect(parseSetting(url, "facebook.com/nasch")).toHaveProperty("problem");
+    expect(parseSetting(url, "http://facebook.com/nasch")).toHaveProperty(
+      "problem",
+    );
+  });
 });
 
 describe("groupSettings", () => {

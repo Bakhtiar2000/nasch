@@ -102,6 +102,8 @@ const PUBLIC = new Set([
   'ContentController.post',
   'ContentController.redirect',
   'ContentController.sitemap',
+  'ContentController.pageBanners',
+  'PopupController.live',
 ]);
 
 /** Permissions whose routes arrive in a later phase. Remove as they are used. */

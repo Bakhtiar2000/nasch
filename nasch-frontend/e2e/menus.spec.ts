@@ -77,7 +77,7 @@ test("staff add header and footer links; shoppers see them", async ({
     );
     await expect(
       shopper
-        .getByRole("navigation", { name: "About NASCH" })
+        .getByRole("navigation", { name: "About Nasch Chocolate" })
         .getByRole("link", { name: "Track an order" }),
     ).toHaveAttribute("href", "/track");
 

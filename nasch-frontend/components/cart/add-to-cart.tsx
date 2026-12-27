@@ -118,7 +118,7 @@ function Inner({ variantId, available, max, name, price }: Props) {
         </p>
       ) : null}
       {past && available ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 animate-rise border-t border-biscuit/60 bg-ivory/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-20px_rgb(57_37_31/0.5)] backdrop-blur-xl md:hidden">
+        <div className="sticky-buy fixed inset-x-0 bottom-0 z-30 animate-rise border-t border-biscuit/60 bg-ivory/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-20px_rgb(57_37_31/0.5)] backdrop-blur-xl md:hidden">
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               {message?.ok ? (

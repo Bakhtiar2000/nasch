@@ -16,7 +16,12 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { FulfilmentMode, Locale, ProductStatus } from 'src/generated/prisma';
+import {
+  FulfilmentMode,
+  Locale,
+  ProductBadge,
+  ProductStatus,
+} from 'src/generated/prisma';
 import { SLUG_PATTERN } from 'src/main/category/category.dto';
 import { MAX_IMAGES, MAX_VARIANTS } from './product-rules';
 
@@ -104,6 +109,12 @@ export class SaveProductDto {
   @IsOptional() @IsInt() @Min(0) @Max(24 * 60) leadTimeHours?: number;
   @IsOptional() @IsInt() @Min(1) @Max(3650) shelfLifeDays?: number | null;
   @IsOptional() @IsBoolean() isFeatured?: boolean;
+  /** Merchandising labels (D-73); each at most once. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(4)
+  @IsEnum(ProductBadge, { each: true })
+  badges?: ProductBadge[];
   /** Receive and sell this product by lot (FEFO, expiry). Stocked products only. */
   @IsOptional() @IsBoolean() trackBatches?: boolean;
 
@@ -169,6 +180,7 @@ export class PublicProductQueryDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   featured?: boolean;
+  @IsOptional() @IsEnum(ProductBadge) badge?: ProductBadge;
   @IsOptional() @IsString() sort?:
     'newest' | 'featured' | 'price_asc' | 'price_desc' | 'name';
   @IsOptional() @IsString() lang?: string;

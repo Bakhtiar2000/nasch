@@ -15,6 +15,7 @@ import {
 } from "@/lib/store/admin-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import { siteConfig } from "@/site.config";
+import { BADGE_LABEL, orderBadges } from "@/lib/catalogue/badges";
 
 const tone = { ACTIVE: "good", DRAFT: "neutral", ARCHIVED: "bad" } as const;
 
@@ -112,6 +113,9 @@ export function ProductList() {
                   <div className="text-xs text-cocoa/60">
                     {p.variantCount} variant{p.variantCount === 1 ? "" : "s"}
                     {p.isFeatured ? " · featured" : ""}
+                    {orderBadges(p.badges).map(
+                      (b) => ` · ${BADGE_LABEL[b].toLowerCase()}`,
+                    )}
                   </div>
                 </td>
                 {siteConfig.catalogue.categories ? (

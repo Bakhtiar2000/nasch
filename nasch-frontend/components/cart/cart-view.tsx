@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ProductImage } from "@/components/catalogue/product-image";
+import { Mascot } from "@/components/delight/mascot";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { formatMoney } from "@/lib/format";
@@ -40,9 +41,16 @@ export function CartView() {
     );
   if (!cart || cart.lines.length === 0)
     return (
-      <div className="space-y-4">
-        <p>{t.cart.empty}</p>
-        <Button asChild variant="outline">
+      <div className="flex flex-col items-center gap-5 rounded-3xl border border-dashed border-biscuit px-6 py-12 text-center">
+        <Mascot
+          mood="curious"
+          size={110}
+          say={t.delight.mascotEmpty}
+          sayAt="top"
+          className="mascot-enter mt-14"
+        />
+        <p className="font-display text-2xl font-semibold">{t.cart.empty}</p>
+        <Button asChild>
           <Link href="/shop">{t.cart.keepShopping}</Link>
         </Button>
       </div>

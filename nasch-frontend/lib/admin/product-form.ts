@@ -1,3 +1,4 @@
+import { orderBadges } from "@/lib/catalogue/badges";
 import { z } from "zod";
 import type { Attribute, ProductForm, ProductType, VariantForm } from "./types";
 
@@ -34,6 +35,7 @@ export const emptyProduct = (): ProductForm => ({
   shelfLifeDays: "",
   trackBatches: false,
   isFeatured: false,
+  badges: [],
   translations: { en: emptyT() },
   variants: [emptyVariant(true)],
   images: [],
@@ -70,6 +72,7 @@ export function fromServer(p: Rec): ProductForm {
     shelfLifeDays: p.shelfLifeDays ? String(p.shelfLifeDays) : "",
     trackBatches: !!p.trackBatches,
     isFeatured: !!p.isFeatured,
+    badges: orderBadges(p.badges),
     translations: { en: tr() },
     variants: (p.variants as Rec[]).map((v) => ({
       id: v.id,
@@ -144,6 +147,7 @@ export function toPayload(
     leadTimeHours: Number(f.leadTimeHours) || 0,
     shelfLifeDays: blank(f.shelfLifeDays) ? null : Number(f.shelfLifeDays),
     isFeatured: f.isFeatured,
+    badges: orderBadges(f.badges),
     trackBatches: f.fulfilmentMode === "STOCKED" && f.trackBatches,
     translations,
     variants: f.variants.map((v) => ({

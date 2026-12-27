@@ -38,6 +38,12 @@ async function Content({
         eyebrow={t.home.collections}
         title={c.name}
         text={c.description}
+        image={c.imageUrl}
+        pageKey="collections"
+        crumbs={[
+          { label: t.home.collections, href: "/collections" },
+          { label: c.name, href: `/collection/${slug}` },
+        ]}
       >
         {c.campaign ? (
           <p className="mt-6 inline-block animate-pop-in rounded-full bg-burgundy px-5 py-2 font-medium text-ivory shadow-soft">

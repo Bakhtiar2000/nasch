@@ -162,6 +162,7 @@ export class ProductService {
         trackBatches:
           dto.fulfilmentMode !== 'MADE_TO_ORDER' && (dto.trackBatches ?? false),
         isFeatured: dto.isFeatured ?? false,
+        badges: [...new Set(dto.badges ?? [])],
         publishedAt,
       },
       dto.translations.map((t) => ({
@@ -243,6 +244,7 @@ export class ProductService {
       shelfLifeDays: p.shelfLifeDays,
       trackBatches: p.trackBatches,
       isFeatured: p.isFeatured,
+      badges: p.badges,
       publishedAt: p.publishedAt,
       translations: p.translations,
       variants: p.variants.map((v) => ({
@@ -341,6 +343,7 @@ export class ProductService {
           name: t?.name ?? p.slug,
           status: p.status,
           isFeatured: p.isFeatured,
+          badges: p.badges,
           category:
             pickTranslation(p.category.translations, Locale.en)?.name ??
             p.category.slug,
@@ -408,6 +411,7 @@ export class ProductService {
       onSale: cheapest?.p.onSale ?? false,
       inStock: variants.some(inStock),
       isFeatured: p.isFeatured,
+      badges: p.badges,
       fulfilmentMode: p.fulfilmentMode,
     };
   }
@@ -471,6 +475,7 @@ export class ProductService {
       });
     }
     if (q.featured) and.push({ isFeatured: true });
+    if (q.badge) and.push({ badges: { has: q.badge } });
     if (q.inStock)
       and.push({
         variants: {

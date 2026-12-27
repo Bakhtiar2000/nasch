@@ -2,11 +2,25 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { MeltedEdge } from "@/components/brand/decor";
 import { ConsentSettingsButton } from "@/components/consent-banner";
+import { SocialLinks } from "@/components/brand/social-icons";
 import { MenuLink } from "@/components/content/menu-link";
-import { FlurryToggle } from "@/components/delight/cocoa-flurry";
+import { Mascot } from "@/components/delight/mascot";
 import { RuntimeOnly } from "@/components/runtime-only";
 import { getFooterPages, getMenus } from "@/lib/content/server";
 import { t } from "@/lib/messages";
+import { getSocialLinks } from "@/lib/settings/server";
+
+/** The store's social profiles (D-77); nothing when none are set. */
+async function FooterSocial() {
+  const links = await getSocialLinks();
+  if (!links.length) return null;
+  return (
+    <div className="mt-6">
+      <h2 className="eyebrow mb-3 text-gold">{t.social.title}</h2>
+      <SocialLinks links={links} tone="light" />
+    </div>
+  );
+}
 
 // Block-level and ~36px tall on a phone so a thumb finds them; the drawn
 // underline stays under the text (content-box origin), not under the padding.
@@ -69,7 +83,19 @@ export function SiteFooter() {
   const p = (path: string) => path;
   return (
     <footer className="mt-24 print:hidden">
-      <MeltedEdge className="text-cocoa" />
+      <div className="relative">
+        {/* Chunk sits on the melted edge, waving goodbye. */}
+        <div className="pointer-events-none absolute bottom-[55%] right-6 sm:right-16 [&_button]:pointer-events-auto">
+          <Mascot
+            mood="wave"
+            size={84}
+            say={t.delight.mascotFooter}
+            sayAt="left"
+            interactive
+          />
+        </div>
+        <MeltedEdge className="text-cocoa" />
+      </div>
       <div className="bg-cocoa text-cream">
         <div className="mx-auto max-w-7xl px-4 pb-8 pt-12 sm:px-6">
           <div className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
@@ -86,6 +112,11 @@ export function SiteFooter() {
               <p className="mt-4 max-w-xs text-sm leading-relaxed text-cream/70">
                 {t.home.heroText}
               </p>
+              <Suspense fallback={null}>
+                <RuntimeOnly>
+                  <FooterSocial />
+                </RuntimeOnly>
+              </Suspense>
             </div>
             <Column
               title={t.footer.shop}
@@ -119,10 +150,7 @@ export function SiteFooter() {
             <p>
               © {t.brand} · {t.footer.rights}
             </p>
-            <div className="flex flex-wrap items-center gap-5">
-              <FlurryToggle />
-              <ConsentSettingsButton />
-            </div>
+            <ConsentSettingsButton />
           </div>
         </div>
       </div>

@@ -26,8 +26,17 @@ describe("brand contrast", () => {
     ["ivory", "cocoa"], // primary button label, dark sections
     ["ivory", "burgundy"], // sale badge
     ["cream", "cocoa"], // footer text
+    ["ivory", "whatsapp"], // the chat button
   ] as const)("%s on %s reaches 4.5:1", (fg, bg) =>
     expect(ratio(T[fg], T[bg])).toBeGreaterThanOrEqual(4.5),
+  );
+
+  it.each(Object.entries(siteConfig.brand.richTextColors))(
+    "rich-text colour %s reads as body text on cream and ivory",
+    (_name, hex) => {
+      expect(ratio(hex, T.cream)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(hex, T.ivory)).toBeGreaterThanOrEqual(4.5);
+    },
   );
 
   it("gold on cocoa is readable for the eyebrow labels on dark sections", () =>
