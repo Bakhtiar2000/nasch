@@ -14,68 +14,50 @@ const sync = (cart: Cart): Cart => {
 export const shopApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     // `who` only keys the cache so the basket reloads when someone signs in/out.
-    cart: b.query<Cart, { who: string; lang: string }>({
-      query: ({ lang }) => `/cart?lang=${lang}`,
+    cart: b.query<Cart, { who: string }>({
+      query: () => "/cart",
       transformResponse: (r: unknown) => sync(cast<Cart>()(r)),
       providesTags: ["Cart"],
     }),
-    addToCart: b.mutation<
-      Cart,
-      { variantId: string; quantity: number; lang: string }
-    >({
-      query: ({ lang, ...body }) => {
+    addToCart: b.mutation<Cart, { variantId: string; quantity: number }>({
+      query: (body) => {
         ensureCartToken();
-        return { url: `/cart/items?lang=${lang}`, method: "POST", body };
+        return { url: "/cart/items", method: "POST", body };
       },
       transformResponse: (r: unknown) => sync(cast<Cart>()(r)),
       invalidatesTags: ["Cart"],
-      async onQueryStarted({ variantId, quantity, lang }, { queryFulfilled }) {
+      async onQueryStarted({ variantId, quantity }, { queryFulfilled }) {
         const { data } = await queryFulfilled.catch(() => ({ data: null }));
         const line = data?.lines.find((l) => l.variantId === variantId);
-        if (line)
-          track("add_to_cart", {
-            productId: line.productId,
-            quantity,
-            locale: lang === "en" ? "en" : "bn",
-          });
+        if (line) track("add_to_cart", { productId: line.productId, quantity });
       },
     }),
-    setQuantity: b.mutation<
-      Cart,
-      { variantId: string; quantity: number; lang: string }
-    >({
-      query: ({ variantId, quantity, lang }) => ({
-        url: `/cart/items/${variantId}?lang=${lang}`,
+    setQuantity: b.mutation<Cart, { variantId: string; quantity: number }>({
+      query: ({ variantId, quantity }) => ({
+        url: `/cart/items/${variantId}`,
         method: "PATCH",
         body: { quantity },
       }),
       transformResponse: cast<Cart>(),
       invalidatesTags: ["Cart"],
     }),
-    removeFromCart: b.mutation<
-      Cart,
-      { variantId: string; lang: string; productId?: string }
-    >({
-      query: ({ variantId, lang }) => ({
-        url: `/cart/items/${variantId}?lang=${lang}`,
-        method: "DELETE",
-      }),
-      transformResponse: cast<Cart>(),
-      invalidatesTags: ["Cart"],
-      async onQueryStarted({ productId, lang }, { queryFulfilled }) {
-        if (await queryFulfilled.then(() => true).catch(() => false))
-          track("remove_from_cart", {
-            productId,
-            locale: lang === "en" ? "en" : "bn",
-          });
+    removeFromCart: b.mutation<Cart, { variantId: string; productId?: string }>(
+      {
+        query: ({ variantId }) => ({
+          url: `/cart/items/${variantId}`,
+          method: "DELETE",
+        }),
+        transformResponse: cast<Cart>(),
+        invalidatesTags: ["Cart"],
+        async onQueryStarted({ productId }, { queryFulfilled }) {
+          if (await queryFulfilled.then(() => true).catch(() => false))
+            track("remove_from_cart", { productId });
+        },
       },
-    }),
-    quote: b.mutation<
-      Quote,
-      { thanaId: string; couponCode?: string; lang: string }
-    >({
-      query: ({ lang, ...body }) => ({
-        url: `/checkout/quote?lang=${lang}`,
+    ),
+    quote: b.mutation<Quote, { thanaId: string; couponCode?: string }>({
+      query: (body) => ({
+        url: "/checkout/quote",
         method: "POST",
         body,
       }),
@@ -83,11 +65,11 @@ export const shopApi = baseApi.injectEndpoints({
     }),
     placeOrder: b.mutation<
       OrderView,
-      { body: Record<string, unknown>; key: string; lang: string }
+      { body: Record<string, unknown>; key: string }
     >({
       // Where the customer came from goes with the order (M-42, D-23).
-      query: ({ body, key, lang }) => ({
-        url: `/orders?lang=${lang}`,
+      query: ({ body, key }) => ({
+        url: "/orders",
         method: "POST",
         headers: { "idempotency-key": key },
         body: { ...body, attribution: attributionForOrder() },

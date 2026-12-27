@@ -1,3 +1,5 @@
+import { siteConfig } from "@/site.config";
+
 /** The shop's filter state lives in the URL: shareable, back-button-safe, server-rendered. */
 export interface ListParams {
   q?: string;
@@ -52,7 +54,7 @@ export function parseSearchParams(sp: SP): ListParams {
 export function toApiQuery(
   p: ListParams,
   scope: { category?: string; collection?: string; featured?: boolean } = {},
-  pageSize = 24,
+  pageSize: number = siteConfig.catalogue.pageSize,
 ): string {
   const u = new URLSearchParams();
   if (scope.category) u.set("category", scope.category);
@@ -103,3 +105,21 @@ export const activeFilterCount = (p: ListParams) =>
   Object.values(p.filters).reduce((n, v) => n + v.length, 0) +
   (p.inStock ? 1 : 0) +
   (p.priceMin || p.priceMax ? 1 : 0);
+
+/**
+ * The page numbers a pager shows: the first, the last, and two either side of
+ * the current one, with `null` where a run is skipped.
+ */
+export function pageList(current: number, total: number): (number | null)[] {
+  const keep = new Set([1, total]);
+  for (let p = current - 2; p <= current + 2; p++)
+    if (p >= 1 && p <= total) keep.add(p);
+  const sorted = [...keep].sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  sorted.forEach((p, i) => {
+    if (i && p - sorted[i - 1] > 1)
+      out.push(p - sorted[i - 1] === 2 ? p - 1 : null);
+    out.push(p);
+  });
+  return out;
+}

@@ -1,5 +1,4 @@
 import { formatMoney } from "@/lib/format";
-import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export function Price({
@@ -7,14 +6,12 @@ export function Price({
   compareAt,
   from,
   fromLabel,
-  locale,
   className,
 }: {
   price: string | null;
   compareAt?: string | null;
   from?: boolean;
   fromLabel?: string;
-  locale: Locale;
   className?: string;
 }) {
   if (!price) return null;
@@ -23,15 +20,13 @@ export function Price({
       {from && fromLabel ? (
         <span className="text-sm text-cocoa/70">{fromLabel}</span>
       ) : null}
-      <span className="font-semibold text-cocoa">
-        {formatMoney(price, locale)}
-      </span>
+      <span className="font-semibold text-cocoa">{formatMoney(price)}</span>
       {compareAt ? (
         <s
           className="text-sm text-cocoa/60"
-          aria-label={formatMoney(compareAt, locale)}
+          aria-label={formatMoney(compareAt)}
         >
-          {formatMoney(compareAt, locale)}
+          {formatMoney(compareAt)}
         </s>
       ) : null}
     </p>

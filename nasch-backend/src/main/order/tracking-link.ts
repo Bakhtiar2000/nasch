@@ -42,10 +42,9 @@ export function tokenMatches(
 
 export function trackingUrl(
   frontendUrl: string,
-  locale: string,
   orderNumber: string,
   token: string,
 ): string {
   const base = frontendUrl.replace(/\/+$/, '');
-  return `${base}/${locale}/order/${encodeURIComponent(orderNumber)}?t=${token}`;
+  return `${base}/order/${encodeURIComponent(orderNumber)}?t=${token}`;
 }

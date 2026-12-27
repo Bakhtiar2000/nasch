@@ -111,7 +111,6 @@ export class NotificationService
       try {
         const msg = renderMessage(
           row.template,
-          row.locale,
           row.data as unknown as MessageData,
         );
         if (row.channel === 'EMAIL')

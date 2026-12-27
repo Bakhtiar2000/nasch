@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
@@ -120,7 +118,6 @@ function ExportOrders({ status }: { status: string }) {
 }
 
 export function OrderList() {
-  const { locale } = useLocale();
   const [page, setPage] = useState(1);
   // The applied filters (D-59); the search box is a draft until submitted.
   const [filter, setFilter] = useState<OrderFilter>({});
@@ -295,7 +292,7 @@ export function OrderList() {
                   ) : null}
                   <td className="py-2">
                     <Link
-                      href={localePath(locale, `/admin/orders/${o.id}`)}
+                      href={`/admin/orders/${o.id}`}
                       className="font-medium text-burgundy underline"
                     >
                       {o.orderNumber}
@@ -312,7 +309,7 @@ export function OrderList() {
                     <Badge>{label(o.status)}</Badge>
                     {o.heldAt ? <Badge>On hold</Badge> : null}
                   </td>
-                  <td className="text-end">{formatMoney(o.total, "en")}</td>
+                  <td className="text-end">{formatMoney(o.total)}</td>
                 </tr>
               ))}
             </tbody>
@@ -359,7 +356,6 @@ export function OrderDetail({ id }: { id: string }) {
   const [holdReason, setHoldReason] = useState("");
   const [addNote, noteState] = useAddOrderNoteMutation();
   const [staffNote, setStaffNote] = useState("");
-  const { locale } = useLocale();
   const [ref, setRef] = useState("");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -389,7 +385,7 @@ export function OrderDetail({ id }: { id: string }) {
         <div className="flex items-center gap-3">
           <Link
             className="text-sm underline"
-            href={localePath(locale, `/admin/orders/${id}/print`)}
+            href={`/admin/orders/${id}/print`}
           >
             Invoice &amp; packing slip
           </Link>
@@ -449,7 +445,7 @@ export function OrderDetail({ id }: { id: string }) {
               </td>
               <td>{i.sku}</td>
               <td>{i.quantity}</td>
-              <td className="text-end">{formatMoney(i.lineTotal, "en")}</td>
+              <td className="text-end">{formatMoney(i.lineTotal)}</td>
             </tr>
           ))}
         </tbody>
@@ -458,31 +454,27 @@ export function OrderDetail({ id }: { id: string }) {
             <td colSpan={3} className="pt-2 text-end">
               Subtotal
             </td>
-            <td className="pt-2 text-end">{formatMoney(o.subtotal, "en")}</td>
+            <td className="pt-2 text-end">{formatMoney(o.subtotal)}</td>
           </tr>
           {Number(o.discountTotal) > 0 ? (
             <tr>
               <td colSpan={3} className="text-end">
                 Discount
               </td>
-              <td className="text-end">
-                −{formatMoney(o.discountTotal, "en")}
-              </td>
+              <td className="text-end">−{formatMoney(o.discountTotal)}</td>
             </tr>
           ) : null}
           <tr>
             <td colSpan={3} className="text-end">
               Delivery
             </td>
-            <td className="text-end">
-              {formatMoney(o.deliveryFee, "en") || "৳0"}
-            </td>
+            <td className="text-end">{formatMoney(o.deliveryFee) || "৳0"}</td>
           </tr>
           <tr className="font-semibold">
             <td colSpan={3} className="text-end">
               Total
             </td>
-            <td className="text-end">{formatMoney(o.total, "en")}</td>
+            <td className="text-end">{formatMoney(o.total)}</td>
           </tr>
         </tfoot>
       </table>
@@ -604,8 +596,8 @@ export function OrderDetail({ id }: { id: string }) {
         >
           <h2 className="font-medium">Cash received</h2>
           <p className="text-sm text-cocoa/70">
-            Record the {formatMoney(o.total, "en")} collected on delivery, with
-            the receipt or courier settlement reference.
+            Record the {formatMoney(o.total)} collected on delivery, with the
+            receipt or courier settlement reference.
           </p>
           <Input
             aria-label="Reference"

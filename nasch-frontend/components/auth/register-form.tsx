@@ -8,20 +8,18 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
-import { useLocale } from "@/components/locale-provider";
 import {
   normalisePhone,
   registerSchema,
   type RegisterInput,
 } from "@/lib/auth.schema";
-import { localePath } from "@/lib/i18n";
 import { useAppDispatch } from "@/lib/store/hooks";
 import { useRegisterMutation } from "@/lib/store/auth-api";
 import { signedIn } from "@/lib/store/auth-slice";
 import { apiMessage } from "@/lib/store/base-api";
+import { t } from "@/lib/messages";
 
 export function RegisterForm() {
-  const { t, locale } = useLocale();
   const router = useRouter();
   const dispatch = useAppDispatch();
   const [registerUser, { isLoading }] = useRegisterMutation();
@@ -45,7 +43,7 @@ export function RegisterForm() {
         password: v.password,
       }).unwrap();
       dispatch(signedIn(res));
-      router.replace(localePath(locale, "/"));
+      router.replace("/");
     } catch (e) {
       setFormError(apiMessage(e, t.errors.generic));
     }
@@ -114,10 +112,7 @@ export function RegisterForm() {
       </Button>
       <p className="text-sm">
         {t.register.haveAccount}{" "}
-        <Link
-          className="text-burgundy hover:underline"
-          href={localePath(locale, "/login")}
-        >
+        <Link className="text-burgundy hover:underline" href="/login">
           {t.nav.signIn}
         </Link>
       </p>

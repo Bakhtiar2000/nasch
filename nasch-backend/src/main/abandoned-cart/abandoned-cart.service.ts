@@ -124,9 +124,9 @@ export class AbandonedCartService
             data: {
               name: firstName(user.fullName),
               items: c.items.reduce((n, i) => n + i.quantity, 0),
-              link: `${base}${user.locale === 'en' ? '/en' : ''}/cart`,
+              link: `${base}/cart`,
               ...(channel === 'EMAIL'
-                ? { unsubscribe: this.consent.unsubscribeLink(to, user.locale) }
+                ? { unsubscribe: this.consent.unsubscribeLink(to) }
                 : {}),
             },
           });

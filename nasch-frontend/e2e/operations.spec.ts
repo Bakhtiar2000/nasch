@@ -38,7 +38,7 @@ let shop: Page;
 let console_: Page;
 
 async function stockOf(page: Page, sku: string): Promise<number> {
-  await page.goto("/en/admin/inventory");
+  await page.goto("/admin/inventory");
   const main = page.getByRole("main");
   await main
     .getByRole("searchbox", { name: "Search by SKU or name" })
@@ -79,7 +79,7 @@ test("10 · 19 · a customer registers, orders signed in, and stock moves with t
   expect(await stockOf(console_, ITEM.sku)).toBe(stockBefore - 2);
 
   // 10: in their history without re-entering anything.
-  await shop.goto("/en/account/orders");
+  await shop.goto("/account/orders");
   await expect(
     shop.getByRole("main").getByRole("link", { name: number }),
   ).toBeVisible();
@@ -103,7 +103,7 @@ test("12 · 13 · 16 · the console confirms, processes and delivers it; the cus
   await expect(main.getByText(/· Paid/)).toBeVisible();
 
   // The customer sees the new status…
-  await shop.goto("/en/account/orders");
+  await shop.goto("/account/orders");
   await shop.getByRole("main").getByRole("link", { name: number }).click();
   await expect(
     shop.getByRole("main").getByText("Delivered").first(),
@@ -114,8 +114,7 @@ test("12 · 13 · 16 · the console confirms, processes and delivers it; the cus
     .poll(
       async () =>
         (await mailsTo(customer.email)).some(
-          (m) =>
-            m.Snippet.includes(number) && /delivered|পৌঁছে গেছে/.test(m.Snippet),
+          (m) => m.Snippet.includes(number) && /delivered/.test(m.Snippet),
         ),
       { timeout: 45_000, intervals: [1_000, 2_000, 5_000] },
     )
@@ -123,7 +122,7 @@ test("12 · 13 · 16 · the console confirms, processes and delivers it; the cus
 });
 
 test("17 · the customer reviews what they received; it shows once approved, as a verified purchase", async () => {
-  await shop.goto(`/en/product/${ITEM.slug}`);
+  await shop.goto(`/product/${ITEM.slug}`);
   const reviews = shop
     .getByRole("main")
     .getByRole("region", { name: "Reviews" });
@@ -141,10 +140,10 @@ test("17 · the customer reviews what they received; it shows once approved, as 
 
   // Not public until someone approves it.
   const anon = await newPage(shop.context().browser()!);
-  await anon.goto(`/en/product/${ITEM.slug}`);
+  await anon.goto(`/product/${ITEM.slug}`);
   await expect(anon.getByRole("main").getByText(TITLE)).toHaveCount(0);
 
-  await console_.goto("/en/admin/reviews");
+  await console_.goto("/admin/reviews");
   const item = console_
     .getByRole("main")
     .getByRole("listitem")
@@ -158,7 +157,7 @@ test("17 · the customer reviews what they received; it shows once approved, as 
     .getByRole("main")
     .getByRole("region", { name: "Reviews" });
   await expect(async () => {
-    await anon.goto(`/en/product/${ITEM.slug}`);
+    await anon.goto(`/product/${ITEM.slug}`);
     await expect(published.getByText(TITLE)).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
   await expect(
@@ -171,7 +170,7 @@ test("17 · the customer reviews what they received; it shows once approved, as 
 });
 
 test("18 · 19 · the customer asks for a return; the console approves, receives and refunds it, and stock comes back", async () => {
-  await shop.goto("/en/account/orders");
+  await shop.goto("/account/orders");
   await shop.getByRole("main").getByRole("link", { name: number }).click();
   const main = shop.getByRole("main");
   await main.getByLabel("Reason").selectOption({ label: "Arrived damaged" });
@@ -181,7 +180,7 @@ test("18 · 19 · the customer asks for a return; the console approves, receives
   await main.getByRole("button", { name: "Request a return" }).click();
   await expect(main.getByText("We have your return request")).toBeVisible();
 
-  await console_.goto("/en/admin/returns");
+  await console_.goto("/admin/returns");
   await console_
     .getByRole("main")
     .getByRole("row")

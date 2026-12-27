@@ -54,14 +54,26 @@ export function RedirectsDesk() {
           hint="Without /en; both languages follow it"
           error={e.fromPath?.message}
         >
-          <Input id="r-from" placeholder="/product/old-name" {...form.register("fromPath")} />
+          <Input
+            id="r-from"
+            placeholder="/product/old-name"
+            {...form.register("fromPath")}
+          />
         </Field>
         <Field id="r-to" label="New address" error={e.toPath?.message}>
-          <Input id="r-to" placeholder="/product/new-name" {...form.register("toPath")} />
+          <Input
+            id="r-to"
+            placeholder="/product/new-name"
+            {...form.register("toPath")}
+          />
         </Field>
         <div className="flex flex-col justify-end gap-2 pb-0.5">
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 accent-cocoa" {...form.register("permanent")} />
+            <input
+              type="checkbox"
+              className="size-4 accent-cocoa"
+              {...form.register("permanent")}
+            />
             Permanent (308)
           </label>
           <Button type="submit" disabled={creating.isLoading}>
@@ -98,9 +110,11 @@ export function RedirectsDesk() {
               <tr key={r.id} className="border-b border-biscuit/60">
                 <td className="py-2 font-mono text-xs">{r.fromPath}</td>
                 <td className="py-2 font-mono text-xs">{r.toPath}</td>
-                <td className="py-2">{r.permanent ? "Permanent" : "Temporary"}</td>
+                <td className="py-2">
+                  {r.permanent ? "Permanent" : "Temporary"}
+                </td>
                 <td className="py-2 text-cocoa/70">
-                  {formatDhakaDateTime(r.createdAt, "en")}
+                  {formatDhakaDateTime(r.createdAt)}
                 </td>
                 <td className="py-2 text-right">
                   <Button

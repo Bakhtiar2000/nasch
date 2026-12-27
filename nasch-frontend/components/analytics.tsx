@@ -6,11 +6,11 @@ import { pageView, track } from "@/lib/analytics/client";
 import type { BrowserEvent, EventProps } from "@/lib/analytics/core";
 
 /** Records a page view for every storefront route the visitor sees. */
-export function PageViews({ locale }: { locale: "bn" | "en" }) {
+export function PageViews() {
   const pathname = usePathname();
   useEffect(() => {
-    pageView(pathname, locale);
-  }, [pathname, locale]);
+    pageView(pathname);
+  }, [pathname]);
   return null;
 }
 

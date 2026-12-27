@@ -2,13 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
 import {
@@ -16,11 +14,11 @@ import {
   useArchiveProductMutation,
 } from "@/lib/store/admin-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { siteConfig } from "@/site.config";
 
 const tone = { ACTIVE: "good", DRAFT: "neutral", ARCHIVED: "bad" } as const;
 
 export function ProductList() {
-  const { locale } = useLocale();
   const user = useAppSelector((s) => s.auth.user);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
@@ -40,9 +38,7 @@ export function ProductList() {
         <h1 className="font-display text-3xl font-semibold">Products</h1>
         {manage ? (
           <Button asChild>
-            <Link href={localePath(locale, "/admin/products/new")}>
-              New product
-            </Link>
+            <Link href="/admin/products/new">New product</Link>
           </Button>
         ) : null}
       </div>
@@ -92,7 +88,9 @@ export function ProductList() {
           <thead className="bg-biscuit/30 text-cocoa/80">
             <tr>
               <th className="px-3 py-2">Product</th>
-              <th className="px-3 py-2">Category</th>
+              {siteConfig.catalogue.categories ? (
+                <th className="px-3 py-2">Category</th>
+              ) : null}
               <th className="px-3 py-2">Status</th>
               <th className="px-3 py-2 text-right">From</th>
               <th className="px-3 py-2 text-right">Stock</th>
@@ -107,7 +105,7 @@ export function ProductList() {
                 <td className="px-3 py-2">
                   <Link
                     className="font-medium hover:underline"
-                    href={localePath(locale, `/admin/products/${p.id}`)}
+                    href={`/admin/products/${p.id}`}
                   >
                     {p.name}
                   </Link>
@@ -116,12 +114,14 @@ export function ProductList() {
                     {p.isFeatured ? " · featured" : ""}
                   </div>
                 </td>
-                <td className="px-3 py-2">{p.category}</td>
+                {siteConfig.catalogue.categories ? (
+                  <td className="px-3 py-2">{p.category}</td>
+                ) : null}
                 <td className="px-3 py-2">
                   <Badge tone={tone[p.status]}>{p.status.toLowerCase()}</Badge>
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {formatMoney(p.priceFrom, "en")}
+                  {formatMoney(p.priceFrom)}
                 </td>
                 <td className="px-3 py-2 text-right">
                   {p.stock === null ? "made to order" : p.stock}

@@ -54,7 +54,9 @@ const vendors = {
           "https://*.analytics.google.com",
         ]
       : []),
-    ...(meta ? ["https://www.facebook.com", "https://connect.facebook.net"] : []),
+    ...(meta
+      ? ["https://www.facebook.com", "https://connect.facebook.net"]
+      : []),
   ],
   img: [
     ...(google
@@ -93,6 +95,14 @@ const nextConfig: NextConfig = {
     // Upload keys are random and never reused (storage.service), so a resized
     // copy can be kept for a month.
     minimumCacheTTL: 31 * 24 * 60 * 60,
+  },
+  async redirects() {
+    // The site ran in Bengali and English until D-72; links shared or indexed
+    // then (`/en/…`, `/bn/…`) land on the same page, permanently.
+    return ["en", "bn"].flatMap((l) => [
+      { source: `/${l}`, destination: "/", permanent: true },
+      { source: `/${l}/:path*`, destination: "/:path*", permanent: true },
+    ]);
   },
   async rewrites() {
     // The browser only ever talks to its own origin: the refresh cookie stays

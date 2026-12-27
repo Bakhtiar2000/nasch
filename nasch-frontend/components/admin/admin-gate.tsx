@@ -2,10 +2,9 @@
 
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useLocale } from "@/components/locale-provider";
-import { localePath } from "@/lib/i18n";
 import { isStaff } from "@/lib/permissions";
 import { useAppSelector } from "@/lib/store/hooks";
+import { t } from "@/lib/messages";
 
 /**
  * Keeps the console off-screen for anyone who is not staff. This is a
@@ -13,7 +12,6 @@ import { useAppSelector } from "@/lib/store/hooks";
  * cannot gate the page — every admin API route enforces its own permission.
  */
 export function AdminGate({ children }: { children: React.ReactNode }) {
-  const { t, locale } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
   const { user, status } = useAppSelector((s) => s.auth);
@@ -21,10 +19,8 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (isInvite || status !== "anonymous") return;
-    router.replace(
-      `${localePath(locale, "/login")}?next=${encodeURIComponent(pathname.replace(/^\/en(?=\/|$)/, "") || "/admin")}`,
-    );
-  }, [status, isInvite, router, locale, pathname]);
+    router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+  }, [status, isInvite, router, pathname]);
 
   if (isInvite) return <>{children}</>;
   if (status === "loading" || status === "anonymous")

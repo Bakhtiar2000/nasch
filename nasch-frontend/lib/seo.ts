@@ -1,5 +1,3 @@
-import { LOCALES, localePath, type Locale } from "./i18n";
-
 /**
  * The public origin of the storefront, for absolute URLs in canonical links,
  * Open Graph, JSON-LD and the sitemap. Server-side only (SITE_URL).
@@ -12,16 +10,10 @@ export const absolute = (path: string) =>
   `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
 /**
- * Canonical + hreflang for one page. Query strings (filters, sort, page) are
- * never part of the canonical: a filtered listing points at the listing.
- * Bengali is the default, so it is also `x-default`.
+ * The canonical link for one page. Query strings (filters, sort, page) are
+ * never part of it: a filtered listing points at the listing.
  */
-export function localeAlternates(path: string, lang: Locale) {
-  const languages: Record<string, string> = {};
-  for (const l of LOCALES) languages[l] = localePath(l, path);
-  languages["x-default"] = localePath("bn", path);
-  return { canonical: localePath(lang, path), languages };
-}
+export const canonical = (path: string) => ({ canonical: path });
 
 /** schema.org BreadcrumbList from (name, path) pairs, absolute URLs. */
 export function breadcrumbJsonLd(items: { name: string; path: string }[]) {
@@ -75,7 +67,7 @@ export function organizationJsonLd(store: StoreContact) {
             "@type": "ContactPoint",
             contactType: "customer service",
             areaServed: "BD",
-            availableLanguage: ["bn", "en"],
+            availableLanguage: ["en"],
             ...(telephone ? { telephone } : {}),
             ...(email ? { email } : {}),
           },

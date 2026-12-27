@@ -173,7 +173,8 @@ describe("fromServer", () => {
       ],
     });
     expect(f.variants[0].options).toEqual({ w: "o" });
-    expect(f.translations.bn.name).toBe("");
+    expect(f.translations.en.name).toBe("X");
+    expect(Object.keys(f.translations)).toEqual(["en"]);
     expect(f.shelfLifeDays).toBe("30");
     expect(f.trackBatches).toBe(true);
   });

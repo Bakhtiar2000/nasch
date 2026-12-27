@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -18,7 +17,6 @@ import {
   type CampaignValues,
 } from "@/lib/admin/campaigns";
 import { discountLabel } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import { useAdminCollectionsQuery } from "@/lib/store/admin-api";
 import { apiMessage } from "@/lib/store/base-api";
 import {
@@ -126,7 +124,6 @@ function Row({
   edit: () => void;
   done: () => void;
 }) {
-  const { locale } = useLocale();
   const [update, updating] = useUpdateCampaignMutation();
   const [remove, removing] = useDeleteCampaignMutation();
   const [problem, setProblem] = useState<string | null>(null);
@@ -144,7 +141,7 @@ function Row({
           <br />
           <Link
             className="text-cocoa/70 underline"
-            href={localePath(locale, `/collection/${c.collection.slug}`)}
+            href={`/collection/${c.collection.slug}`}
           >
             {c.collection.name}
           </Link>{" "}

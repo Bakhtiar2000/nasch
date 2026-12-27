@@ -37,17 +37,14 @@ describe("block editing", () => {
     ).toMatch(/path/);
   });
 
-  it("names the language and block of the first problem", () => {
+  it("names the block of the first problem", () => {
     expect(
-      blocksProblem(
-        [{ type: "paragraph", text: "ঠিক" }],
-        [
-          { type: "heading", text: "Fine", level: 2 },
-          { type: "list", items: ["a", " "], ordered: false },
-        ],
-      ),
-    ).toBe("English, block 2: Fill in or remove empty items");
-    expect(blocksProblem([], [])).toBeNull();
+      blocksProblem([
+        { type: "heading", text: "Fine", level: 2 },
+        { type: "list", items: ["a", " "], ordered: false },
+      ]),
+    ).toBe("Block 2: Fill in or remove empty items");
+    expect(blocksProblem([])).toBeNull();
   });
 
   it("moves a block within bounds only", () => {
@@ -71,9 +68,7 @@ describe("addresses", () => {
 describe("forms", () => {
   const page = {
     slug: " Our-Story ",
-    titleBn: "আমাদের গল্প",
     titleEn: "Our story",
-    summaryBn: "",
     summaryEn: "",
     coverUrl: "",
     showInFooter: true,
@@ -81,19 +76,18 @@ describe("forms", () => {
 
   it("normalises the address and rejects odd ones", () => {
     expect(contentSchema.parse(page).slug).toBe("our-story");
-    expect(contentSchema.safeParse({ ...page, slug: "our--story" }).success).toBe(
-      false,
+    expect(
+      contentSchema.safeParse({ ...page, slug: "our--story" }).success,
+    ).toBe(false);
+    expect(contentSchema.safeParse({ ...page, slug: "গল্প" }).success).toBe(
+      true,
     );
-    expect(contentSchema.safeParse({ ...page, slug: "গল্প" }).success).toBe(true);
   });
 
   const banner = {
     placement: "HERO" as const,
-    titleBn: "উৎসব",
     titleEn: "Festive",
-    textBn: "",
     textEn: "",
-    ctaBn: "",
     ctaEn: "Shop",
     href: "/collection/festive",
     imageUrl: "",
@@ -134,16 +128,18 @@ describe("forms", () => {
 });
 
 describe("menus (D-58)", () => {
-  const link = { labelBn: "উপহার", labelEn: "Gifts", href: "/collection/eid" };
+  const link = { labelEn: "Gifts", href: "/collection/eid" };
 
   it("accepts paths and https addresses, naming the bad row", () => {
-    expect(menuProblem([link, { ...link, href: "https://wa.me/880" }])).toBeNull();
+    expect(
+      menuProblem([link, { ...link, href: "https://wa.me/880" }]),
+    ).toBeNull();
     expect(menuProblem([])).toBeNull();
     expect(menuProblem([link, { ...link, href: "javascript:alert(1)" }])).toBe(
       "Link 2: Use a path like /shop or an https:// address",
     );
-    expect(menuProblem([{ ...link, labelBn: "  " }])).toBe(
-      "Link 1: Give a Bengali label",
+    expect(menuProblem([{ ...link, labelEn: "  " }])).toBe(
+      "Link 1: Give it a label",
     );
   });
 

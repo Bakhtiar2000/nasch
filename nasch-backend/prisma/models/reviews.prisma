@@ -11,7 +11,7 @@ model Review {
   rating       Int
   title        String?
   body         String
-  locale       Locale       @default(bn)
+  locale       Locale       @default(en)
   status       ReviewStatus @default(PENDING)
   moderatedBy  String?
   moderatedAt  DateTime?

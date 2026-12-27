@@ -10,8 +10,8 @@ export interface MarketingPrefs {
 
 export const engagementApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
-    wishlist: b.query<ProductCard[], string>({
-      query: (lang) => ({ url: "/wishlist", params: { lang } }),
+    wishlist: b.query<ProductCard[], void>({
+      query: () => "/wishlist",
       transformResponse: cast<ProductCard[]>(),
       providesTags: ["Wishlist"],
     }),
@@ -79,10 +79,10 @@ export const engagementApi = baseApi.injectEndpoints({
       invalidatesTags: ["Me"],
     }),
     /** Cards for remembered slugs; prices are always current. */
-    recentProducts: b.query<ProductCard[], { slugs: string[]; lang: string }>({
-      query: ({ slugs, lang }) => ({
+    recentProducts: b.query<ProductCard[], { slugs: string[] }>({
+      query: ({ slugs }) => ({
         url: "/products/recent",
-        params: { slugs: slugs.join(","), lang },
+        params: { slugs: slugs.join(",") },
       }),
       transformResponse: cast<ProductCard[]>(),
     }),

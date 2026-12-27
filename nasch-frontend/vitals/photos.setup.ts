@@ -73,7 +73,6 @@ setup("every product has a real-sized photo", async ({ request }) => {
       {
         url: (await upload.json()).data.url,
         altEn: "",
-        altBn: "",
         variantSku: "",
       },
     ];

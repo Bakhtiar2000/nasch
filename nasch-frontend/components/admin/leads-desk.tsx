@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useDeferredValue, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -12,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import {
   TOPICS,
   inquirySchema,
@@ -30,6 +28,7 @@ import {
   type LeadDetail,
 } from "@/lib/store/lead-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { t } from "@/lib/messages";
 
 const STATUSES = ["NEW", "CONTACTED", "QUALIFIED", "CONVERTED", "LOST"];
 const SOURCES = ["PHONE", "WALK_IN", "SOCIAL", "REFERRAL", "OTHER"];
@@ -268,7 +267,6 @@ function LeadPanel({ id }: { id: string }) {
 }
 
 function LeadDetailView({ lead }: { lead: LeadDetail }) {
-  const { locale } = useLocale();
   const me = useAppSelector((s) => s.auth.user);
   const assignees = useLeadAssigneesQuery();
   const [act, state] = useLeadActionMutation();
@@ -327,7 +325,7 @@ function LeadDetailView({ lead }: { lead: LeadDetail }) {
           {lead.budget ? (
             <>
               <dt className="text-cocoa/70">Budget</dt>
-              <dd className="col-span-2">{formatMoney(lead.budget, "en")}</dd>
+              <dd className="col-span-2">{formatMoney(lead.budget)}</dd>
             </>
           ) : null}
           {lead.nextFollowUpAt ? (
@@ -352,7 +350,7 @@ function LeadDetailView({ lead }: { lead: LeadDetail }) {
               <dd className="col-span-2">
                 <Link
                   className="underline"
-                  href={localePath(locale, `/admin/orders/${lead.order.id}`)}
+                  href={`/admin/orders/${lead.order.id}`}
                 >
                   {lead.order.orderNumber}
                 </Link>{" "}
@@ -543,7 +541,6 @@ function LeadDetailView({ lead }: { lead: LeadDetail }) {
 
 /** A lead that came by phone, in person or on social media. */
 function NewLead({ onDone }: { onDone: () => void }) {
-  const { t } = useLocale();
   const [create, state] = useCreateLeadMutation();
   const [source, setSource] = useState("PHONE");
   const [problem, setProblem] = useState<string | null>(null);

@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useLocale } from "@/components/locale-provider";
+import { useMemo, useState, ViewTransition } from "react";
 import { formatDhakaDateTime, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ProductDetail } from "@/lib/catalogue/types";
@@ -15,10 +14,18 @@ import {
 import { AddToCart } from "@/components/cart/add-to-cart";
 import { BackInStockButton, WishlistButton } from "./save-buttons";
 import { ProductImage } from "./product-image";
+import { photoTransitionName } from "./product-card";
+import { t } from "@/lib/messages";
 
 /** Gallery + variant picker. Price, stock and photos follow the chosen variant. */
-export function ProductPurchase({ product }: { product: ProductDetail }) {
-  const { locale, t } = useLocale();
+export function ProductPurchase({
+  product,
+  header,
+}: {
+  product: ProductDetail;
+  /** Breadcrumb, name and summary: shown above the price, beside the photos. */
+  header?: React.ReactNode;
+}) {
   const axes = useMemo(() => axesOf(product.variants), [product.variants]);
   const initial =
     product.variants.find((v) => v.id === product.defaultVariantId) ??
@@ -32,17 +39,27 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
   const shown = gallery[picked ?? (variantFirst >= 0 ? variantFirst : 0)];
 
   return (
-    <div className="grid gap-8 md:grid-cols-2">
-      <div>
-        <ProductImage
-          src={shown?.url ?? null}
-          alt={shown?.alt ?? product.name}
-          load="lcp"
-          sizes="(min-width: 768px) 50vw, 100vw"
-          className="rounded-lg"
-        />
+    <div className="grid gap-10 md:grid-cols-2 lg:gap-16">
+      <div className="md:sticky md:top-28 md:self-start">
+        {/* The listing card's photo morphs into this one (product-card.tsx). */}
+        <ViewTransition
+          name={photoTransitionName(product.slug)}
+          share="morph"
+          default="none"
+        >
+          <ProductImage
+            src={shown?.url ?? null}
+            alt={shown?.alt ?? product.name}
+            load="lcp"
+            sizes="(min-width: 768px) 50vw, 100vw"
+            className="rounded-3xl shadow-soft ring-1 ring-biscuit/40"
+          />
+        </ViewTransition>
         {gallery.length > 1 ? (
-          <ul className="mt-3 flex gap-2 overflow-x-auto" aria-label="Photos">
+          <ul
+            className="no-scrollbar mt-4 flex gap-3 overflow-x-auto"
+            aria-label="Photos"
+          >
             {gallery.map((img, i) => (
               <li key={img.url + i}>
                 <button
@@ -51,8 +68,10 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
                   aria-label={img.alt}
                   aria-current={img === shown}
                   className={cn(
-                    "block w-16 overflow-hidden rounded border-2",
-                    img === shown ? "border-cocoa" : "border-transparent",
+                    "block w-20 overflow-hidden rounded-2xl border-2 transition-[border-color,opacity] duration-300",
+                    img === shown
+                      ? "border-cocoa"
+                      : "border-transparent opacity-70 hover:opacity-100",
                   )}
                 >
                   <ProductImage src={img.url} alt="" sizes="64px" />
@@ -63,22 +82,23 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
         ) : null}
       </div>
 
-      <div className="space-y-5">
+      <div className="space-y-7 md:pt-4">
+        {header ? <div className="animate-rise">{header}</div> : null}
         <div>
           <p className="flex flex-wrap items-baseline gap-x-3">
             <span
-              className="text-3xl font-semibold text-cocoa"
+              className="font-display text-4xl font-semibold text-cocoa"
               aria-live="polite"
             >
-              {formatMoney(variant.price, locale)}
+              {formatMoney(variant.price)}
             </span>
             {variant.compareAtPrice ? (
               <s className="text-cocoa/60">
-                {formatMoney(variant.compareAtPrice, locale)}
+                {formatMoney(variant.compareAtPrice)}
               </s>
             ) : null}
             {variant.onSale ? (
-              <span className="rounded bg-burgundy px-2 py-0.5 text-xs text-ivory">
+              <span className="rounded-full bg-burgundy px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-ivory">
                 {t.shop.sale}
               </span>
             ) : null}
@@ -87,7 +107,7 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
             <p className="mt-1 text-sm text-burgundy">
               {t.shop.saleEnds.replace(
                 "{when}",
-                formatDhakaDateTime(variant.saleEndsAt, locale),
+                formatDhakaDateTime(variant.saleEndsAt),
               )}
             </p>
           ) : null}
@@ -142,10 +162,10 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
                       setPicked(null);
                     }}
                     className={cn(
-                      "min-h-11 rounded-md border px-4 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy",
+                      "min-h-11 rounded-full border px-5 text-sm transition-[background-color,border-color,color,transform] duration-300 ease-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy active:scale-95",
                       on
-                        ? "border-cocoa bg-cocoa text-ivory"
-                        : "border-biscuit bg-ivory hover:bg-biscuit/30",
+                        ? "border-cocoa bg-cocoa text-ivory shadow-soft"
+                        : "border-biscuit bg-ivory hover:border-cocoa/40",
                       !reachable && !on && "opacity-60",
                     )}
                   >
@@ -164,6 +184,8 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
             product.fulfilmentMode === "MADE_TO_ORDER" || variant.inStock
           }
           max={10}
+          name={product.name}
+          price={formatMoney(variant.price)}
         />
         {product.fulfilmentMode !== "MADE_TO_ORDER" && !variant.inStock ? (
           <BackInStockButton

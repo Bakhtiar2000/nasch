@@ -99,7 +99,7 @@ describe('catalogue (e2e)', () => {
     expect(res.status).toBe(201);
     const slug = body(res).slug as string;
     const detail = body(await api().get(`${API}/products/${slug}`).expect(200));
-    expect(detail.name).toBe(`ভেলভেট ডার্ক ${run}a`); // bn is the default language
+    expect(detail.name).toBe(`Velvet Dark ${run}a`); // English only (D-72)
     expect(detail.variants).toHaveLength(2);
     expect(detail.variants[0]).toMatchObject({
       price: '450.00',
@@ -769,10 +769,9 @@ describe('catalogue (e2e)', () => {
             .expect(200)
         ).body.data.map((p: any) => p.id);
 
-      expect(await order('sort=name&lang=en')).toEqual([a, b, c]);
-      // Bengali order: Bengali names first (গামা before বিটা), then names with
-      // no Bengali translation (D-65).
-      expect(await order('sort=name&lang=bn')).toEqual([c, b, a]);
+      expect(await order('sort=name')).toEqual([a, b, c]);
+      // A language asked for is ignored: the site is English only (D-72).
+      expect(await order('sort=name&lang=bn')).toEqual([a, b, c]);
       expect(await order('sort=price_asc')).toEqual([c, b, a]);
       expect(await order('sort=price_desc')).toEqual([a, b, c]);
       expect(await order('sort=price_asc&pageSize=1&pageNumber=2')).toEqual([
@@ -893,10 +892,9 @@ describe('catalogue (e2e)', () => {
             )
             .expect(200)
         ).body.data.map((p: any) => p.id);
-      // Bengali: Bengali names first, in the alphabet; English-only after.
-      expect(await order('bn')).toEqual([bori, banik, alpha, eclair, zebra]);
-      // English: an accent does not send a name past Z.
+      // An accent does not send a name past Z. `?lang=bn` is ignored (D-72).
       expect(await order('en')).toEqual([alpha, banik, bori, eclair, zebra]);
+      expect(await order('bn')).toEqual([alpha, banik, bori, eclair, zebra]);
     });
   });
 });

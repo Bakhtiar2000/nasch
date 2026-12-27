@@ -21,7 +21,6 @@ interface Draft {
   slug: string;
   kind: "MANUAL" | "SEASONAL";
   nameEn: string;
-  nameBn: string;
   startsAt: string;
   endsAt: string;
   isActive: boolean;
@@ -31,7 +30,6 @@ const blank: Draft = {
   slug: "",
   kind: "MANUAL",
   nameEn: "",
-  nameBn: "",
   startsAt: "",
   endsAt: "",
   isActive: true,
@@ -70,7 +68,6 @@ export function CollectionManager() {
       isActive: c.isActive,
       productIds: c.productIds,
       nameEn: c.translations.find((t) => t.locale === "en")?.name ?? "",
-      nameBn: c.translations.find((t) => t.locale === "bn")?.name ?? "",
       startsAt: day(c.startsAt),
       endsAt: day(c.endsAt),
     });
@@ -80,10 +77,8 @@ export function CollectionManager() {
     if (!draft) return;
     const translations = [
       draft.nameEn.trim() && { locale: "en", name: draft.nameEn.trim() },
-      draft.nameBn.trim() && { locale: "bn", name: draft.nameBn.trim() },
     ].filter(Boolean);
-    if (!translations.length)
-      return setMessage("Give the collection a name in at least one language.");
+    if (!translations.length) return setMessage("Give the collection a name.");
     try {
       await save({
         id: draft.id,
@@ -147,19 +142,11 @@ export function CollectionManager() {
             void submit();
           }}
         >
-          <Field id="k-en" label="Name (English)">
+          <Field id="k-en" label="Name">
             <Input
               id="k-en"
               value={draft.nameEn}
               onChange={(e) => setDraft({ ...draft, nameEn: e.target.value })}
-            />
-          </Field>
-          <Field id="k-bn" label="Name (বাংলা)">
-            <Input
-              id="k-bn"
-              lang="bn"
-              value={draft.nameBn}
-              onChange={(e) => setDraft({ ...draft, nameBn: e.target.value })}
             />
           </Field>
           <Field id="k-kind" label="Kind">

@@ -7,7 +7,7 @@ model Notification {
   channel       NotificationChannel
   recipient     String // email address or E.164 phone
   template      String
-  locale        Locale              @default(bn)
+  locale        Locale              @default(en)
   data          Json
   status        NotificationStatus  @default(PENDING)
   attempts      Int                 @default(0)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { siteConfig } from "@/site.config";
 
 const lum = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -12,14 +13,9 @@ const ratio = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-// Brand tokens (app/globals.css). Body text must reach 4.5:1 (WCAG AA).
-const T = {
-  cocoa: "#39251f",
-  cream: "#f4ebdd",
-  ivory: "#fbf7f0",
-  burgundy: "#7a343d",
-  caramel: "#b87950",
-};
+// Brand colours (site.config.ts). Body text must reach 4.5:1 (WCAG AA): if a
+// colour change fails here, the new colour makes text hard to read.
+const T = siteConfig.brand.colors;
 
 describe("brand contrast", () => {
   it.each([
@@ -27,10 +23,15 @@ describe("brand contrast", () => {
     ["cocoa", "ivory"],
     ["burgundy", "cream"],
     ["burgundy", "ivory"],
-    ["ivory", "cocoa"], // primary button label
+    ["ivory", "cocoa"], // primary button label, dark sections
+    ["ivory", "burgundy"], // sale badge
+    ["cream", "cocoa"], // footer text
   ] as const)("%s on %s reaches 4.5:1", (fg, bg) =>
     expect(ratio(T[fg], T[bg])).toBeGreaterThanOrEqual(4.5),
   );
+
+  it("gold on cocoa is readable for the eyebrow labels on dark sections", () =>
+    expect(ratio(T.gold, T.cocoa)).toBeGreaterThanOrEqual(4.5));
 
   it("caramel on cream is NOT body-text safe — large display and borders only", () =>
     expect(ratio(T.caramel, T.cream)).toBeLessThan(4.5));

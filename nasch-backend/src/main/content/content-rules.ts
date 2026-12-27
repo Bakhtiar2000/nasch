@@ -275,19 +275,19 @@ export const MAX_MENU_ITEMS = 12;
 export const MENU_LABEL_MAX = 40;
 
 export interface MenuLink {
-  labelBn: string;
+  labelBn: string | null;
   labelEn: string;
   href: string;
 }
 
 /**
  * Checks and cleans one menu (D-58). Labels are trimmed; an internal link
- * loses any language prefix (the storefront adds the reader's own), so
+ * loses any old language prefix (the site is English only, D-72), so
  * "/en/shop" and "/shop" are the same link. Returns the clean list or the
  * first problem, naming the row as staff count it (from 1).
  */
 export function cleanMenu(
-  items: { labelBn: string; labelEn: string; href: string }[],
+  items: { labelBn?: string | null; labelEn: string; href: string }[],
 ): { items: MenuLink[] } | { problem: string } {
   if (items.length > MAX_MENU_ITEMS)
     return { problem: `A menu holds at most ${MAX_MENU_ITEMS} links` };
@@ -295,11 +295,11 @@ export function cleanMenu(
   const seen = new Set<string>();
   for (const [i, it] of items.entries()) {
     const n = i + 1;
-    const labelBn = str(it.labelBn, MENU_LABEL_MAX);
+    const labelBn = str(it.labelBn, MENU_LABEL_MAX) || null;
     const labelEn = str(it.labelEn, MENU_LABEL_MAX);
-    if (!labelBn || !labelEn)
+    if (!labelEn)
       return {
-        problem: `Link ${n}: give it a label in both languages (up to ${MENU_LABEL_MAX} characters)`,
+        problem: `Link ${n}: give it a label (up to ${MENU_LABEL_MAX} characters)`,
       };
     let href = typeof it.href === 'string' ? it.href.trim() : '';
     const p = hrefProblem(href);

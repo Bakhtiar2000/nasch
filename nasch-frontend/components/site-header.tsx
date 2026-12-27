@@ -1,111 +1,204 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { ChevronDown, Search, User, X } from "lucide-react";
 import { CartLink } from "@/components/cart/cart-link";
 import { SearchBox } from "@/components/catalogue/search-box";
-import { useLocale } from "@/components/locale-provider";
-import { localePath } from "@/lib/i18n";
 import { isStaff } from "@/lib/permissions";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import { useLogoutMutation } from "@/lib/store/auth-api";
 import { signedOut } from "@/lib/store/auth-slice";
 import { baseApi } from "@/lib/store/base-api";
+import { cn } from "@/lib/utils";
+import { t } from "@/lib/messages";
 
-/** The same page in the other language. */
-function otherLocalePath(pathname: string): string {
-  return pathname === "/en"
-    ? "/"
-    : pathname.startsWith("/en/")
-      ? pathname.slice(3)
-      : `/en${pathname === "/" ? "" : pathname}`;
+const ICON_BTN =
+  "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm sm:px-3 font-medium text-cocoa transition-colors hover:bg-biscuit/35 focus-visible:outline-2 focus-visible:outline-burgundy";
+
+/** The wordmark. Also the fallback while the header's store loads. */
+export function Wordmark() {
+  return (
+    <Link
+      href="/"
+      className="sheen inline-flex min-h-11 items-center font-display text-[1.4rem] font-semibold leading-none tracking-[0.12em] min-[360px]:text-2xl sm:text-[1.75rem] sm:tracking-[0.18em] text-cocoa"
+    >
+      NASCH
+    </Link>
+  );
 }
 
-export function SiteHeader() {
-  const { t, locale } = useLocale();
-  const pathname = usePathname();
-  const router = useRouter();
-  const dispatch = useAppDispatch();
-  const { user, status } = useAppSelector((s) => s.auth);
-  const [logout] = useLogoutMutation();
+/** The header's shape before the store is ready: the same height, so nothing shifts. */
+export function HeaderFallback() {
+  return (
+    <div className="site-header sticky top-0 z-40 border-b border-biscuit/50 bg-ivory/80 backdrop-blur-xl print:hidden">
+      <div className="mx-auto flex h-16 max-w-7xl items-center px-4 sm:px-6 md:h-[4.5rem]">
+        <Wordmark />
+      </div>
+      <div className="h-11 border-t border-biscuit/40 lg:hidden" />
+    </div>
+  );
+}
 
+function AccountMenu() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const dispatch = useAppDispatch();
+  const { user } = useAppSelector((s) => s.auth);
+  const [logout] = useLogoutMutation();
+  const menu = useRef<HTMLDetailsElement>(null);
+
+  // Close on a click elsewhere, on Escape, and after choosing a link.
+  useEffect(() => {
+    const el = menu.current;
+    if (!el) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!el.contains(e.target as Node)) el.open = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && el.open) {
+        el.open = false;
+        el.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("click", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("click", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+  useEffect(() => {
+    if (menu.current) menu.current.open = false;
+  }, [pathname]);
+
+  if (!user) return null;
   const signOut = async () => {
     await logout()
       .unwrap()
       .catch(() => undefined);
     dispatch(signedOut());
     dispatch(baseApi.util.resetApiState());
-    router.replace(localePath(locale, "/"));
+    router.replace("/");
   };
+  const item =
+    "block rounded-xl px-3 py-2 text-sm text-cocoa transition-colors hover:bg-biscuit/30";
+  const first = user.fullName?.split(" ")[0];
+  return (
+    <details ref={menu} className="group relative">
+      <summary
+        className={cn(
+          ICON_BTN,
+          "cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+        )}
+      >
+        <User aria-hidden className="size-[1.15rem]" />
+        <span className="hidden max-w-24 truncate lg:inline">
+          {first || t.nav.account}
+        </span>
+        <span className="sr-only lg:hidden">{t.nav.account}</span>
+        <ChevronDown
+          aria-hidden
+          className="size-3.5 transition-transform duration-300 group-open:rotate-180"
+        />
+      </summary>
+      <div className="menu-panel absolute end-0 z-50 mt-2 w-56 rounded-2xl border border-biscuit/60 bg-ivory p-2 shadow-lift">
+        {isStaff(user) ? (
+          <Link href="/admin" className={item}>
+            {t.nav.admin}
+          </Link>
+        ) : null}
+        <Link href="/account/orders" className={item}>
+          {t.order.myOrders}
+        </Link>
+        <Link href="/account/wishlist" className={item}>
+          {t.saved.wishlist}
+        </Link>
+        <Link href="/account/preferences" className={item}>
+          {t.newsletter.preferences}
+        </Link>
+        <div className="my-1 h-px bg-biscuit/50" />
+        <button
+          type="button"
+          onClick={signOut}
+          className={cn(item, "w-full text-start")}
+        >
+          {t.nav.signOut}
+        </button>
+      </div>
+    </details>
+  );
+}
+
+/**
+ * The storefront header: wordmark, the main links (rendered on the server and
+ * passed in as `nav`), search, account and basket. It sticks to the
+ * top and gains a soft shadow once the page scrolls (globals.css).
+ */
+export function SiteHeader({ nav }: { nav?: React.ReactNode }) {
+  const pathname = usePathname();
+  const { user, status } = useAppSelector((s) => s.auth);
+  const [searching, setSearching] = useState(false);
+  const admin = pathname.includes("/admin");
 
   return (
-    <header className="border-b border-biscuit bg-ivory print:hidden">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-        <Link
-          href={localePath(locale, "/")}
-          className="font-display text-2xl font-semibold tracking-wide text-cocoa"
-        >
-          {t.brand}
-        </Link>
-        {pathname.includes("/admin") ? null : (
-          <div className="hidden flex-1 justify-center px-6 md:flex">
-            <SearchBox />
-          </div>
+    <header className="site-header sticky top-0 z-40 border-b border-biscuit/50 bg-ivory/80 backdrop-blur-xl backdrop-saturate-150 print:hidden">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6 md:h-[4.5rem]">
+        <div className="flex flex-1 items-center">
+          <Wordmark />
+        </div>
+        {admin ? null : (
+          <div className="hidden justify-center lg:flex">{nav}</div>
         )}
-        <nav className="flex items-center gap-2" aria-label="Main">
-          <Button asChild variant="ghost" size="sm">
-            <Link
-              href={otherLocalePath(pathname)}
-              hrefLang={locale === "bn" ? "en" : "bn"}
-              lang={locale === "bn" ? "en" : "bn"}
-            >
-              {t.common.language}
-            </Link>
-          </Button>
-          {pathname.includes("/admin") ? null : (
-            <Button asChild variant="ghost" size="sm">
-              <Link href={localePath(locale, "/custom-orders")}>
-                {t.inquiry.nav}
-              </Link>
-            </Button>
+        <div className="flex flex-1 items-center justify-end gap-0.5 sm:gap-1">
+          {admin ? null : (
+            <>
+              <div className="hidden w-48 transition-[width] duration-500 ease-soft focus-within:w-72 xl:block">
+                <SearchBox />
+              </div>
+              <button
+                type="button"
+                className={cn(ICON_BTN, "xl:hidden")}
+                aria-expanded={searching}
+                aria-controls="header-search"
+                onClick={() => setSearching((s) => !s)}
+              >
+                {searching ? (
+                  <X aria-hidden className="size-[1.15rem]" />
+                ) : (
+                  <Search aria-hidden className="size-[1.15rem]" />
+                )}
+                <span className="sr-only">{t.shop.search}</span>
+              </button>
+            </>
           )}
-          {pathname.includes("/admin") ? null : <CartLink />}
           {status === "loading" ? null : user ? (
-            <>
-              {isStaff(user) ? (
-                <Button asChild variant="ghost" size="sm">
-                  <Link href={localePath(locale, "/admin")}>{t.nav.admin}</Link>
-                </Button>
-              ) : null}
-              <Button asChild variant="ghost" size="sm">
-                <Link href={localePath(locale, "/account/wishlist")}>
-                  {t.saved.wishlist}
-                </Link>
-              </Button>
-              <Button asChild variant="ghost" size="sm">
-                <Link href={localePath(locale, "/account/orders")}>
-                  {t.order.myOrders}
-                </Link>
-              </Button>
-              <Button variant="outline" size="sm" onClick={signOut}>
-                {t.nav.signOut}
-              </Button>
-            </>
+            <AccountMenu />
           ) : (
-            <>
-              <Button asChild variant="ghost" size="sm">
-                <Link href={localePath(locale, "/login")}>{t.nav.signIn}</Link>
-              </Button>
-              <Button asChild size="sm">
-                <Link href={localePath(locale, "/register")}>
-                  {t.nav.register}
-                </Link>
-              </Button>
-            </>
+            <Link href="/login" className={ICON_BTN}>
+              <User aria-hidden className="size-[1.15rem] sm:hidden" />
+              <span className="max-sm:sr-only">{t.nav.signIn}</span>
+            </Link>
           )}
-        </nav>
+          {admin ? null : <CartLink />}
+        </div>
       </div>
+      {admin ? null : (
+        <>
+          {searching ? (
+            <div
+              id="header-search"
+              className="animate-pop-in border-t border-biscuit/40 px-4 py-3 xl:hidden"
+            >
+              <SearchBox autoFocus onDone={() => setSearching(false)} />
+            </div>
+          ) : null}
+          <div className="flex h-11 items-center border-t border-biscuit/40 ps-4 sm:ps-6 lg:hidden">
+            {nav}
+          </div>
+        </>
+      )}
     </header>
   );
 }

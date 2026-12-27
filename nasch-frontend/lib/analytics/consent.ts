@@ -118,19 +118,22 @@ export function consentMode(consent: Consent | null) {
   } as const;
 }
 
-const LOCALE_PREFIX = /^\/(en|bn)(?=\/|$)/;
 const PRIVATE = /^\/(order|account|track|newsletter)(\/|$)/;
 
 /** A path a vendor may see: order pages collapse to a pattern. */
 export function cleanPath(path: string): string {
-  const prefix = LOCALE_PREFIX.exec(path)?.[0] ?? "";
-  const rest = path.slice(prefix.length) || "/";
-  if (/^\/order\/[^/]+/.test(rest)) return `${prefix}/order/:number`;
+  if (/^\/order\/[^/]+/.test(path)) return "/order/:number";
   return path;
 }
 
 /** Query keys of catalogue pages (`lib/catalogue/query.ts`): never personal. */
-const CATALOGUE_KEYS = new Set(["sort", "page", "inStock", "priceMin", "priceMax"]);
+const CATALOGUE_KEYS = new Set([
+  "sort",
+  "page",
+  "inStock",
+  "priceMin",
+  "priceMax",
+]);
 
 /**
  * A page address is private when its path belongs to a person (orders,
@@ -140,8 +143,7 @@ const CATALOGUE_KEYS = new Set(["sort", "page", "inStock", "priceMin", "priceMax
  * and not told about, such a page.
  */
 export function isPrivate(path: string, search: string): boolean {
-  const rest = path.replace(LOCALE_PREFIX, "") || "/";
-  if (PRIVATE.test(rest)) return true;
+  if (PRIVATE.test(path)) return true;
   for (const [k, v] of new URLSearchParams(search)) {
     if (k.startsWith("utm_") || k.startsWith("f_") || CATALOGUE_KEYS.has(k))
       continue;
@@ -200,9 +202,7 @@ export function gaEvent(
   if (name === "page_view") return null; // sent with the clean address instead
   const p: Params = {};
   if (GA_ITEM_EVENTS.has(name) && props.productId)
-    p.items = [
-      { item_id: props.productId, quantity: props.quantity ?? 1 },
-    ];
+    p.items = [{ item_id: props.productId, quantity: props.quantity ?? 1 }];
   if (name === "view_item_list" && props.listName)
     p.item_list_name = props.listName;
   if (name === "search") {
@@ -210,7 +210,14 @@ export function gaEvent(
     if (!term) return null;
     p.search_term = term;
   }
-  if (["view_cart", "begin_checkout", "add_shipping_info", "add_payment_info"].includes(name))
+  if (
+    [
+      "view_cart",
+      "begin_checkout",
+      "add_shipping_info",
+      "add_payment_info",
+    ].includes(name)
+  )
     p.currency = "BDT";
   return [name, p];
 }

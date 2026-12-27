@@ -9,7 +9,8 @@ import { defineConfig } from "@playwright/test";
  * Needs both apps built (`npx nest build` there, `npx next build` here) and the
  * local Docker services up (Postgres :5433, Mailpit :1026/:8026). Locally a
  * server already listening on :5000/:3000 is reused, so stop yours first if it
- * is not pointed at `nasch_ui`. Locally the installed Edge is used; CI installs
+ * is not pointed at `nasch_ui`, or run the suite on other ports:
+ * `UI_WEB_PORT=3100 UI_API_PORT=5100 npm run test:ui`. Locally the installed Edge is used; CI installs
  * Chromium (`npx playwright install chromium`).
  *
  *   npm run test:ui
@@ -23,6 +24,12 @@ const REVALIDATE_SECRET = "ui-revalidate-secret-0123456789abcdef0123";
 // only fetches from here (D-63). Build with the same value: `MEDIA_ORIGIN=…
 // npx next build`.
 const MEDIA_ORIGIN = "http://localhost:9100/nasch-public";
+const WEB = `http://localhost:${process.env.UI_WEB_PORT ?? "3000"}`;
+const API_PORT = process.env.UI_API_PORT ?? "5000";
+const API = `http://localhost:${API_PORT}`;
+// The specs read these too (e2e/access.spec.ts calls the API directly).
+process.env.UI_WEB_ORIGIN = WEB;
+process.env.UI_API_ORIGIN = API;
 
 export default defineConfig({
   testDir: "e2e",
@@ -38,7 +45,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: WEB,
     channel: CI ? undefined : "msedge",
     locale: "en-GB",
     timezoneId: "Asia/Dhaka",
@@ -50,11 +57,12 @@ export default defineConfig({
     {
       cwd: "../nasch-backend",
       command: "npm run ui:prepare && node dist/src/main.js",
-      url: "http://localhost:5000/health",
+      url: `${API}/health`,
       reuseExistingServer: !CI,
       timeout: 180_000,
       env: {
         NODE_ENV: "test",
+        PORT: API_PORT,
         DATABASE_URL: UI_DB,
         DIRECT_URL: UI_DB,
         UI_DATABASE_URL: UI_DB,
@@ -63,8 +71,8 @@ export default defineConfig({
         REDIS_URL: "",
         SMTP_HOST: "localhost",
         SMTP_PORT: "1026",
-        API_URL: "http://localhost:5000",
-        FRONTEND_URL: "http://localhost:3000",
+        API_URL: API,
+        FRONTEND_URL: WEB,
         ACCESS_SECRET: "ui-access-secret-0123456789abcdef012345",
         REFRESH_SECRET: "ui-refresh-secret-0123456789abcdef01234",
         LINK_SECRET: "ui-link-secret-0123456789abcdef0123456789",
@@ -77,17 +85,17 @@ export default defineConfig({
         S3_PRIVATE_BUCKET: "nasch-private",
         S3_ACCESS_KEY: "nasch-minio",
         S3_SECRET_KEY: "nasch-minio-secret",
-        REVALIDATE_URL: "http://localhost:3000/api/revalidate",
+        REVALIDATE_URL: `${WEB}/api/revalidate`,
         REVALIDATE_SECRET,
       },
     },
     {
-      command: "npx next start -p 3000",
-      url: "http://localhost:3000/en",
+      command: `npx next start -p ${new URL(WEB).port}`,
+      url: WEB,
       reuseExistingServer: !CI,
       timeout: 60_000,
       env: {
-        API_ORIGIN: "http://localhost:5000",
+        API_ORIGIN: API,
         REVALIDATE_SECRET,
         MEDIA_ORIGIN,
       },

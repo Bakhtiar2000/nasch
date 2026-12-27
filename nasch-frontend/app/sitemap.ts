@@ -2,29 +2,25 @@ import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { getSitemapFeed } from "@/lib/catalogue/server";
 import { getContentSitemap } from "@/lib/content/server";
-import { LOCALES, localePath } from "@/lib/i18n";
 import { absolute } from "@/lib/seo";
+import { siteConfig } from "@/site.config";
 
 type Entry = MetadataRoute.Sitemap[number];
 
-/** One entry per page, in Bengali (the default), with the English alternate. */
+/** One entry per page. */
 const entry = (
   path: string,
   lastModified?: string,
   priority?: number,
 ): Entry => ({
-  url: absolute(localePath("bn", path)),
+  url: absolute(path),
   ...(lastModified ? { lastModified } : {}),
   ...(priority ? { priority } : {}),
-  alternates: {
-    languages: Object.fromEntries(
-      LOCALES.map((l) => [l, absolute(localePath(l, path))]),
-    ),
-  },
 });
 
 /**
- * Published products, active categories and live collections. Built per
+ * Published products, active categories (while they are switched on in
+ * site.config.ts) and live collections. Built per
  * request (never at build time, when the API may not be up) from a feed the
  * catalogue cache keeps for an hour.
  */
@@ -46,7 +42,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!feed) return fixed;
   return [
     ...fixed,
-    ...feed.categories.map((c) =>
+    ...(siteConfig.catalogue.categories ? feed.categories : []).map((c) =>
       entry(`/category/${c.slug}`, c.updatedAt, 0.8),
     ),
     ...feed.collections.map((c) =>

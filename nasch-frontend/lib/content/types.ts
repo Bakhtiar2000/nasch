@@ -16,8 +16,6 @@ export interface PublicContent {
   title: string;
   summary: string | null;
   blocks: Block[];
-  /** The language the blocks are in (the other one when this one has none). */
-  blocksLocale: "bn" | "en";
   coverUrl: string | null;
   publishedAt: string;
   updatedAt: string;
@@ -59,7 +57,7 @@ export interface HomeContent {
   posts: ContentCard[];
 }
 
-/** A link staff put in the header or footer (D-58), in the reader's language. */
+/** A link staff put in the header or footer (D-58). */
 export interface MenuLink {
   label: string;
   href: string;

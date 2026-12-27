@@ -206,12 +206,18 @@ describe('navigation menus (D-58)', () => {
       });
   });
 
-  it('needs both labels, short enough', () => {
+  it('needs an English label, short enough; Bengali is optional (D-72)', () => {
     expect(cleanMenu([{ labelBn: ' ', labelEn: 'Gifts', href: '/' }])).toEqual({
-      problem: expect.stringMatching(/both languages/),
+      items: [{ labelBn: null, labelEn: 'Gifts', href: '/' }],
+    });
+    expect(cleanMenu([{ labelEn: 'Gifts', href: '/' }])).toEqual({
+      items: [{ labelBn: null, labelEn: 'Gifts', href: '/' }],
+    });
+    expect(cleanMenu([{ labelBn: 'উপহার', labelEn: ' ', href: '/' }])).toEqual({
+      problem: expect.stringMatching(/give it a label/),
     });
     expect(cleanMenu([link('/', 'x'.repeat(41))])).toEqual({
-      problem: expect.stringMatching(/both languages/),
+      problem: expect.stringMatching(/give it a label/),
     });
   });
 

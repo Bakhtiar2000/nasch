@@ -13,7 +13,7 @@ model User {
   role             UserRole      @default(CUSTOMER)
   status           AccountStatus @default(ACTIVE)
   isGuest          Boolean       @default(false)
-  locale           Locale        @default(bn)
+  locale           Locale        @default(en)
   emailVerifiedAt  DateTime?
   phoneVerifiedAt  DateTime?
   teamRoleId       String?

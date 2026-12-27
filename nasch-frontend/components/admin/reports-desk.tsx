@@ -22,7 +22,7 @@ import {
   type Overview,
 } from "@/lib/store/report-api";
 
-const taka = (v: string | null) => (v === null ? "—" : formatMoney(v, "en"));
+const taka = (v: string | null) => (v === null ? "—" : formatMoney(v));
 const count = (v: number | null) =>
   v === null ? "—" : v.toLocaleString("en-US");
 

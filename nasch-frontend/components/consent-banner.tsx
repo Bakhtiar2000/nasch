@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import {
   hasAnalyticsTags,
@@ -16,6 +15,7 @@ import {
   subscribeConsent,
   TAGS,
 } from "@/lib/analytics/vendors";
+import { t } from "@/lib/messages";
 
 // Whether the visitor reopened the panel from the footer (one per page).
 let reopened = false;
@@ -81,7 +81,6 @@ function Panel({
   initial: Consent | null;
   detailed: boolean;
 }) {
-  const { t } = useLocale();
   const c = t.consent;
   const [details, setDetails] = useState(detailed);
   const [analytics, setAnalytics] = useState(!!initial?.analytics);
@@ -179,7 +178,6 @@ function Choice({
 
 /** Footer control to change the choice later; absent when there is nothing to choose. */
 export function ConsentSettingsButton() {
-  const { t } = useLocale();
   const s = useConsentState();
   if (!s || !hasTags(TAGS) || s.optedOut) return null;
   return (

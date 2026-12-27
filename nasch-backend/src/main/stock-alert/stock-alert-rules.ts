@@ -14,11 +14,10 @@ export function alertProblem(
   return null;
 }
 
-/** The storefront page of a product; Bengali is the unprefixed default (D-13). */
-export function productUrl(base: string, locale: string, slug: string) {
+/** The storefront page of a product (English only, D-72: no language prefix). */
+export function productUrl(base: string, slug: string) {
   const root = base.replace(/\/+$/, '');
-  const prefix = locale === 'en' ? '/en' : '';
-  return `${root}${prefix}/product/${encodeURIComponent(slug)}`;
+  return `${root}/product/${encodeURIComponent(slug)}`;
 }
 
 /** First name for a short message. */

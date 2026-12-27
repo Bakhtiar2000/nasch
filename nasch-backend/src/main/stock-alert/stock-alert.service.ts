@@ -114,7 +114,7 @@ export class StockAlertService
               data: {
                 name: firstName(user.fullName),
                 product: name,
-                link: productUrl(base, user.locale, p.slug),
+                link: productUrl(base, p.slug),
               },
             });
           if (await this.repo.markSent(a.id, a.subscribedAt, now))

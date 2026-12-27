@@ -22,7 +22,6 @@ export type BrowserEvent = (typeof BROWSER_EVENTS)[number];
 
 export interface EventProps {
   path?: string;
-  locale?: "bn" | "en";
   productId?: string;
   quantity?: number;
   searchTerm?: string;

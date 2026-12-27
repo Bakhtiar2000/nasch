@@ -3,12 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Stars } from "@/components/catalogue/stars";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { localePath } from "@/lib/i18n";
 import { moderationSchema } from "@/lib/reviews.schema";
 import { apiMessage } from "@/lib/store/base-api";
 import {
@@ -105,7 +103,6 @@ export function ReviewsDesk() {
 }
 
 function ReviewCard({ review: r }: { review: AdminReview }) {
-  const { locale } = useLocale();
   const [moderate, state] = useModerateReviewMutation();
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -135,16 +132,14 @@ function ReviewCard({ review: r }: { review: AdminReview }) {
         <Stars value={r.rating} label={`${r.rating} stars`} />
         <Link
           className="font-medium underline"
-          href={localePath(locale, `/product/${r.product.slug}`)}
+          href={`/product/${r.product.slug}`}
         >
           {r.product.name}
         </Link>
         <span>{r.author}</span>
         {r.verified ? <Badge>Verified purchase</Badge> : null}
         <Badge>{label(r.status)}</Badge>
-        <span className="text-cocoa/70">
-          {when(r.createdAt)} · {r.locale}
-        </span>
+        <span className="text-cocoa/70">{when(r.createdAt)}</span>
       </div>
       {r.title ? <p className="font-medium">{r.title}</p> : null}
       <p className="whitespace-pre-line">{r.body}</p>

@@ -11,16 +11,13 @@ export interface ContentItem {
   state: ContentState;
   publishAt: string | null;
   showInFooter: boolean;
-  titleBn: string;
   titleEn: string;
-  summaryBn: string | null;
   summaryEn: string | null;
   coverUrl: string | null;
   updatedAt: string;
 }
 
 export interface ContentFull extends ContentItem {
-  blocksBn: Block[];
   blocksEn: Block[];
 }
 
@@ -29,11 +26,8 @@ export type BannerState = "OFF" | "SCHEDULED" | "LIVE" | "ENDED";
 export interface Banner {
   id: string;
   placement: "HERO" | "PROMO";
-  titleBn: string;
   titleEn: string;
-  textBn: string | null;
   textEn: string | null;
-  ctaBn: string | null;
   ctaEn: string | null;
   href: string | null;
   imageUrl: string | null;
@@ -53,7 +47,6 @@ export interface HomeSection {
 export type MenuName = "header" | "footer";
 
 export interface MenuItem {
-  labelBn: string;
   labelEn: string;
   href: string;
 }
@@ -94,20 +87,22 @@ export const contentApi = baseApi.injectEndpoints({
       transformResponse: cast<ContentFull>(),
       invalidatesTags: ["Content"],
     }),
-    publishContent: b.mutation<
-      ContentFull,
-      { id: string; publishAt?: string }
-    >({
-      query: ({ id, publishAt }) => ({
-        url: `/admin/content/${id}/publish`,
-        method: "POST",
-        body: publishAt ? { publishAt } : {},
-      }),
-      transformResponse: cast<ContentFull>(),
-      invalidatesTags: ["Content"],
-    }),
+    publishContent: b.mutation<ContentFull, { id: string; publishAt?: string }>(
+      {
+        query: ({ id, publishAt }) => ({
+          url: `/admin/content/${id}/publish`,
+          method: "POST",
+          body: publishAt ? { publishAt } : {},
+        }),
+        transformResponse: cast<ContentFull>(),
+        invalidatesTags: ["Content"],
+      },
+    ),
     unpublishContent: b.mutation<ContentFull, string>({
-      query: (id) => ({ url: `/admin/content/${id}/unpublish`, method: "POST" }),
+      query: (id) => ({
+        url: `/admin/content/${id}/unpublish`,
+        method: "POST",
+      }),
       transformResponse: cast<ContentFull>(),
       invalidatesTags: ["Content"],
     }),

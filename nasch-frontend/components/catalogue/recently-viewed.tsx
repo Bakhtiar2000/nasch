@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { ProductCard } from "@/components/catalogue/product-card";
-import { useLocale } from "@/components/locale-provider";
 import { WithStore } from "@/components/store-provider";
 import { RECENT_KEY, parseRecent, remember } from "@/lib/recent";
 import { useRecentProductsQuery } from "@/lib/store/engagement-api";
+import { t } from "@/lib/messages";
 
 const readStored = () => {
   try {
@@ -18,7 +18,6 @@ const readStored = () => {
 const noSubscribe = () => () => {};
 
 function Recent({ current }: { current: string }) {
-  const { t, locale } = useLocale();
   // Nothing on the server: what this browser viewed is only known here.
   const raw = useSyncExternalStore(noSubscribe, readStored, () => "");
   const others = useMemo(
@@ -43,21 +42,21 @@ function Recent({ current }: { current: string }) {
   }, [current]);
 
   const { data } = useRecentProductsQuery(
-    { slugs: others, lang: locale },
+    { slugs: others },
     { skip: others.length === 0 },
   );
   if (!data?.length) return null;
   return (
-    <section aria-labelledby="recent-title" className="mt-12">
+    <section aria-labelledby="recent-title" className="mt-20">
       <h2
         id="recent-title"
-        className="mb-4 font-display text-2xl font-semibold"
+        className="mb-6 font-display text-3xl font-semibold"
       >
         {t.saved.recent}
       </h2>
-      <ul className="grid grid-cols-2 gap-6 md:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-4">
         {data.slice(0, 4).map((p) => (
-          <ProductCard key={p.id} p={p} locale={locale} t={t} />
+          <ProductCard key={p.id} p={p} t={t} />
         ))}
       </ul>
     </section>

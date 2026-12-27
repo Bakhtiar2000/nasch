@@ -13,7 +13,7 @@ export async function getStoreContact(): Promise<StoreContact> {
   cacheLife("minutes");
   cacheTag("settings");
   try {
-    const r = await get<Record<string, unknown>>("/settings/public", "bn");
+    const r = await get<Record<string, unknown>>("/settings/public");
     const text = (k: string) =>
       typeof r?.data?.[k] === "string" ? (r.data[k] as string) : null;
     return {

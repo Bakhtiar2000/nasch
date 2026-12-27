@@ -83,7 +83,6 @@ export interface OrderView {
 export interface Place {
   id: string;
   name: string;
-  nameBn: string | null;
 }
 
 export interface ReturnView {

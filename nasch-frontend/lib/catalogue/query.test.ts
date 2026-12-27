@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activeFilterCount,
+  pageList,
   parseSearchParams,
   toApiQuery,
   toggleFilter,
@@ -70,4 +71,19 @@ describe("query building", () => {
     expect(toggleFilter(p, "weight", "80g").filters.weight).toBeUndefined();
   });
   it("counts active filters", () => expect(activeFilterCount(p)).toBe(2));
+});
+
+describe("paging", () => {
+  it("asks the API for 20 products a page by default", () => {
+    const q = new URLSearchParams(toApiQuery(parseSearchParams({})));
+    expect(q.get("pageSize")).toBe("20");
+  });
+  it("shows the ends and the pages around the current one", () => {
+    expect(pageList(1, 1)).toEqual([1]);
+    expect(pageList(1, 4)).toEqual([1, 2, 3, 4]);
+    expect(pageList(6, 12)).toEqual([1, null, 4, 5, 6, 7, 8, null, 12]);
+    // A gap of one page shows the page, not an ellipsis.
+    expect(pageList(4, 9)).toEqual([1, 2, 3, 4, 5, 6, null, 9]);
+    expect(pageList(12, 12)).toEqual([1, null, 10, 11, 12]);
+  });
 });

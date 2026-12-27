@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useDeferredValue, useState } from "react";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +15,6 @@ import {
   type Segment,
 } from "@/lib/admin/customers";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
 import {
@@ -295,7 +293,7 @@ function Row({
         <td>{day(c.joinedAt)}</td>
         <td className="text-end">{c.orders}</td>
         <td>{day(c.lastOrderAt)}</td>
-        <td className="text-end">{formatMoney(c.spent, "en")}</td>
+        <td className="text-end">{formatMoney(c.spent)}</td>
         <td>
           <span className="flex flex-wrap gap-1">
             {c.segments.map((s) => (
@@ -347,7 +345,6 @@ function CustomerPanel({ id }: { id: string }) {
 }
 
 function CustomerView({ customer: c }: { customer: CustomerDetail }) {
-  const { locale } = useLocale();
   const user = useAppSelector((s) => s.auth.user);
   const consent = (granted: boolean | undefined, verified?: boolean) =>
     granted ? "agreed" : verified === false ? "not verified" : "no";
@@ -369,10 +366,6 @@ function CustomerView({ customer: c }: { customer: CustomerDetail }) {
           ) : null}
         </p>
         <dl className="grid grid-cols-3 gap-1">
-          <dt className="text-cocoa/70">Language</dt>
-          <dd className="col-span-2">
-            {c.locale === "bn" ? "বাংলা" : "English"}
-          </dd>
           <dt className="text-cocoa/70">Last seen</dt>
           <dd className="col-span-2">{day(c.lastActiveAt)}</dd>
           <dt className="text-cocoa/70">Saved</dt>
@@ -408,10 +401,7 @@ function CustomerView({ customer: c }: { customer: CustomerDetail }) {
             {c.recentOrders.map((o) => (
               <li key={o.id} className="flex flex-wrap justify-between gap-2">
                 {can(user, "orders.view") ? (
-                  <Link
-                    className="underline"
-                    href={localePath(locale, `/admin/orders/${o.id}`)}
-                  >
+                  <Link className="underline" href={`/admin/orders/${o.id}`}>
                     {o.orderNumber}
                   </Link>
                 ) : (
@@ -419,7 +409,7 @@ function CustomerView({ customer: c }: { customer: CustomerDetail }) {
                 )}
                 <span className="text-cocoa/70">{day(o.placedAt)}</span>
                 <span>{label(o.status)}</span>
-                <span>{formatMoney(o.total, "en")}</span>
+                <span>{formatMoney(o.total)}</span>
               </li>
             ))}
           </ul>

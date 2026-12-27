@@ -39,14 +39,14 @@ test("staff hold an order: it can be confirmed but not made up until released; t
   ).toHaveCount(0);
 
   // The list finds it with the filter.
-  await console_.goto("/en/admin/orders");
+  await console_.goto("/admin/orders");
   await console_.getByRole("main").getByLabel("On hold only").check();
   await expect(
     console_.getByRole("main").getByRole("link", { name: number }),
   ).toBeVisible();
 
   // The customer's tracking shows the order, never the hold.
-  await page.goto(`/en/order/${number}`);
+  await page.goto(`/order/${number}`);
   await expect(page.getByRole("main").getByText(number)).toBeVisible();
   await expect(page.getByText("check the address")).toHaveCount(0);
 

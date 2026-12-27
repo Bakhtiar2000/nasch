@@ -1,26 +1,25 @@
 import type { Request } from 'express';
 import { Locale } from 'src/generated/prisma';
 
-export const DEFAULT_LOCALE: Locale = Locale.bn;
+/**
+ * The site runs in English only (D-72). The schema still has a locale per
+ * translation row and per customer, so reads keep asking for one; it is
+ * always English, and a request's `?lang=` or `Accept-Language` is ignored.
+ */
+export const DEFAULT_LOCALE: Locale = Locale.en;
 
-/** `?lang=en|bn`, else `Accept-Language`, else Bengali (D-13). */
-export function resolveLocale(req: Pick<Request, 'query' | 'headers'>): Locale {
-  const q = req.query?.lang;
-  if (q === 'en' || q === 'bn') return q;
-  const header = String(req.headers?.['accept-language'] ?? '')
-    .toLowerCase()
-    .split(',')[0]
-    ?.trim();
-  if (header?.startsWith('en')) return Locale.en;
+export function resolveLocale(
+  _req?: Pick<Request, 'query' | 'headers'>,
+): Locale {
   return DEFAULT_LOCALE;
 }
 
 type WithLocale = { locale: Locale };
 
-/** The wanted locale's row, else the other one (bn → en fallback, never machine translation). */
+/** The English row, else whatever row exists (older content may have only Bengali). */
 export function pickTranslation<T extends WithLocale>(
   rows: T[] | undefined,
-  locale: Locale,
+  locale: Locale = DEFAULT_LOCALE,
 ): T | undefined {
   if (!rows?.length) return undefined;
   return (

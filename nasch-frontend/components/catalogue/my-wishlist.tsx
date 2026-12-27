@@ -2,21 +2,19 @@
 
 import Link from "next/link";
 import { ProductCard } from "@/components/catalogue/product-card";
-import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
-import { localePath } from "@/lib/i18n";
 import { apiMessage } from "@/lib/store/base-api";
 import {
   useSetSavedMutation,
   useWishlistQuery,
 } from "@/lib/store/engagement-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { t } from "@/lib/messages";
 
 /** The signed-in customer's saved products that are still on sale. */
 export function MyWishlist() {
-  const { t, locale } = useLocale();
   const { user, status } = useAppSelector((s) => s.auth);
-  const { data, isLoading, isError, error } = useWishlistQuery(locale, {
+  const { data, isLoading, isError, error } = useWishlistQuery(undefined, {
     skip: !user,
   });
   const [setSaved, state] = useSetSavedMutation();
@@ -26,9 +24,7 @@ export function MyWishlist() {
   if (!user)
     return (
       <Button asChild>
-        <Link
-          href={`${localePath(locale, "/login")}?next=${encodeURIComponent(localePath(locale, "/account/wishlist"))}`}
-        >
+        <Link href={`/login?next=${encodeURIComponent("/account/wishlist")}`}>
           {t.nav.signIn}
         </Link>
       </Button>
@@ -45,7 +41,7 @@ export function MyWishlist() {
       {data.map((p) => (
         <div key={p.id} className="space-y-2">
           <ul>
-            <ProductCard p={p} locale={locale} t={t} />
+            <ProductCard p={p} t={t} />
           </ul>
           <Button
             type="button"

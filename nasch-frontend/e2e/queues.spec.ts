@@ -12,7 +12,7 @@ test("staff filter orders by method and total, save the filters as a queue, and 
 
   const desk = await (await browser.newContext()).newPage();
   await signIn(desk, OWNER.email, OWNER.password);
-  await desk.goto("/en/admin/orders");
+  await desk.goto("/admin/orders");
   const main = desk.getByRole("main");
 
   await main.getByLabel("Search orders").fill(who);

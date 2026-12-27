@@ -3,7 +3,7 @@ import { OWNER } from "./helpers";
 
 /** The storefront's share of the release threat checklist (SECURITY.md §8). */
 test("pages carry the security headers", async ({ request }) => {
-  for (const path of ["/", "/en/shop", "/en/login"]) {
+  for (const path of ["/", "/shop", "/login"]) {
     const res = await request.get(path);
     expect(res.status()).toBe(200);
     const h = res.headers();
@@ -29,12 +29,12 @@ test("signing in never follows a return address off the site", async ({
     await page.context().clearCookies();
     await page.goto(`/login?next=/${next}`);
     const main = page.getByRole("main");
-    // Bengali, the default: its paths get no language prefix, so the return
-    // address is followed as given.
-    await main.getByLabel("মোবাইল নম্বর বা ইমেইল").fill(OWNER.email);
-    await main.getByLabel("পাসওয়ার্ড").fill(OWNER.password);
-    await main.getByRole("button", { name: "সাইন ইন" }).click();
+    await main.getByLabel("Mobile number or email").fill(OWNER.email);
+    await main.getByLabel("Password").fill(OWNER.password);
+    await main.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL((u) => !u.pathname.endsWith("/login"));
-    expect(new URL(page.url()).host).toBe("localhost:3000");
+    expect(new URL(page.url()).host).toBe(
+      new URL(process.env.UI_WEB_ORIGIN ?? "http://localhost:3000").host,
+    );
   }
 });

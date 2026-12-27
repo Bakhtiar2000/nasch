@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLocale } from "@/components/locale-provider";
-import { localePath } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { useAppSelector } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils";
+import { siteConfig } from "@/site.config";
 
 const NAV: {
   href: string;
@@ -23,11 +22,17 @@ const NAV: {
     permission: "customers.view",
   },
   { href: "/admin/products", label: "Products", permission: "products.view" },
-  {
-    href: "/admin/categories",
-    label: "Categories",
-    permission: "products.view",
-  },
+  // Hidden while the shop has one category (site.config.ts); the page still
+  // opens by address, for the rare change to that one category.
+  ...(siteConfig.catalogue.categories
+    ? [
+        {
+          href: "/admin/categories",
+          label: "Categories",
+          permission: "products.view",
+        },
+      ]
+    : []),
   {
     href: "/admin/collections",
     label: "Collections",
@@ -130,10 +135,9 @@ const NAV: {
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
-  const { locale } = useLocale();
   const pathname = usePathname();
   const user = useAppSelector((s) => s.auth.user);
-  const here = pathname.replace(/^\/en(?=\/|$)/, "") || "/";
+  const here = pathname;
   // The console's one `main` landmark (storefront pages render their own).
   if (here.endsWith("/accept-invite")) return <main>{children}</main>;
   return (
@@ -152,7 +156,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               return (
                 <li key={n.href}>
                   <Link
-                    href={localePath(locale, n.href)}
+                    href={n.href}
                     aria-current={on ? "page" : undefined}
                     className={cn(
                       "block whitespace-nowrap rounded-md px-3 py-2 text-sm",

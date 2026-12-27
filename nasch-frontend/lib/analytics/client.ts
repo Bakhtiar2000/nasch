@@ -102,7 +102,7 @@ function enqueue(name: BrowserEvent, props: EventProps) {
  * A page view. The first one after the page loads also reads the URL's UTM
  * parameters and the referrer; later ones (in-app navigation) do not.
  */
-export function pageView(path: string, locale: "bn" | "en") {
+export function pageView(path: string) {
   if (off()) return;
   const touch = landed
     ? null
@@ -115,7 +115,7 @@ export function pageView(path: string, locale: "bn" | "en") {
       );
   landed = true;
   save(advance(load(), touch, Date.now(), newId));
-  enqueue("page_view", { path, locale });
+  enqueue("page_view", { path });
   forwardPageView(path);
 }
 

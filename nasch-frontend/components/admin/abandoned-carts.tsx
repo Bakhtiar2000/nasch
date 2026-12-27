@@ -2,10 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { localePath } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
@@ -22,7 +20,6 @@ const when = (iso: string | null) =>
 
 /** Baskets signed-in customers left, and whether reminders brought them back. */
 export function AbandonedCarts() {
-  const { locale } = useLocale();
   const user = useAppSelector((s) => s.auth.user);
   const [page, setPage] = useState(1);
   const { data, isLoading, isError, error } = useAbandonedCartsQuery(page);
@@ -48,10 +45,7 @@ export function AbandonedCarts() {
               {can(user, "settings.manage") ? (
                 <>
                   {" "}
-                  <Link
-                    className="underline"
-                    href={localePath(locale, "/admin/settings")}
-                  >
+                  <Link className="underline" href="/admin/settings">
                     Change in settings
                   </Link>
                 </>

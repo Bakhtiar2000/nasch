@@ -28,19 +28,17 @@ const PAGES: {
   path: string;
   interact?: (p: Page) => Promise<void>;
 }[] = [
-  { name: "Home (bn)", path: "/" },
-  { name: "Home (en)", path: "/en" },
-  { name: "All products", path: "/en/shop" },
-  { name: "Category (bn)", path: "/category/chocolates" },
-  { name: "Product (bn)", path: `/product/${PRODUCT.slug}` },
+  { name: "Home", path: "/" },
+  { name: "All products", path: "/shop" },
+  { name: "Product", path: `/product/${PRODUCT.slug}` },
   {
-    name: "Product (en) + size tap",
-    path: `/en/product/${PRODUCT.slug}`,
+    name: "Product + size tap",
+    path: `/product/${PRODUCT.slug}`,
     interact: tapSize,
   },
-  { name: "Search", path: "/en/search?q=chocolate" },
-  { name: "Basket (empty)", path: "/en/cart" },
-  { name: "Sign in + typing", path: "/en/login", interact: typeId },
+  { name: "Search", path: "/search?q=chocolate" },
+  { name: "Basket (empty)", path: "/cart" },
+  { name: "Sign in + typing", path: "/login", interact: typeId },
 ];
 
 interface Row {

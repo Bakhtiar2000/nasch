@@ -24,8 +24,8 @@ describe('tracking link', () => {
     expect(tokenMatches([secret], 'NSC-1001', '01712345678', '')).toBe(false);
   });
   it('builds the storefront URL', () => {
-    expect(trackingUrl('https://nasch.com.bd/', 'bn', 'NSC-1001', 'abc')).toBe(
-      'https://nasch.com.bd/bn/order/NSC-1001?t=abc',
+    expect(trackingUrl('https://nasch.com.bd/', 'NSC-1001', 'abc')).toBe(
+      'https://nasch.com.bd/order/NSC-1001?t=abc',
     );
   });
 });

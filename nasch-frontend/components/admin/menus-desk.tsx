@@ -16,12 +16,13 @@ const MENUS: { name: MenuName; title: string; where: string }[] = [
   {
     name: "header",
     title: "Header",
-    where: "After the categories in the strip under the logo.",
+    where: "In the header, after Shop, Collections, Journal and Custom orders.",
   },
   {
     name: "footer",
     title: "Footer",
-    where: "After the journal and the pages marked “show in footer”.",
+    where:
+      "In the footer’s “About NASCH” column, after the pages marked “show in footer”.",
   },
 ];
 
@@ -32,9 +33,9 @@ export function MenusDesk() {
       <div className="space-y-2">
         <h1 className="font-display text-3xl font-semibold">Menus</h1>
         <p className="text-sm text-cocoa/70">
-          Categories always lead the header. Use a path on this site, such as
-          /collection/eid, or an https:// address. Leave out the language: each
-          shopper gets their own.
+          The shop’s own links always lead the header. Use a path on this site,
+          such as /collection/eid, or an https:// address. Leave out the
+          language: each shopper gets their own.
         </p>
       </div>
       {MENUS.map((m) => (
@@ -76,7 +77,7 @@ function MenuSection({ name, title, where }: (typeof MENUS)[number]) {
 
 type Msg = { ok: boolean; text: string } | null;
 
-const EMPTY: MenuItem = { labelBn: "", labelEn: "", href: "" };
+const EMPTY: MenuItem = { labelEn: "", href: "" };
 
 function MenuEditor({
   name,
@@ -107,19 +108,11 @@ function MenuEditor({
               <li
                 key={i}
                 aria-label={n}
-                className="grid gap-2 px-3 py-3 text-sm md:grid-cols-[1fr_1fr_1.4fr_auto]"
+                className="grid gap-2 px-3 py-3 text-sm md:grid-cols-[1fr_1.4fr_auto]"
               >
                 <Input
-                  aria-label={`${n}: Bengali label`}
-                  placeholder="বাংলা লেবেল"
-                  lang="bn"
-                  maxLength={40}
-                  value={item.labelBn}
-                  onChange={(e) => set(i, { labelBn: e.target.value })}
-                />
-                <Input
-                  aria-label={`${n}: English label`}
-                  placeholder="English label"
+                  aria-label={`${n}: label`}
+                  placeholder="Label"
                   maxLength={40}
                   value={item.labelEn}
                   onChange={(e) => set(i, { labelEn: e.target.value })}
@@ -189,7 +182,6 @@ function MenuEditor({
               await save({
                 menu: name,
                 items: list.map((x) => ({
-                  labelBn: x.labelBn.trim(),
                   labelEn: x.labelEn.trim(),
                   href: x.href.trim(),
                 })),

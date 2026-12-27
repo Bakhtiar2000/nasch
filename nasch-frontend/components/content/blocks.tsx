@@ -1,6 +1,5 @@
 import Image from "next/image";
 import Link from "next/link";
-import { localePath, type Locale } from "@/lib/i18n";
 import type { Block } from "@/lib/content/types";
 
 /**
@@ -8,23 +7,17 @@ import type { Block } from "@/lib/content/types";
  * nothing in a block can become markup; paragraphs keep their line breaks.
  * Shared by the storefront and the console preview.
  */
-export function ContentBlocks({
-  blocks,
-  locale,
-}: {
-  blocks: Block[];
-  locale: Locale;
-}) {
+export function ContentBlocks({ blocks }: { blocks: Block[] }) {
   return (
     <div className="space-y-5 text-base leading-relaxed">
       {blocks.map((b, i) => (
-        <BlockView key={i} block={b} locale={locale} />
+        <BlockView key={i} block={b} />
       ))}
     </div>
   );
 }
 
-function BlockView({ block: b, locale }: { block: Block; locale: Locale }) {
+function BlockView({ block: b }: { block: Block }) {
   switch (b.type) {
     case "heading":
       return b.level === 3 ? (
@@ -77,7 +70,7 @@ function BlockView({ block: b, locale }: { block: Block; locale: Locale }) {
       return b.href.startsWith("/") ? (
         <p>
           <Link
-            href={localePath(locale, b.href)}
+            href={b.href}
             className="font-medium text-burgundy underline-offset-4 hover:underline"
           >
             {b.label}

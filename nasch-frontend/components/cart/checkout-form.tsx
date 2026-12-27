@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ProductImage } from "@/components/catalogue/product-image";
-import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -21,7 +20,6 @@ import {
   type CheckoutValues,
 } from "@/lib/checkout.schema";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
@@ -32,17 +30,13 @@ import {
   useQuoteMutation,
   useThanasQuery,
 } from "@/lib/store/shop-api";
-import type { Place } from "@/lib/cart/types";
-
-const placeName = (p: Place, locale: string) =>
-  (locale === "bn" && p.nameBn) || p.name;
+import { t } from "@/lib/messages";
 
 export function CheckoutForm() {
-  const { t, locale } = useLocale();
   const router = useRouter();
   const { user, status } = useAppSelector((s) => s.auth);
   const cart = useCartQuery(
-    { who: user?.id ?? "guest", lang: locale },
+    { who: user?.id ?? "guest" },
     { skip: status === "loading" },
   );
   const [quote, quoteState] = useQuoteMutation();
@@ -97,21 +91,20 @@ export function CheckoutForm() {
 
   const requote = (couponCode?: string) => {
     if (!thanaId) return;
-    void quote({ thanaId, couponCode: couponCode || undefined, lang: locale });
+    void quote({ thanaId, couponCode: couponCode || undefined });
   };
   // Delivery depends on the area (and the basket): ask the server, never compute here.
   useEffect(() => {
     if (!thanaId) return;
     if (!shippingTracked.current) {
       shippingTracked.current = true;
-      track("add_shipping_info", { locale });
+      track("add_shipping_info");
     }
     void quote({
       thanaId,
       couponCode: getValues("couponCode") || undefined,
-      lang: locale,
     });
-  }, [thanaId, locale, cart.data?.subtotal, quote, getValues]);
+  }, [thanaId, cart.data?.subtotal, quote, getValues]);
 
   if (status === "loading" || cart.isLoading)
     return <p role="status">{t.common.loading}</p>;
@@ -120,7 +113,7 @@ export function CheckoutForm() {
       <div className="space-y-4">
         <p>{t.checkout.emptyBasket}</p>
         <Button asChild variant="outline">
-          <Link href={localePath(locale, "/shop")}>{t.cart.keepShopping}</Link>
+          <Link href="/shop">{t.cart.keepShopping}</Link>
         </Button>
       </div>
     );
@@ -131,7 +124,7 @@ export function CheckoutForm() {
           {t.cart.reviewFirst}
         </p>
         <Button asChild variant="outline">
-          <Link href={localePath(locale, "/cart")}>{t.cart.viewBasket}</Link>
+          <Link href="/cart">{t.cart.viewBasket}</Link>
         </Button>
       </div>
     );
@@ -144,7 +137,7 @@ export function CheckoutForm() {
 
   const submit = handleSubmit(async (values) => {
     setFormError(null);
-    track("add_payment_info", { locale });
+    track("add_payment_info");
     const lines = (cart.data?.lines ?? []).map((l) => ({
       productId: l.productId,
       quantity: l.quantity,
@@ -153,7 +146,6 @@ export function CheckoutForm() {
       const order = await place({
         body: toCheckoutBody(values),
         key: checkoutKey(),
-        lang: locale,
       }).unwrap();
       finishCheckout();
       // Consented third-party tags only; our own purchase event is the server's.
@@ -162,7 +154,7 @@ export function CheckoutForm() {
         number: order.orderNumber,
         phone: order.customerPhone.replace(/^\+88/, ""),
       });
-      router.push(localePath(locale, `/order/${order.orderNumber}`));
+      router.push(`/order/${order.orderNumber}`);
     } catch (e) {
       setFormError(apiMessage(e, t.errors.generic));
     }
@@ -179,7 +171,7 @@ export function CheckoutForm() {
           <p className="text-sm">
             {t.checkout.signInHint}{" "}
             <Link
-              href={`${localePath(locale, "/login")}?next=${encodeURIComponent(localePath(locale, "/checkout"))}`}
+              href={`/login?next=${encodeURIComponent("/checkout")}`}
               className="font-medium text-burgundy underline"
             >
               {t.nav.signIn}
@@ -250,7 +242,7 @@ export function CheckoutForm() {
                 <option value="">{t.checkout.choose}</option>
                 {divisions.data?.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {placeName(d, locale)}
+                    {d.name}
                   </option>
                 ))}
               </Select>
@@ -270,7 +262,7 @@ export function CheckoutForm() {
                 <option value="">{t.checkout.choose}</option>
                 {districts.data?.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {placeName(d, locale)}
+                    {d.name}
                   </option>
                 ))}
               </Select>
@@ -284,7 +276,7 @@ export function CheckoutForm() {
                 <option value="">{t.checkout.choose}</option>
                 {thanas.data?.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {placeName(d, locale)}
+                    {d.name}
                   </option>
                 ))}
               </Select>
@@ -340,15 +332,12 @@ export function CheckoutForm() {
                   <option value="">{t.checkout.choose}</option>
                   {q.deliveryDates.map((d) => (
                     <option key={d} value={d}>
-                      {new Date(`${d}T00:00:00Z`).toLocaleDateString(
-                        locale === "bn" ? "bn-BD" : "en-GB",
-                        {
-                          weekday: "long",
-                          day: "numeric",
-                          month: "long",
-                          timeZone: "UTC",
-                        },
-                      )}
+                      {new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                        timeZone: "UTC",
+                      })}
                     </option>
                   ))}
                 </Select>
@@ -400,7 +389,7 @@ export function CheckoutForm() {
                 ) : null}
                 <span className="block text-cocoa/70">× {l.quantity}</span>
               </span>
-              <span>{formatMoney(l.lineTotal, locale)}</span>
+              <span>{formatMoney(l.lineTotal)}</span>
             </li>
           ))}
         </ul>
@@ -434,12 +423,12 @@ export function CheckoutForm() {
         <dl className="space-y-1 border-t border-biscuit pt-3 text-sm">
           <div className="flex justify-between">
             <dt>{t.checkout.subtotal}</dt>
-            <dd>{formatMoney(q?.subtotal ?? cart.data.subtotal, locale)}</dd>
+            <dd>{formatMoney(q?.subtotal ?? cart.data.subtotal)}</dd>
           </div>
           {q && Number(q.discountTotal) > 0 ? (
             <div className="flex justify-between">
               <dt>{t.checkout.discount}</dt>
-              <dd>−{formatMoney(q.discountTotal, locale)}</dd>
+              <dd>−{formatMoney(q.discountTotal)}</dd>
             </div>
           ) : null}
           <div className="flex justify-between">
@@ -448,13 +437,13 @@ export function CheckoutForm() {
               {q
                 ? Number(q.deliveryFee) === 0
                   ? t.checkout.free
-                  : formatMoney(q.deliveryFee, locale)
+                  : formatMoney(q.deliveryFee)
                 : "—"}
             </dd>
           </div>
           <div className="flex justify-between border-t border-biscuit pt-2 text-base font-semibold">
             <dt>{t.checkout.total}</dt>
-            <dd>{q ? formatMoney(q.total, locale) : "—"}</dd>
+            <dd>{q ? formatMoney(q.total) : "—"}</dd>
           </div>
         </dl>
         {!thanaId ? (

@@ -67,14 +67,9 @@ export class ConsentService {
   }
 
   /** An unsubscribe link for a promotional email; every one must carry it. */
-  unsubscribeLink(email: string, locale: string) {
+  unsubscribeLink(email: string) {
     const e = email.toLowerCase();
-    return unsubscribeUrl(
-      this.base,
-      locale,
-      e,
-      unsubscribeToken(this.links.sign, e),
-    );
+    return unsubscribeUrl(this.base, e, unsubscribeToken(this.links.sign, e));
   }
 
   // ---- newsletter (double opt-in) ----------------------------------------
@@ -105,7 +100,7 @@ export class ConsentService {
       to: subject,
       template: NEWSLETTER_CONFIRM,
       locale,
-      data: { link: confirmUrl(this.base, locale, token) },
+      data: { link: confirmUrl(this.base, token) },
     });
     return SUBSCRIBE_ANSWER;
   }
@@ -258,7 +253,7 @@ export class ConsentService {
           r.email,
           r.locale,
           r.confirmedAt?.toISOString() ?? '',
-          this.unsubscribeLink(r.email, r.locale),
+          this.unsubscribeLink(r.email),
         ]),
     );
   }

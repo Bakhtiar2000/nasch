@@ -2,14 +2,20 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useLocale } from "@/components/locale-provider";
+import { Search } from "lucide-react";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import type { ProductCard } from "@/lib/catalogue/types";
+import { t } from "@/lib/messages";
 
 /** Header search with live suggestions. Enter goes to the full results page. */
-export function SearchBox() {
-  const { locale, t } = useLocale();
+export function SearchBox({
+  autoFocus,
+  onDone,
+}: {
+  autoFocus?: boolean;
+  /** Called after the shopper goes to a result (the mobile header closes its search row). */
+  onDone?: () => void;
+} = {}) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [items, setItems] = useState<ProductCard[]>([]);
@@ -24,7 +30,7 @@ export function SearchBox() {
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(
-          `/backend/search/suggest?q=${encodeURIComponent(term)}&lang=${locale}`,
+          `/backend/search/suggest?q=${encodeURIComponent(term)}`,
           { signal: ctl.signal },
         );
         if (res.ok)
@@ -37,7 +43,7 @@ export function SearchBox() {
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [q, locale]);
+  }, [q]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => {
@@ -48,7 +54,7 @@ export function SearchBox() {
   }, []);
 
   return (
-    <div ref={box} className="relative w-full max-w-sm">
+    <div ref={box} className="relative w-full">
       <form
         role="search"
         onSubmit={(e) => {
@@ -56,14 +62,18 @@ export function SearchBox() {
           const term = q.trim();
           if (term) {
             setOpen(false);
-            router.push(
-              `${localePath(locale, "/search")}?q=${encodeURIComponent(term)}`,
-            );
+            onDone?.();
+            router.push(`/search?q=${encodeURIComponent(term)}`);
           }
         }}
       >
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-cocoa/50"
+        />
         <input
           type="search"
+          autoFocus={autoFocus}
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -75,19 +85,19 @@ export function SearchBox() {
           aria-label={t.shop.search}
           aria-controls={listId}
           autoComplete="off"
-          className="h-10 w-full rounded-full border border-biscuit bg-ivory px-4 text-sm placeholder:text-cocoa/50 focus-visible:outline-2 focus-visible:outline-burgundy"
+          className="h-11 w-full rounded-full border border-biscuit/70 bg-cream/60 ps-10 pe-4 text-base lg:h-10 lg:text-sm transition-colors placeholder:text-cocoa/50 hover:border-biscuit focus-visible:bg-ivory focus-visible:outline-2 focus-visible:outline-burgundy"
         />
       </form>
       {open && q.trim().length >= 2 && items.length > 0 ? (
         <ul
           id={listId}
-          className="absolute left-0 right-0 top-12 z-30 overflow-hidden rounded-lg border border-biscuit bg-ivory shadow-lg"
+          className="menu-panel absolute left-0 right-0 top-12 z-50 min-w-64 overflow-hidden rounded-2xl border border-biscuit/60 bg-ivory p-1.5 shadow-lift"
         >
           {items.map((p) => (
             <li key={p.id}>
               <button
                 type="button"
-                className="flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm hover:bg-biscuit/30"
+                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-biscuit/30"
                 onClick={() => {
                   void fetch("/backend/search/click", {
                     method: "POST",
@@ -98,13 +108,12 @@ export function SearchBox() {
                     }),
                   }).catch(() => undefined);
                   setOpen(false);
-                  router.push(localePath(locale, `/product/${p.slug}`));
+                  onDone?.();
+                  router.push(`/product/${p.slug}`);
                 }}
               >
                 <span className="truncate">{p.name}</span>
-                <span className="text-cocoa/70">
-                  {formatMoney(p.price, locale)}
-                </span>
+                <span className="text-cocoa/70">{formatMoney(p.price)}</span>
               </button>
             </li>
           ))}

@@ -2,14 +2,18 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { categoryOptions } from "@/lib/admin/category-options";
+import {
+  categoryName,
+  categoryOptions,
+  launchCategory,
+} from "@/lib/admin/category-options";
+import { siteConfig } from "@/site.config";
 import {
   emptyProduct,
   emptyVariant,
@@ -18,7 +22,6 @@ import {
   toPayload,
 } from "@/lib/admin/product-form";
 import type { ProductForm, VariantForm } from "@/lib/admin/types";
-import { localePath } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import {
   useAdminCategoriesQuery,
@@ -33,7 +36,6 @@ import { useAppSelector } from "@/lib/store/hooks";
 const card = "rounded-lg border border-biscuit bg-ivory p-5 space-y-4";
 
 export function ProductEditor({ id }: { id?: string }) {
-  const { locale } = useLocale();
   const router = useRouter();
   const user = useAppSelector((s) => s.auth.user);
   const mayCost = can(user, "products.costs");
@@ -47,7 +49,6 @@ export function ProductEditor({ id }: { id?: string }) {
 
   const [form, setForm] = useState<ProductForm>(emptyProduct);
   const [loaded, setLoaded] = useState(!id);
-  const [lang, setLang] = useState<"bn" | "en">("en");
   const [problems, setProblems] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
 
@@ -68,6 +69,16 @@ export function ProductEditor({ id }: { id?: string }) {
   );
   const made = form.fulfilmentMode === "MADE_TO_ORDER";
 
+  // One category at launch (site.config.ts): a new product is filed under it
+  // without asking; an existing product keeps the category it has.
+  const categoriesOn = siteConfig.catalogue.categories;
+  const launch = categoriesOn
+    ? undefined
+    : launchCategory(cats.data ?? [], siteConfig.catalogue.defaultCategorySlug);
+  if (!categoriesOn && loaded && !form.categoryId && launch)
+    setForm((f) => ({ ...f, categoryId: launch.id }));
+  const filedUnder = cats.data?.find((c) => c.id === form.categoryId);
+
   const patch = (p: Partial<ProductForm>) => {
     setForm((f) => ({ ...f, ...p }));
     setSaved(false);
@@ -83,8 +94,7 @@ export function ProductEditor({ id }: { id?: string }) {
   const setT = (k: keyof ProductForm["translations"]["en"], v: string) =>
     patch({
       translations: {
-        ...form.translations,
-        [lang]: { ...form.translations[lang], [k]: v },
+        en: { ...form.translations.en, [k]: v },
       },
     });
 
@@ -99,7 +109,7 @@ export function ProductEditor({ id }: { id?: string }) {
       }).unwrap();
       setProblems([]);
       setSaved(true);
-      if (!id) router.replace(localePath(locale, `/admin/products/${res.id}`));
+      if (!id) router.replace(`/admin/products/${res.id}`);
       else setLoaded(false); // reload the saved state (ids, slug, publishedAt)
     } catch (e) {
       const data = (e as { data?: { problems?: string[]; message?: string } })
@@ -119,7 +129,7 @@ export function ProductEditor({ id }: { id?: string }) {
         const { url } = await upload(file).unwrap();
         setForm((f) => ({
           ...f,
-          images: [...f.images, { url, altEn: "", altBn: "", variantSku: "" }],
+          images: [...f.images, { url, altEn: "", variantSku: "" }],
         }));
       } catch (e) {
         setProblems([apiMessage(e, `Could not upload ${file.name}`)]);
@@ -136,7 +146,7 @@ export function ProductEditor({ id }: { id?: string }) {
   if (!loaded || cats.isLoading || types.isLoading)
     return <p role="status">Loading…</p>;
 
-  const t = form.translations[lang];
+  const t = form.translations.en;
   return (
     <form
       className="space-y-6"
@@ -148,9 +158,7 @@ export function ProductEditor({ id }: { id?: string }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-semibold">
-          {id
-            ? t.name || form.translations.en.name || "Product"
-            : "New product"}
+          {id ? t.name || "Product" : "New product"}
         </h1>
         {mayEdit ? (
           <Button type="submit" disabled={saving}>
@@ -185,21 +193,34 @@ export function ProductEditor({ id }: { id?: string }) {
             Basics
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="category" label="Category">
-              <Select
-                id="category"
-                value={form.categoryId}
-                onChange={(e) => patch({ categoryId: e.target.value })}
-              >
-                <option value="">Choose…</option>
-                {catOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {"— ".repeat(c.depth)}
-                    {c.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            {categoriesOn ? (
+              <Field id="category" label="Category">
+                <Select
+                  id="category"
+                  value={form.categoryId}
+                  onChange={(e) => patch({ categoryId: e.target.value })}
+                >
+                  <option value="">Choose…</option>
+                  {catOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {"— ".repeat(c.depth)}
+                      {c.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : (
+              <div className="text-sm">
+                <p className="font-medium">Category</p>
+                <p className="mt-2 text-cocoa/70">
+                  {filedUnder
+                    ? `Filed under ${categoryName(filedUnder)}.`
+                    : "No category exists yet: add one at /admin/categories first."}{" "}
+                  The shop launches with one category, so it is not shown to
+                  shoppers (site.config.ts).
+                </p>
+              </div>
+            )}
             <Field
               id="type"
               label="Product type"
@@ -316,32 +337,14 @@ export function ProductEditor({ id }: { id?: string }) {
         </section>
 
         <section className={card} aria-labelledby="names">
-          <div className="flex items-center justify-between">
-            <h2 id="names" className="font-medium">
-              Names and descriptions
-            </h2>
-            <div role="tablist" aria-label="Language" className="flex gap-1">
-              {(["en", "bn"] as const).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  role="tab"
-                  aria-selected={lang === l}
-                  onClick={() => setLang(l)}
-                  className={`rounded-md px-3 py-1 text-sm ${lang === l ? "bg-cocoa text-ivory" : "border border-biscuit"}`}
-                >
-                  {l === "en" ? "English" : "বাংলা"}
-                  {form.translations[l].name.trim() ? "" : " (empty)"}
-                </button>
-              ))}
-            </div>
-          </div>
+          <h2 id="names" className="font-medium">
+            Names and descriptions
+          </h2>
           <Field id="name" label="Name">
             <Input
               id="name"
               value={t.name}
               onChange={(e) => setT("name", e.target.value)}
-              lang={lang}
             />
           </Field>
           <Field id="short" label="Short description">
@@ -349,7 +352,6 @@ export function ProductEditor({ id }: { id?: string }) {
               id="short"
               value={t.shortDescription}
               onChange={(e) => setT("shortDescription", e.target.value)}
-              lang={lang}
             />
           </Field>
           <Field id="desc" label="Description">
@@ -357,7 +359,6 @@ export function ProductEditor({ id }: { id?: string }) {
               id="desc"
               value={t.description}
               onChange={(e) => setT("description", e.target.value)}
-              lang={lang}
             />
           </Field>
           <Field id="storage" label="Storage instructions">
@@ -365,7 +366,6 @@ export function ProductEditor({ id }: { id?: string }) {
               id="storage"
               value={t.storageInstructions}
               onChange={(e) => setT("storageInstructions", e.target.value)}
-              lang={lang}
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -374,7 +374,6 @@ export function ProductEditor({ id }: { id?: string }) {
                 id="mt"
                 value={t.metaTitle}
                 onChange={(e) => setT("metaTitle", e.target.value)}
-                lang={lang}
               />
             </Field>
             <Field id="md" label="SEO description">
@@ -382,7 +381,6 @@ export function ProductEditor({ id }: { id?: string }) {
                 id="md"
                 value={t.metaDescription}
                 onChange={(e) => setT("metaDescription", e.target.value)}
-                lang={lang}
               />
             </Field>
           </div>

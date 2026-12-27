@@ -77,8 +77,8 @@ describe('newsletter and marketing consent (e2e)', () => {
     expect(csv.text.startsWith('\uFEFF')).toBe(true);
     expect(csv.text).toContain(address);
 
-    const link = new URL(consent.unsubscribeLink(address, 'en'));
-    expect(link.pathname).toBe('/en/newsletter/unsubscribe');
+    const link = new URL(consent.unsubscribeLink(address));
+    expect(link.pathname).toBe('/newsletter/unsubscribe');
     await api()
       .post(`${API}/newsletter/unsubscribe`)
       .send({ email: address, token: 'x'.repeat(22) })

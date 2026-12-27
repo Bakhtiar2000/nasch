@@ -416,9 +416,7 @@ function ReceiveForm() {
           Receive
         </Button>
         {lines.length ? (
-          <span className="text-sm">
-            Total {formatMoney(total.toFixed(2), "en")}
-          </span>
+          <span className="text-sm">Total {formatMoney(total.toFixed(2))}</span>
         ) : null}
         {done ? (
           <span role="status" className="text-sm">
@@ -438,7 +436,7 @@ function PurchaseLines({ id }: { id: string }) {
     <ul className="space-y-1 text-sm">
       {data.items.map((i) => (
         <li key={i.id}>
-          {i.name} · {i.sku} × {i.quantity} at {formatMoney(i.unitCost, "en")}
+          {i.name} · {i.sku} × {i.quantity} at {formatMoney(i.unitCost)}
           {i.batch?.expiresOn
             ? ` · lot ${i.batch.batchNumber ?? "—"}, expires ${i.batch.expiresOn.slice(0, 10)}`
             : ""}
@@ -499,9 +497,7 @@ export function PurchasesScreen() {
                       <td>{p.supplier.name}</td>
                       <td>{when(p.receivedAt)}</td>
                       <td>{p._count.items}</td>
-                      <td className="text-end">
-                        {formatMoney(p.totalCost, "en")}
-                      </td>
+                      <td className="text-end">{formatMoney(p.totalCost)}</td>
                       <td className="text-end">
                         <Button
                           type="button"

@@ -126,7 +126,7 @@ model Order {
   shippingAddress Json
   notes           String?
   // The language the customer ordered in; messages follow it.
-  locale          Locale        @default(bn)
+  locale          Locale        @default(en)
   // Dhaka calendar day, when the basket has made-to-order items.
   deliveryDate    DateTime?     @db.Date
   idempotencyKey  String        @unique

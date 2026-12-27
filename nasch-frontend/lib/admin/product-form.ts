@@ -34,7 +34,7 @@ export const emptyProduct = (): ProductForm => ({
   shelfLifeDays: "",
   trackBatches: false,
   isFeatured: false,
-  translations: { bn: emptyT(), en: emptyT() },
+  translations: { en: emptyT() },
   variants: [emptyVariant(true)],
   images: [],
   attributes: {},
@@ -46,8 +46,8 @@ type Rec = Record<string, any>;
 
 /** Server product → form state. Cost price arrives only if the caller may see it. */
 export function fromServer(p: Rec): ProductForm {
-  const tr = (locale: "bn" | "en") => {
-    const t = (p.translations as Rec[]).find((x) => x.locale === locale);
+  const tr = () => {
+    const t = (p.translations as Rec[]).find((x) => x.locale === "en");
     return t
       ? {
           name: t.name ?? "",
@@ -70,7 +70,7 @@ export function fromServer(p: Rec): ProductForm {
     shelfLifeDays: p.shelfLifeDays ? String(p.shelfLifeDays) : "",
     trackBatches: !!p.trackBatches,
     isFeatured: !!p.isFeatured,
-    translations: { bn: tr("bn"), en: tr("en") },
+    translations: { en: tr() },
     variants: (p.variants as Rec[]).map((v) => ({
       id: v.id,
       sku: v.sku,
@@ -89,7 +89,6 @@ export function fromServer(p: Rec): ProductForm {
     images: (p.images as Rec[]).map((i) => ({
       url: i.url,
       altEn: i.altEn ?? "",
-      altBn: i.altBn ?? "",
       variantSku: i.variantSku ?? "",
     })),
     attributes: Object.fromEntries(
@@ -121,7 +120,8 @@ export function toPayload(
   const descriptive =
     type?.attributes.filter((a) => a.attribute.role === "DESCRIPTIVE") ?? [];
   const made = f.fulfilmentMode === "MADE_TO_ORDER";
-  const translations = (["bn", "en"] as const)
+  // English only (D-72): a save keeps no Bengali row.
+  const translations = (["en"] as const)
     .filter((l) => !blank(f.translations[l].name))
     .map((l) => {
       const t = f.translations[l];
@@ -166,7 +166,6 @@ export function toPayload(
     images: f.images.map((i) => ({
       url: i.url,
       altEn: i.altEn.trim() || undefined,
-      altBn: i.altBn.trim() || undefined,
       variantSku: i.variantSku.trim() || null,
     })),
     attributes: descriptive.flatMap((d): Record<string, unknown>[] => {
@@ -205,8 +204,7 @@ export function formProblems(f: ProductForm): string[] {
   const out: string[] = [];
   if (!f.categoryId) out.push("Choose a category");
   if (!f.productTypeId) out.push("Choose a product type");
-  if (blank(f.translations.bn.name) && blank(f.translations.en.name))
-    out.push("Give the product a name in at least one language");
+  if (blank(f.translations.en.name)) out.push("Give the product a name");
   if (!f.variants.length) out.push("Add at least one variant");
   const skus = f.variants.map((v) => v.sku.trim().toUpperCase());
   if (new Set(skus).size !== skus.length) out.push("SKUs must be unique");

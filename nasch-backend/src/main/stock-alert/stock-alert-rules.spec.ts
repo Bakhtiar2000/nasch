@@ -22,12 +22,9 @@ describe('alertProblem', () => {
 });
 
 describe('productUrl', () => {
-  it('leaves Bengali unprefixed and prefixes English', () => {
-    expect(productUrl('https://nasch.example/', 'bn', 'truffles')).toBe(
+  it('links the product page with no language prefix', () => {
+    expect(productUrl('https://nasch.example/', 'truffles')).toBe(
       'https://nasch.example/product/truffles',
-    );
-    expect(productUrl('https://nasch.example', 'en', 'truffles')).toBe(
-      'https://nasch.example/en/product/truffles',
     );
   });
 });

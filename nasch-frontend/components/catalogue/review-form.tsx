@@ -6,13 +6,11 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ReviewItem } from "@/components/catalogue/review-item";
 import { Stars } from "@/components/catalogue/stars";
-import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import {
   reviewPayload,
   reviewSchema,
@@ -25,6 +23,7 @@ import {
   useProductReviewsQuery,
   useWriteReviewMutation,
 } from "@/lib/store/review-api";
+import { t } from "@/lib/messages";
 
 /**
  * The visitor's own review of this product: a sign-in link, their review and
@@ -32,7 +31,6 @@ import {
  * purchase is the backend's call.
  */
 export function ReviewForm({ slug }: { slug: string }) {
-  const { t, locale } = useLocale();
   const r = t.reviews;
   const errors = r.errors as Record<string, string>;
   const statuses = r.statuses as Record<string, string>;
@@ -57,7 +55,7 @@ export function ReviewForm({ slug }: { slug: string }) {
       <p className="text-sm">
         <Link
           className="text-burgundy underline"
-          href={`${localePath(locale, "/login")}?next=${encodeURIComponent(localePath(locale, `/product/${slug}`))}`}
+          href={`/login?next=${encodeURIComponent(`/product/${slug}`)}`}
         >
           {r.signInToWrite}
         </Link>
@@ -72,7 +70,7 @@ export function ReviewForm({ slug }: { slug: string }) {
         </p>
         <Stars
           value={mine.data.rating}
-          label={r.stars.replace("{n}", formatNumber(mine.data.rating, locale))}
+          label={r.stars.replace("{n}", formatNumber(mine.data.rating))}
         />
         {mine.data.status === "PENDING" ? (
           <p className="text-cocoa/80">{r.sent}</p>
@@ -128,7 +126,7 @@ export function ReviewForm({ slug }: { slug: string }) {
                     ★
                   </span>
                   <span className="sr-only">
-                    {r.stars.replace("{n}", formatNumber(n, locale))}
+                    {r.stars.replace("{n}", formatNumber(n))}
                   </span>
                 </label>
               ))}
@@ -184,7 +182,6 @@ export function MoreReviews({
   slug: string;
   totalPages: number;
 }) {
-  const { t } = useLocale();
   const [pages, setPages] = useState<number[]>([]);
   const next = (pages.at(-1) ?? 1) + 1;
   return (
@@ -206,14 +203,13 @@ export function MoreReviews({
 }
 
 function ReviewPage({ slug, page }: { slug: string; page: number }) {
-  const { t, locale } = useLocale();
   const { data, isLoading, isError } = useProductReviewsQuery({ slug, page });
   if (isLoading) return <p role="status">{t.common.loading}</p>;
   if (isError || !data) return <p role="alert">{t.errors.generic}</p>;
   return (
     <ul className="divide-y divide-biscuit/60 border-t border-biscuit/60">
       {data.reviews.map((x) => (
-        <ReviewItem key={x.id} review={x} locale={locale} />
+        <ReviewItem key={x.id} review={x} />
       ))}
     </ul>
   );

@@ -8,14 +8,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
-import { useLocale } from "@/components/locale-provider";
 import { acceptInviteSchema, type AcceptInviteInput } from "@/lib/auth.schema";
-import { localePath } from "@/lib/i18n";
 import { useAcceptInviteMutation } from "@/lib/store/auth-api";
 import { apiMessage } from "@/lib/store/base-api";
+import { t } from "@/lib/messages";
 
 export function AcceptInviteForm() {
-  const { t, locale } = useLocale();
   const token = useSearchParams().get("token");
   const [accept, { isLoading }] = useAcceptInviteMutation();
   const [done, setDone] = useState(false);
@@ -38,10 +36,7 @@ export function AcceptInviteForm() {
     return (
       <p role="status">
         {t.invite.done}{" "}
-        <Link
-          className="text-burgundy hover:underline"
-          href={localePath(locale, "/login")}
-        >
+        <Link className="text-burgundy hover:underline" href="/login">
           {t.nav.signIn}
         </Link>
       </p>

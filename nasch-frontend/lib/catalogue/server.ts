@@ -1,6 +1,5 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import type { Locale } from "../i18n";
 import type {
   CategoryNode,
   CollectionView,
@@ -18,10 +17,8 @@ const API = (process.env.API_ORIGIN ?? "http://localhost:5000") + "/api/v1";
 /** `null` for a missing resource — cached functions return it instead of throwing. */
 export async function get<T>(
   path: string,
-  locale: Locale,
 ): Promise<{ data: T; meta?: Page<unknown>["meta"] } | null> {
-  const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(`${API}${path}${sep}lang=${locale}`, {
+  const res = await fetch(`${API}${path}`, {
     headers: { accept: "application/json" },
   });
   if (res.status === 404) return null;
@@ -32,14 +29,14 @@ export async function get<T>(
 // Public catalogue reads are cached for a short while and tagged so an admin
 // save can invalidate them (the admin save path calls revalidateTag, Phase 3+).
 
-export async function getCategoryTree(locale: Locale): Promise<CategoryNode[]> {
+export async function getCategoryTree(): Promise<CategoryNode[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalogue");
-  return (await get<CategoryNode[]>("/categories/tree", locale))?.data ?? [];
+  return (await get<CategoryNode[]>("/categories/tree"))?.data ?? [];
 }
 
-export async function getCategory(slug: string, locale: Locale) {
+export async function getCategory(slug: string) {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalogue");
@@ -50,22 +47,16 @@ export async function getCategory(slug: string, locale: Locale) {
           breadcrumb: { slug: string; name: string }[];
           children: CategoryNode[];
         }
-      >(`/categories/${encodeURIComponent(slug)}`, locale)
+      >(`/categories/${encodeURIComponent(slug)}`)
     )?.data ?? null
   );
 }
 
-export async function getProducts(
-  query: string,
-  locale: Locale,
-): Promise<Page<ProductCard>> {
+export async function getProducts(query: string): Promise<Page<ProductCard>> {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalogue");
-  const r = await get<ProductCard[]>(
-    `/products${query ? `?${query}` : ""}`,
-    locale,
-  );
+  const r = await get<ProductCard[]>(`/products${query ? `?${query}` : ""}`);
   return {
     data: r?.data ?? [],
     meta: r?.meta ?? {
@@ -77,55 +68,42 @@ export async function getProducts(
   };
 }
 
-export async function getFacets(
-  query: string,
-  locale: Locale,
-): Promise<Facets | null> {
+export async function getFacets(query: string): Promise<Facets | null> {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalogue");
   return (
-    (await get<Facets>(`/products/facets${query ? `?${query}` : ""}`, locale))
-      ?.data ?? null
+    (await get<Facets>(`/products/facets${query ? `?${query}` : ""}`))?.data ??
+    null
   );
 }
 
-export async function getProduct(
-  slug: string,
-  locale: Locale,
-): Promise<ProductDetail | null> {
+export async function getProduct(slug: string): Promise<ProductDetail | null> {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalogue");
   return (
-    (await get<ProductDetail>(`/products/${encodeURIComponent(slug)}`, locale))
-      ?.data ?? null
+    (await get<ProductDetail>(`/products/${encodeURIComponent(slug)}`))?.data ??
+    null
   );
 }
 
-export async function getCollections(
-  locale: Locale,
-): Promise<CollectionView[]> {
+export async function getCollections(): Promise<CollectionView[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalogue");
-  return (await get<CollectionView[]>("/collections", locale))?.data ?? [];
+  return (await get<CollectionView[]>("/collections"))?.data ?? [];
 }
 
 export async function getCollection(
   slug: string,
-  locale: Locale,
 ): Promise<CollectionView | null> {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalogue");
   return (
-    (
-      await get<CollectionView>(
-        `/collections/${encodeURIComponent(slug)}`,
-        locale,
-      )
-    )?.data ?? null
+    (await get<CollectionView>(`/collections/${encodeURIComponent(slug)}`))
+      ?.data ?? null
   );
 }
 
@@ -140,17 +118,16 @@ export async function getSitemapFeed(): Promise<SitemapFeed | null> {
   "use cache";
   cacheLife("hours");
   cacheTag("catalogue");
-  return (await get<SitemapFeed>("/catalogue/sitemap", "bn"))?.data ?? null;
+  return (await get<SitemapFeed>("/catalogue/sitemap"))?.data ?? null;
 }
 
 /** The first page of approved reviews with the star summary; moderation invalidates "reviews". */
-export async function getReviews(slug: string, locale: Locale) {
+export async function getReviews(slug: string) {
   "use cache";
   cacheLife("minutes");
   cacheTag("reviews");
   const r = await get<{ reviews: PublicReview[]; summary: ReviewSummary }>(
     `/products/${encodeURIComponent(slug)}/reviews`,
-    locale,
   );
   return r ? { ...r.data, meta: r.meta } : null;
 }

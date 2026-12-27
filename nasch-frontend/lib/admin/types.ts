@@ -108,9 +108,10 @@ export interface ProductForm {
   shelfLifeDays: string;
   trackBatches: boolean;
   isFeatured: boolean;
-  translations: Record<Locale2, ProductTranslationForm>;
+  /** English only (D-72). */
+  translations: { en: ProductTranslationForm };
   variants: VariantForm[];
-  images: { url: string; altEn: string; altBn: string; variantSku: string }[];
+  images: { url: string; altEn: string; variantSku: string }[];
   /** attributeId → value */
   attributes: Record<
     string,

@@ -53,16 +53,10 @@ export function unsubscribeMatches(
   });
 }
 
-const root = (base: string, locale: string) =>
-  `${base.replace(/\/+$/, '')}${locale === 'en' ? '/en' : ''}`;
+const root = (base: string) => base.replace(/\/+$/, '');
 
-export const confirmUrl = (base: string, locale: string, token: string) =>
-  `${root(base, locale)}/newsletter/confirm?t=${encodeURIComponent(token)}`;
+export const confirmUrl = (base: string, token: string) =>
+  `${root(base)}/newsletter/confirm?t=${encodeURIComponent(token)}`;
 
-export const unsubscribeUrl = (
-  base: string,
-  locale: string,
-  email: string,
-  token: string,
-) =>
-  `${root(base, locale)}/newsletter/unsubscribe?e=${encodeURIComponent(email)}&t=${encodeURIComponent(token)}`;
+export const unsubscribeUrl = (base: string, email: string, token: string) =>
+  `${root(base)}/newsletter/unsubscribe?e=${encodeURIComponent(email)}&t=${encodeURIComponent(token)}`;

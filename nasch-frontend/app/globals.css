@@ -1,22 +1,347 @@
 @import "tailwindcss";
 
-/* NASCH design tokens. Caramel on cream is 3.2:1 — fine for large display
-   text and borders, NOT for body copy (use cocoa/burgundy for that). */
-@theme {
-  --color-cocoa: #39251f;
-  --color-cream: #f4ebdd;
-  --color-caramel: #b87950;
-  --color-biscuit: #d8bda4;
-  --color-burgundy: #7a343d;
-  --color-sage: #89917a;
-  --color-ivory: #fbf7f0;
+/* NASCH design tokens. The colour VALUES live in site.config.ts (brand.colors)
+   and arrive as --brand-* variables on :root (app/layout.tsx); the
+   tokens below only name them, so `bg-cocoa`, `text-burgundy/70` … follow the
+   config. Caramel on cream is 3.2:1 — fine for large display text and
+   borders, NOT for body copy (use cocoa/burgundy for that). */
+@theme inline {
+  --color-cocoa: var(--brand-cocoa);
+  --color-cream: var(--brand-cream);
+  --color-caramel: var(--brand-caramel);
+  --color-biscuit: var(--brand-biscuit);
+  --color-burgundy: var(--brand-burgundy);
+  --color-sage: var(--brand-sage);
+  --color-ivory: var(--brand-ivory);
+  --color-gold: var(--brand-gold);
   /* Single-series chart marks: validated (lightness, chroma, ≥3:1 on cream and ivory). */
-  --color-chart: #b8652e;
-  --font-sans: var(--font-inter), var(--font-bengali), system-ui, sans-serif;
-  --font-display: var(--font-cormorant), var(--font-bengali), Georgia, serif;
+  --color-chart: var(--brand-chart);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-cormorant), Georgia, serif;
 }
 
-html[lang="bn"] body {
-  font-family: var(--font-bengali), var(--font-inter), system-ui, sans-serif;
-  line-height: 1.7;
+@theme {
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-soft:
+    0 1px 2px rgb(57 37 31 / 0.04), 0 8px 24px -12px rgb(57 37 31 / 0.18);
+  --shadow-lift:
+    0 2px 4px rgb(57 37 31 / 0.05), 0 22px 40px -18px rgb(57 37 31 / 0.35);
+
+  --animate-rise: rise 0.8s var(--ease-soft) both;
+  --animate-fade-in: fade-in 0.6s var(--ease-soft) both;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-bump: bump 0.6s var(--ease-soft);
+  --animate-pop-in: pop-in 0.22s var(--ease-soft) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0) rotate(var(--r, 0deg));
+    }
+    50% {
+      transform: translateY(-10px) rotate(calc(var(--r, 0deg) + 6deg));
+    }
+  }
+  @keyframes bump {
+    0% {
+      transform: scale(1);
+    }
+    30% {
+      transform: scale(1.18) rotate(-6deg);
+    }
+    60% {
+      transform: scale(0.94) rotate(3deg);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  /* Full-bleed sections use 100vw; never let the scrollbar width scroll sideways. */
+  overflow-x: clip;
+  /* Our own pressed states replace the grey flash phones paint on a tap. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--brand-caramel) 35%, transparent);
+  color: var(--brand-cocoa);
+}
+
+@layer components {
+  /* A section that spans the whole window from inside the centred column. */
+  .full-bleed {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+  }
+
+  /* Small caps label above a heading. */
+  .eyebrow {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+
+  /* An underline that draws itself in on hover. */
+  .link-draw {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0% 1px;
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    transition: background-size 0.35s var(--ease-soft);
+  }
+  .link-draw:hover,
+  .link-draw[aria-current="page"],
+  :hover > .link-draw,
+  [aria-current="page"] > .link-draw {
+    background-size: 100% 1px;
+  }
+
+  /* A row that scrolls sideways fades out at its end, so it reads as "more". */
+  .fade-x {
+    mask-image: linear-gradient(
+      to right,
+      black calc(100% - 2.5rem),
+      transparent
+    );
+  }
+
+  /* Phone carousels: one card and a peek of the next, snapping into place;
+     a grid again from sm up. */
+  .snap-row {
+    scrollbar-width: none;
+    @apply -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:snap-none sm:overflow-visible sm:px-0 sm:pb-0;
+  }
+  .snap-row::-webkit-scrollbar {
+    display: none;
+  }
+  .snap-row > * {
+    @apply w-[80%] shrink-0 snap-start sm:w-auto;
+  }
+
+  /* Skeletons: a slow cocoa-butter sheen, not a blink. */
+  .shimmer {
+    background: linear-gradient(
+      100deg,
+      color-mix(in oklab, var(--brand-biscuit) 35%, transparent) 30%,
+      color-mix(in oklab, var(--brand-ivory) 90%, transparent) 50%,
+      color-mix(in oklab, var(--brand-biscuit) 35%, transparent) 70%
+    );
+    background-size: 300% 100%;
+    animation: shimmer 1.8s ease-in-out infinite;
+  }
+
+  /* Glossy sweep across the wordmark on hover, like light on a tempered bar. */
+  .sheen {
+    background: linear-gradient(
+        110deg,
+        currentColor 40%,
+        var(--brand-caramel) 50%,
+        currentColor 60%
+      )
+      0 0 / 250% 100% no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-position: 100% 0;
+    transition: background-position 0.9s var(--ease-soft);
+  }
+  .sheen:hover {
+    background-position: 0 0;
+  }
+
+  /* Dropdown panels in the shop toolbar. */
+  .menu-panel {
+    animation: pop-in 0.18s var(--ease-soft) both;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes drip {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.18);
+  }
+}
+@keyframes drop-fall {
+  0%,
+  70% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(46px) scale(0.8);
+  }
+}
+/* A slow settle on the hero photo: transform only, so the paint is not delayed. */
+@keyframes kenburns {
+  from {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes header-shade {
+  to {
+    box-shadow: 0 10px 30px -18px rgb(57 37 31 / 0.35);
+    background-color: color-mix(in oklab, var(--brand-ivory) 92%, transparent);
+  }
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Motion is decoration: everything below is off for visitors who ask for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .drip-wave {
+    transform-origin: top;
+    animation: drip 6s ease-in-out infinite;
+  }
+  .drip-drop {
+    animation: drop-fall 5.5s ease-in infinite;
+  }
+  .marquee {
+    animation: marquee 40s linear infinite;
+  }
+  .marquee:hover {
+    animation-play-state: paused;
+  }
+
+  /* Hero copy arrives line by line. */
+  .stagger > * {
+    animation: rise 0.9s var(--ease-soft) both;
+    /* The first line (the heading, often the largest paint) starts at once. */
+    animation-delay: calc(var(--i, 0) * 110ms);
+  }
+
+  /* Sections drift up as they scroll into view — pure CSS where supported,
+     simply visible elsewhere. */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    .site-header {
+      animation: header-shade linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 140px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+  }
+}
+
+/* Product photo morphs from the card into the product page (React
+   <ViewTransition>, components/catalogue/product-card.tsx). */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(.morph) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-image-pair(.morph) {
+  animation-name: via-blur;
+}
+@keyframes via-blur {
+  30% {
+    filter: blur(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* Printed pages show everything, at rest. */
+@media print {
+  .reveal,
+  .stagger > * {
+    animation: none !important;
+  }
 }

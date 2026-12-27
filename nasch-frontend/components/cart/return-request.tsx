@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -21,6 +20,7 @@ import {
   useRequestReturnMutation,
 } from "@/lib/store/shop-api";
 import type { OrderView } from "@/lib/cart/types";
+import { t } from "@/lib/messages";
 
 /**
  * A signed-in customer's returns for one order, and the form to ask for one
@@ -28,7 +28,6 @@ import type { OrderView } from "@/lib/cart/types";
  * this form only explains the rules and shows its answer.
  */
 export function ReturnRequest({ order }: { order: OrderView }) {
-  const { t, locale } = useLocale();
   const { data: returns } = useMyReturnsQuery(order.orderNumber);
   const [request, state] = useRequestReturnMutation();
   const [problem, setProblem] = useState<string | null>(null);
@@ -113,7 +112,7 @@ export function ReturnRequest({ order }: { order: OrderView }) {
                 ) : null}
                 {(x.refunds ?? []).map((f) => (
                   <p key={f.id}>
-                    {r.refunded}: {formatMoney(f.amount, locale)}
+                    {r.refunded}: {formatMoney(f.amount)}
                   </p>
                 ))}
               </li>

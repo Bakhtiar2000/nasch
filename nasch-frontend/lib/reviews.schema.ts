@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * Mirrors the backend's CreateReviewDto. Error messages are keys into
- * `messages.reviews.errors`, so the form shows them in the visitor's language.
+ * `messages.reviews.errors`, so the form shows them in the site's wording.
  */
 export const reviewSchema = z.object({
   rating: z

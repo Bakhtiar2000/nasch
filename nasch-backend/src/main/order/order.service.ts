@@ -107,7 +107,6 @@ export class OrderService {
     if (!secret) return undefined;
     return trackingUrl(
       this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000',
-      order.locale,
       order.orderNumber,
       trackingToken(secret, order.orderNumber, order.customerPhone),
     );

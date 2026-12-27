@@ -52,7 +52,7 @@ model Lead {
   eventDate      DateTime?  @db.Date
   quantity       Int?
   budget         Decimal?   @db.Decimal(12, 2)
-  locale         Locale     @default(bn)
+  locale         Locale     @default(en)
   status         LeadStatus @default(NEW)
   assignedToId   String?
   nextFollowUpAt DateTime?
@@ -137,7 +137,7 @@ model MarketingConsent {
 model NewsletterSubscriber {
   id               String           @id @default(uuid())
   email            String           @unique
-  locale           Locale           @default(bn)
+  locale           Locale           @default(en)
   status           SubscriberStatus @default(PENDING)
   // sha256 of the emailed token; the token itself is never stored.
   confirmTokenHash String?          @unique

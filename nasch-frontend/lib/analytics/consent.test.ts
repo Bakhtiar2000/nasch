@@ -101,11 +101,8 @@ describe("consent record", () => {
 describe("what a vendor may see", () => {
   it("collapses order pages and keeps others", () => {
     expect(cleanPath("/order/N-2412-0001")).toBe("/order/:number");
-    expect(cleanPath("/en/order/N-2412-0001")).toBe("/en/order/:number");
-    expect(cleanPath("/en/product/dark-truffle")).toBe(
-      "/en/product/dark-truffle",
-    );
-    expect(cleanPath("/en")).toBe("/en");
+    expect(cleanPath("/product/dark-truffle")).toBe("/product/dark-truffle");
+    expect(cleanPath("/")).toBe("/");
   });
 
   it("drops every query parameter but UTM", () => {
@@ -123,11 +120,11 @@ describe("what a vendor may see", () => {
 
   it("marks personal pages and token-bearing addresses private", () => {
     expect(isPrivate("/order/N-1", "")).toBe(true);
-    expect(isPrivate("/en/account/orders", "")).toBe(true);
+    expect(isPrivate("/account/orders", "")).toBe(true);
     expect(isPrivate("/track", "?number=N-1&t=abc")).toBe(true);
     expect(isPrivate("/newsletter/unsubscribe", "?token=x")).toBe(true);
     expect(isPrivate("/forgot-password", "?token=x")).toBe(true);
-    expect(isPrivate("/en/product/truffle", "?utm_source=fb")).toBe(false);
+    expect(isPrivate("/product/truffle", "?utm_source=fb")).toBe(false);
     expect(
       isPrivate("/shop", "?sort=price_asc&page=2&f_flavour=dark&inStock=true"),
     ).toBe(false);

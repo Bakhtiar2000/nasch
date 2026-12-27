@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useLocale } from "@/components/locale-provider";
 import { WithStore } from "@/components/store-provider";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -18,9 +17,9 @@ import {
 } from "@/lib/inquiry.schema";
 import { apiMessage } from "@/lib/store/base-api";
 import { useSendInquiryMutation } from "@/lib/store/engagement-api";
+import { t } from "@/lib/messages";
 
 function Form({ topic }: { topic?: (typeof TOPICS)[number] }) {
-  const { t } = useLocale();
   const q = t.inquiry;
   const keys = { ...t.errors, ...q.errors } as Record<string, string>;
   const [send, state] = useSendInquiryMutation();
@@ -173,7 +172,11 @@ function Form({ topic }: { topic?: (typeof TOPICS)[number] }) {
           {problem}
         </p>
       ) : null}
-      <Button type="submit" disabled={state.isLoading}>
+      <Button
+        type="submit"
+        disabled={state.isLoading}
+        className="w-full sm:w-auto"
+      >
         {q.submit}
       </Button>
     </form>

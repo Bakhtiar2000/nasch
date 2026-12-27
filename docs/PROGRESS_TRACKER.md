@@ -174,4 +174,6 @@ Then web vitals (M-99, D-63): a Playwright measurement (`npm run test:vitals`: t
 
 Then fonts stopped preloading (D-64: product page 3.6 → 2.9–3.0 s, first paint 1.45 s everywhere) and the Bengali sort check (D-65): under code-point order a Bengali name with ড়/য় typed as one code point sorted after হ and Éclair after zebra; the name sort keys now carry ICU collations (`bn-x-icu`, `en-x-icu`; migration 20261223130000 on all three local DBs, drift clean, e2e pins both languages' order). Neon still unreachable from here (R-12), so its default collation is unread; the column collation makes it irrelevant for these keys. `docs/RUNBOOK.md` started (collation upgrade procedure; other sections marked not yet written).
 
+Then English only (D-72, 2026-12-24): the Bengali setup was removed from storefront, console, messages and links; old `/en`/`/bn` URLs redirect. Migration `20261224120000_english_only` (non-destructive: two Bengali columns nullable, locale defaults `en`). Backend jest 549, e2e 21 suites / 144; frontend 28 files / 162 tests, browser suite 16/16 (run on ports 3100/5100: `UI_WEB_PORT`/`UI_API_PORT`; build with the matching `API_ORIGIN`, since the `/backend` rewrite is fixed at build time).
+
 Known gaps: migrations not applied to Neon; the browser suite has not run on GitHub.

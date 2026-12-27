@@ -85,7 +85,7 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
     expect(later.state).toBe('SCHEDULED');
     await api().get(`${API}/content/pages/${slug}`).expect(404);
 
-    // Live now. Bengali has no blocks, so it shows the English ones and says so.
+    // Live now. A Bengali request gets the English page (D-72).
     expect(
       data(await post(`/admin/content/${page.id}/publish`, {}, 200)).state,
     ).toBe('LIVE');
@@ -93,7 +93,7 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
       await api().get(`${API}/content/pages/${slug}?lang=bn`).expect(200),
     );
     expect(bn).toMatchObject({
-      title: 'আমাদের কথা',
+      title: 'About us',
       blocksLocale: 'en',
       blocks: [
         { type: 'heading', text: 'Our story', level: 2 },
@@ -226,7 +226,10 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
 
       const list = await api().get(`${API}/content/posts?lang=bn`).expect(200);
       expect(list.body.meta).toMatchObject({ pageNumber: 1, pageSize: 12 });
-      expect(data(list)[0]).toMatchObject({ slug: postSlug, title: 'খবর' });
+      expect(data(list)[0]).toMatchObject({
+        slug: postSlug,
+        title: `News ${t}`,
+      });
       expect(
         data(await api().get(`${API}/content/posts/${postSlug}?lang=en`)),
       ).toMatchObject({ kind: 'POST', blocksLocale: 'en' });
@@ -342,7 +345,7 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
         { labelBn: 'কর্পোরেট', labelEn: 'Corporate', href: '/corporate' },
       ]);
 
-      // The storefront gets both menus in the reader's language.
+      // The storefront gets both menus, in English (D-72).
       const en = data(
         await api()
           .get(`${API}/content/menus`)
@@ -356,11 +359,15 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
         ],
         footer: [{ label: 'Corporate', href: '/corporate' }],
       });
-      const bn = data(await api().get(`${API}/content/menus`).expect(200));
+      const bn = data(
+        await api().get(`${API}/content/menus?lang=bn`).expect(200),
+      );
       expect(bn.header.map((l: { label: string }) => l.label)).toEqual([
-        'উপহার',
-        'চ্যাট',
+        'Gifts',
+        'Chat',
       ]);
+      // A Bengali label is optional now.
+      await put('FOOTER', [{ labelEn: 'Corporate', href: '/corporate' }]);
 
       // Reordering replaces the whole list; nothing is left behind.
       await put('header', [

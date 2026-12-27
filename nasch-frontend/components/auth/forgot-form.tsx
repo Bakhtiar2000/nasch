@@ -7,22 +7,20 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
-import { useLocale } from "@/components/locale-provider";
 import {
   forgotSchema,
   resetSchema,
   type ForgotInput,
   type ResetInput,
 } from "@/lib/auth.schema";
-import { localePath } from "@/lib/i18n";
 import {
   useForgotPasswordMutation,
   useResetPasswordMutation,
 } from "@/lib/store/auth-api";
 import { apiMessage } from "@/lib/store/base-api";
+import { t } from "@/lib/messages";
 
 export function ForgotForm() {
-  const { t, locale } = useLocale();
   const [identifier, setIdentifier] = useState<string>();
   const [done, setDone] = useState(false);
   const [formError, setFormError] = useState<string>();
@@ -38,10 +36,7 @@ export function ForgotForm() {
     return (
       <p role="status" className="space-y-3">
         {t.forgot.done}{" "}
-        <Link
-          className="text-burgundy hover:underline"
-          href={localePath(locale, "/login")}
-        >
+        <Link className="text-burgundy hover:underline" href="/login">
           {t.nav.signIn}
         </Link>
       </p>

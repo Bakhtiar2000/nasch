@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ProductImage } from "@/components/catalogue/product-image";
-import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
@@ -15,9 +13,9 @@ import {
   useRemoveFromCartMutation,
   useSetQuantityMutation,
 } from "@/lib/store/shop-api";
+import { t } from "@/lib/messages";
 
 export function CartView() {
-  const { t, locale } = useLocale();
   const { user, status } = useAppSelector((s) => s.auth);
   const {
     data: cart,
@@ -25,7 +23,7 @@ export function CartView() {
     isError,
     error,
   } = useCartQuery(
-    { who: user?.id ?? "guest", lang: locale },
+    { who: user?.id ?? "guest" },
     { skip: status === "loading" },
   );
   const [setQty] = useSetQuantityMutation();
@@ -45,7 +43,7 @@ export function CartView() {
       <div className="space-y-4">
         <p>{t.cart.empty}</p>
         <Button asChild variant="outline">
-          <Link href={localePath(locale, "/shop")}>{t.cart.keepShopping}</Link>
+          <Link href="/shop">{t.cart.keepShopping}</Link>
         </Button>
       </div>
     );
@@ -53,7 +51,7 @@ export function CartView() {
   const update = async (variantId: string, quantity: number) => {
     setMessage(null);
     try {
-      await setQty({ variantId, quantity, lang: locale }).unwrap();
+      await setQty({ variantId, quantity }).unwrap();
     } catch (e) {
       setMessage(apiMessage(e, t.errors.generic));
     }
@@ -73,13 +71,13 @@ export function CartView() {
                 src={l.imageUrl}
                 alt={l.name}
                 sizes="96px"
-                className="size-24 shrink-0 rounded-md"
+                className="size-24 shrink-0 rounded-2xl"
               />
               <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex justify-between gap-3">
                   <div>
                     <Link
-                      href={localePath(locale, `/product/${l.slug}`)}
+                      href={`/product/${l.slug}`}
                       className="font-medium hover:underline"
                     >
                       {l.name}
@@ -88,12 +86,10 @@ export function CartView() {
                       <p className="text-sm text-cocoa/70">{l.variantLabel}</p>
                     ) : null}
                   </div>
-                  <p className="font-medium">
-                    {formatMoney(l.lineTotal, locale)}
-                  </p>
+                  <p className="font-medium">{formatMoney(l.lineTotal)}</p>
                 </div>
                 <p className="text-sm text-cocoa/70">
-                  {formatMoney(l.unitPrice, locale)}
+                  {formatMoney(l.unitPrice)}
                 </p>
                 {problem ? (
                   <p role="alert" className="text-sm font-medium text-burgundy">
@@ -140,7 +136,6 @@ export function CartView() {
                       remove({
                         variantId: l.variantId,
                         productId: l.productId,
-                        lang: locale,
                       })
                     }
                   >
@@ -153,10 +148,13 @@ export function CartView() {
         })}
       </ul>
 
-      <aside className="h-fit space-y-4 rounded-lg border border-biscuit bg-ivory p-5">
+      {/* Pinned to the bottom of a phone's screen while a long basket scrolls
+          past (sticky, so it settles in place under the last line); beside
+          the lines, pinned under the header, on a wide screen. */}
+      <aside className="sticky bottom-3 z-20 h-fit space-y-4 rounded-3xl border border-biscuit/60 bg-ivory/95 p-5 shadow-lift backdrop-blur lg:top-28 lg:bottom-auto lg:shadow-soft">
         <p className="flex justify-between font-medium">
           <span>{t.cart.subtotal}</span>
-          <span>{formatMoney(cart.subtotal, locale)}</span>
+          <span>{formatMoney(cart.subtotal)}</span>
         </p>
         <p className="text-sm text-cocoa/70">{t.cart.deliveryAtCheckout}</p>
         {message ? (
@@ -166,9 +164,7 @@ export function CartView() {
         ) : null}
         {cart.canCheckout ? (
           <Button asChild className="w-full">
-            <Link href={localePath(locale, "/checkout")}>
-              {t.cart.checkout}
-            </Link>
+            <Link href="/checkout">{t.cart.checkout}</Link>
           </Button>
         ) : (
           <>

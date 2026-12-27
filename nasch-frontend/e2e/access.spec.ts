@@ -5,7 +5,7 @@ import { addToBasket, newPhone, placeOrder, register, signIn } from "./helpers";
  * Scenario 20: nobody reaches what is not theirs, in the browser or by calling
  * the API directly (the console hiding a button is not the protection).
  */
-const API = "http://localhost:5000/api/v1";
+const API = `${process.env.UI_API_ORIGIN ?? "http://localhost:5000"}/api/v1`;
 const PASSWORD = "Customer-Pass-1!";
 
 async function customerToken(request: APIRequestContext) {
@@ -20,12 +20,12 @@ async function customerToken(request: APIRequestContext) {
 test("20 · a visitor is sent to sign in, and a customer cannot open the console", async ({
   page,
 }) => {
-  await page.goto("/en/admin/orders");
-  await page.waitForURL(/\/en\/login/);
+  await page.goto("/admin/orders");
+  await page.waitForURL(/\/login/);
 
   const phone = newPhone();
   await register(page, { name: "Curious Customer", phone, password: PASSWORD });
-  await page.goto("/en/admin/orders");
+  await page.goto("/admin/orders");
   await expect(
     page.getByText("Your account cannot open the console."),
   ).toBeVisible();
@@ -72,10 +72,10 @@ test("20 · one customer cannot read another's order", async ({
 
   // A signed-out browser sees no account pages.
   await page.context().clearCookies();
-  await page.goto("/en/account/orders");
+  await page.goto("/account/orders");
   await expect(page.getByRole("main").getByText(number)).toHaveCount(0);
   await signIn(page, phone, PASSWORD);
-  await page.goto("/en/account/orders");
+  await page.goto("/account/orders");
   await expect(
     page.getByRole("main").getByRole("link", { name: number }),
   ).toBeVisible();

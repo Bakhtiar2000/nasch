@@ -3,21 +3,26 @@ import { addToBasket, COUPON, newPhone, placeOrder, PRODUCT } from "./helpers";
 
 // Scenario numbers follow the brief's "critical scenarios" list (M-99).
 
-test("1 · a guest browses the shop, a category and a product", async ({
+test("1 · a guest browses the shop, filters it and opens a product", async ({
   page,
 }) => {
-  await page.goto("/en/shop");
+  await page.goto("/shop");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(
     "All products",
   );
-  await main.getByRole("link", { name: "Dark chocolate" }).click();
+  // Filters are dropdowns along the top of the listing.
+  await main.locator("summary", { hasText: "Flavour" }).click();
+  await main
+    .locator("details[open]")
+    .getByRole("link", { name: "Dark chocolate" })
+    .click();
   await expect(page).toHaveURL(/f_flavour=dark/);
   await expect(
     page.getByRole("main").getByRole("link", { name: PRODUCT.name }).first(),
   ).toBeVisible();
 
-  await page.goto(`/en/product/${PRODUCT.slug}`);
+  await page.goto(`/product/${PRODUCT.slug}`);
   const product = page.getByRole("main");
   await expect(product.getByRole("heading", { level: 1 })).toHaveText(
     PRODUCT.name,
@@ -26,18 +31,25 @@ test("1 · a guest browses the shop, a category and a product", async ({
   // Choosing another size changes the price shown.
   await product.getByRole("radio", { name: "100 g" }).check();
   await expect(product.getByText("৳480")).toBeVisible();
-  await product.getByRole("link", { name: "Chocolates" }).click();
-  await expect(page).toHaveURL(/\/en\/category\/chocolates/);
+  // One category at launch: the breadcrumb leads back to the whole shop, and
+  // an old category address shows the shop too.
+  await product
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "All products" })
+    .click();
+  await expect(page).toHaveURL(/\/shop$/);
+  await page.goto("/category/chocolates");
+  await expect(page).toHaveURL(/\/shop$/);
 });
 
 test("2 · a guest searches from the header", async ({ page }) => {
-  await page.goto("/en");
+  await page.goto("/");
   const box = page.getByRole("banner").getByRole("searchbox", {
     name: "Search",
   });
   await box.fill("hazelnut");
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/en\/search\?q=hazelnut/);
+  await expect(page).toHaveURL(/\/search\?q=hazelnut/);
   const results = page.getByRole("main");
   await expect(
     results.getByRole("link", { name: "Milk Hazelnut Bar" }).first(),
@@ -49,7 +61,7 @@ test("2 · a guest searches from the header", async ({ page }) => {
 
 test("3 · 4 · basket: add, change quantity, remove", async ({ page }) => {
   await addToBasket(page, PRODUCT.slug, { option: "50 g" });
-  await page.goto("/en/cart");
+  await page.goto("/cart");
   const main = page.getByRole("main");
   await expect(main.getByText(/Subtotal\s*৳280/)).toBeVisible();
 
@@ -74,7 +86,7 @@ test("5 · 6 · 7 · 9 · 11 · a guest pays cash on delivery with a coupon, the
   const phone = newPhone();
   await addToBasket(page, PRODUCT.slug, { option: "50 g", quantity: 2 });
 
-  await page.goto("/en/checkout");
+  await page.goto("/checkout");
   const summary = page
     .getByRole("main")
     .getByRole("complementary", { name: "Order summary" });
@@ -100,7 +112,7 @@ test("5 · 6 · 7 · 9 · 11 · a guest pays cash on delivery with a coupon, the
   await expect(confirmation.getByText("৳624")).toBeVisible();
 
   // The basket is empty once the order exists.
-  await page.goto("/en/cart");
+  await page.goto("/cart");
   await expect(
     page.getByRole("main").getByText(/basket is empty/i),
   ).toBeVisible();
@@ -108,7 +120,7 @@ test("5 · 6 · 7 · 9 · 11 · a guest pays cash on delivery with a coupon, the
   // 11: later, from another browser: tracking needs the number AND the phone
   // it was placed with.
   const later = await (await browser.newContext()).newPage();
-  await later.goto("/en/track");
+  await later.goto("/track");
   let track = later.getByRole("main");
   await track.getByLabel("Order number").fill(number);
   await track.getByLabel("Mobile number").fill(newPhone());

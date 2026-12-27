@@ -17,7 +17,7 @@ export function newPhone(): string {
 }
 
 export async function signIn(page: Page, id: string, password: string) {
-  await page.goto("/en/login");
+  await page.goto("/login");
   await page.getByLabel("Mobile number or email").fill(id);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -28,7 +28,7 @@ export async function register(
   page: Page,
   c: { name: string; phone: string; email?: string; password: string },
 ) {
-  await page.goto("/en/register");
+  await page.goto("/register");
   const main = page.getByRole("main");
   await main.getByLabel("Full name").fill(c.name);
   await main.getByLabel("Mobile number").fill(c.phone);
@@ -43,7 +43,7 @@ export async function addToBasket(
   slug = PRODUCT.slug,
   opts: { option?: string; quantity?: number } = {},
 ) {
-  await page.goto(`/en/product/${slug}`);
+  await page.goto(`/product/${slug}`);
   const main = page.getByRole("main");
   if (opts.option) await main.getByRole("radio", { name: opts.option }).check();
   if (opts.quantity)
@@ -60,7 +60,7 @@ export async function placeOrder(
   page: Page,
   c: { name?: string; phone?: string; email?: string; coupon?: string } = {},
 ): Promise<string> {
-  await page.goto("/en/checkout");
+  await page.goto("/checkout");
   const main = page.getByRole("main");
   if (c.name) await main.getByLabel("Full name").fill(c.name);
   if (c.phone) await main.getByLabel("Mobile number").fill(c.phone);
@@ -75,13 +75,13 @@ export async function placeOrder(
     await expect(main.getByText("Coupon applied")).toBeVisible();
   }
   await main.getByRole("button", { name: "Place order" }).click();
-  await page.waitForURL(/\/en\/order\/NSC-\d+/);
+  await page.waitForURL(/\/order\/NSC-\d+/);
   return page.url().match(/NSC-\d+/)![0];
 }
 
 /** Opens an order in the console by its number. */
 export async function openAdminOrder(page: Page, number: string) {
-  await page.goto("/en/admin/orders");
+  await page.goto("/admin/orders");
   const main = page.getByRole("main");
   await main.getByLabel("Search orders").fill(number);
   await main.getByRole("button", { name: "Search" }).click();

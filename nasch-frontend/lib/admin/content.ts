@@ -78,10 +78,15 @@ export function blockProblem(b: Block): string | null {
       return b.items.some(blank) ? "Fill in or remove empty items" : null;
     case "image":
       if (blank(b.url)) return "Upload an image";
-      return blank(b.alt) ? "Describe the image for people who cannot see it" : null;
+      return blank(b.alt)
+        ? "Describe the image for people who cannot see it"
+        : null;
     case "link":
-      if (blank(b.label) || blank(b.href)) return "A link needs a label and an address";
-      return hrefOk(b.href.trim()) ? null : "Use a path like /shop or an https:// address";
+      if (blank(b.label) || blank(b.href))
+        return "A link needs a label and an address";
+      return hrefOk(b.href.trim())
+        ? null
+        : "Use a path like /shop or an https:// address";
     case "faq":
       return blank(b.question) || blank(b.answer)
         ? "Write the question and its answer"
@@ -89,19 +94,12 @@ export function blockProblem(b: Block): string | null {
   }
 }
 
-/** The first problem in either language, named by block number. */
-export function blocksProblem(
-  bn: Block[],
-  en: Block[],
-): string | null {
-  for (const [lang, list] of [
-    ["Bengali", bn],
-    ["English", en],
-  ] as const)
-    for (const [i, b] of list.entries()) {
-      const p = blockProblem(b);
-      if (p) return `${lang}, block ${i + 1}: ${p}`;
-    }
+/** The first problem, named by block number. */
+export function blocksProblem(blocks: Block[]): string | null {
+  for (const [i, b] of blocks.entries()) {
+    const p = blockProblem(b);
+    if (p) return `Block ${i + 1}: ${p}`;
+  }
   return null;
 }
 
@@ -114,31 +112,25 @@ export const contentSchema = z.object({
     .toLowerCase()
     .min(1, "Give it an address")
     .max(80, "At most 80 characters")
-    .regex(SLUG, "Letters and numbers joined by single hyphens, like our-story"),
-  titleBn: z.string().trim().min(1, "Bengali title").max(160),
-  titleEn: z.string().trim().min(1, "English title").max(160),
-  summaryBn: z.string().trim().max(300, "At most 300 characters"),
+    .regex(
+      SLUG,
+      "Letters and numbers joined by single hyphens, like our-story",
+    ),
+  titleEn: z.string().trim().min(1, "Give it a title").max(160),
   summaryEn: z.string().trim().max(300, "At most 300 characters"),
   coverUrl: z.string(),
   showInFooter: z.boolean(),
 });
 export type ContentValues = z.infer<typeof contentSchema>;
 
-/** What the editor sends; empty text clears an optional field. */
-export function toContentBody(
-  v: ContentValues,
-  blocksBn: Block[],
-  blocksEn: Block[],
-) {
+/** What the editor sends (English only, D-72); empty text clears an optional field. */
+export function toContentBody(v: ContentValues, blocksEn: Block[]) {
   return {
     slug: v.slug,
-    titleBn: v.titleBn,
     titleEn: v.titleEn,
-    summaryBn: v.summaryBn,
     summaryEn: v.summaryEn,
     coverUrl: v.coverUrl,
     showInFooter: v.showInFooter,
-    blocksBn,
     blocksEn,
   };
 }
@@ -146,16 +138,16 @@ export function toContentBody(
 export const bannerSchema = z
   .object({
     placement: z.enum(["HERO", "PROMO"]),
-    titleBn: z.string().trim().min(1, "Bengali title").max(120),
-    titleEn: z.string().trim().min(1, "English title").max(120),
-    textBn: z.string().trim().max(300),
+    titleEn: z.string().trim().min(1, "Give it a title").max(120),
     textEn: z.string().trim().max(300),
-    ctaBn: z.string().trim().max(40),
     ctaEn: z.string().trim().max(40),
     href: z
       .string()
       .trim()
-      .refine((h) => h === "" || hrefOk(h), "Use a path like /shop or an https:// address"),
+      .refine(
+        (h) => h === "" || hrefOk(h),
+        "Use a path like /shop or an https:// address",
+      ),
     imageUrl: z.string(),
     startsAt: z.string(),
     endsAt: z.string(),
@@ -171,7 +163,7 @@ export const bannerSchema = z
         path: ["endsAt"],
         message: "The end must be after the start",
       });
-    if ((v.ctaBn || v.ctaEn) && !v.href)
+    if (v.ctaEn && !v.href)
       ctx.addIssue({
         code: "custom",
         path: ["href"],
@@ -204,19 +196,15 @@ export type RedirectValues = z.infer<typeof redirectSchema>;
 /** Same bounds as the API's `cleanMenu` (D-58). */
 export const MAX_MENU_ITEMS = 12;
 
-const menuLabel = (lang: string) =>
-  z
-    .string()
-    .trim()
-    .min(1, `Give a ${lang} label`)
-    .max(40, `Keep the ${lang} label to 40 characters`);
-
 /** A whole menu; a problem names the row as staff count it (from 1). */
 export const menuSchema = z
   .array(
     z.object({
-      labelBn: menuLabel("Bengali"),
-      labelEn: menuLabel("English"),
+      labelEn: z
+        .string()
+        .trim()
+        .min(1, "Give it a label")
+        .max(40, "Keep the label to 40 characters"),
       href: z
         .string()
         .trim()

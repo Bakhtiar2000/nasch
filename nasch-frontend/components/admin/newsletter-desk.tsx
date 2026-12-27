@@ -111,7 +111,6 @@ export function NewsletterDesk() {
           <thead className="border-b border-biscuit text-cocoa/70">
             <tr>
               <th className="py-2">Email</th>
-              <th>Language</th>
               <th>Status</th>
               <th>Signed up</th>
               <th>Confirmed</th>
@@ -122,7 +121,6 @@ export function NewsletterDesk() {
             {data.rows.map((r) => (
               <tr key={r.id} className="border-b border-biscuit/60">
                 <td className="py-2">{r.email}</td>
-                <td>{r.locale}</td>
                 <td>
                   <Badge>{label(r.status)}</Badge>
                 </td>

@@ -4,31 +4,27 @@ import { ReviewItem } from "@/components/catalogue/review-item";
 import { WithStore } from "@/components/store-provider";
 import { getReviews } from "@/lib/catalogue/server";
 import { formatNumber } from "@/lib/format";
-import type { Locale } from "@/lib/i18n";
-import { getMessages } from "@/lib/messages";
 import { reviewCount, starShares } from "@/lib/reviews.schema";
+import { t } from "@/lib/messages";
 
 /**
  * Approved reviews and the star summary, rendered on the server so search
  * engines and first paint see them. Writing one is a client island.
  */
-export async function ProductReviews({
-  slug,
-  locale,
-}: {
-  slug: string;
-  locale: Locale;
-}) {
-  const r = getMessages(locale).reviews;
+export async function ProductReviews({ slug }: { slug: string }) {
+  const r = t.reviews;
   // Reviews are secondary: if they cannot be read, the product page still renders.
-  const data = await getReviews(slug, locale).catch(() => null);
+  const data = await getReviews(slug).catch(() => null);
   if (!data) return null;
   const { summary, reviews, meta } = data;
-  const fmt = (n: number) => formatNumber(n, locale);
+  const fmt = (n: number) => formatNumber(n);
 
   return (
-    <section aria-labelledby="reviews-title" className="mt-12 space-y-6">
-      <h2 id="reviews-title" className="font-display text-2xl font-semibold">
+    <section
+      aria-labelledby="reviews-title"
+      className="reveal mt-20 space-y-6 border-t border-biscuit/60 pt-12"
+    >
+      <h2 id="reviews-title" className="font-display text-3xl font-semibold">
         {r.title}
       </h2>
       <div className="grid gap-8 md:grid-cols-3">
@@ -36,7 +32,7 @@ export async function ProductReviews({
           {summary.count > 0 && summary.average ? (
             <div>
               <p className="text-3xl font-semibold">
-                {formatNumber(Number(summary.average), locale)}{" "}
+                {formatNumber(Number(summary.average))}{" "}
                 <span className="text-base font-normal text-cocoa/70">
                   {r.outOf}
                 </span>
@@ -82,7 +78,7 @@ export async function ProductReviews({
           {reviews.length > 0 ? (
             <ul className="divide-y divide-biscuit/60">
               {reviews.map((x) => (
-                <ReviewItem key={x.id} review={x} locale={locale} />
+                <ReviewItem key={x.id} review={x} />
               ))}
             </ul>
           ) : null}

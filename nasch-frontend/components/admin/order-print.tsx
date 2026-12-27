@@ -98,9 +98,9 @@ export function OrderPrint({ id }: { id: string }) {
                   {i.variantName ? ` · ${i.variantName}` : ""}
                 </td>
                 <td>{i.sku}</td>
-                <td className="text-end">{formatMoney(i.unitPrice, "en")}</td>
+                <td className="text-end">{formatMoney(i.unitPrice)}</td>
                 <td className="text-end">{i.quantity}</td>
-                <td className="text-end">{formatMoney(i.lineTotal, "en")}</td>
+                <td className="text-end">{formatMoney(i.lineTotal)}</td>
               </tr>
             ))}
           </tbody>
@@ -108,21 +108,21 @@ export function OrderPrint({ id }: { id: string }) {
         <dl className="ms-auto max-w-xs space-y-1">
           <div className="flex justify-between">
             <dt>Subtotal</dt>
-            <dd>{formatMoney(o.subtotal, "en")}</dd>
+            <dd>{formatMoney(o.subtotal)}</dd>
           </div>
           {Number(o.discountTotal) > 0 ? (
             <div className="flex justify-between">
               <dt>Discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt>
-              <dd>−{formatMoney(o.discountTotal, "en")}</dd>
+              <dd>−{formatMoney(o.discountTotal)}</dd>
             </div>
           ) : null}
           <div className="flex justify-between">
             <dt>Delivery</dt>
-            <dd>{formatMoney(o.deliveryFee, "en")}</dd>
+            <dd>{formatMoney(o.deliveryFee)}</dd>
           </div>
           <div className="flex justify-between border-t border-black/40 pt-1 font-semibold">
             <dt>Total</dt>
-            <dd>{formatMoney(o.total, "en")}</dd>
+            <dd>{formatMoney(o.total)}</dd>
           </div>
           <div className="flex justify-between">
             <dt>Payment</dt>
@@ -156,7 +156,7 @@ export function OrderPrint({ id }: { id: string }) {
             ) : null}
             {o.paymentMethod === "COD" && o.paymentStatus === "UNPAID" ? (
               <p className="text-base font-semibold">
-                Collect {formatMoney(o.total, "en")} cash
+                Collect {formatMoney(o.total)} cash
               </p>
             ) : (
               <p>Paid: collect nothing</p>

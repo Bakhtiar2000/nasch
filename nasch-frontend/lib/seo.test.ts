@@ -1,24 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   breadcrumbJsonLd,
+  canonical,
   jsonLdScript,
-  localeAlternates,
   ogImages,
   organizationJsonLd,
 } from "./seo";
 
-describe("localeAlternates", () => {
-  it("gives both languages, x-default Bengali, canonical per language", () => {
-    expect(localeAlternates("/product/truffle", "en")).toEqual({
-      canonical: "/en/product/truffle",
-      languages: {
-        bn: "/product/truffle",
-        en: "/en/product/truffle",
-        "x-default": "/product/truffle",
-      },
+describe("canonical", () => {
+  it("is the bare path, one language, no alternates", () => {
+    expect(canonical("/product/truffle")).toEqual({
+      canonical: "/product/truffle",
     });
-    expect(localeAlternates("/", "bn").canonical).toBe("/");
-    expect(localeAlternates("/", "en").languages.en).toBe("/en");
   });
 });
 
@@ -65,7 +58,7 @@ describe("organizationJsonLd", () => {
       "@type": "ContactPoint",
       contactType: "customer service",
       areaServed: "BD",
-      availableLanguage: ["bn", "en"],
+      availableLanguage: ["en"],
       telephone: "+8801700000000",
     });
   });

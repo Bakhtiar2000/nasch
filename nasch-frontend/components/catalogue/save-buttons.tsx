@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useLocale } from "@/components/locale-provider";
 import { WithStore } from "@/components/store-provider";
 import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics/client";
-import { localePath } from "@/lib/i18n";
 import { apiMessage } from "@/lib/store/base-api";
 import {
   useSetSavedMutation,
@@ -15,14 +13,13 @@ import {
   useWishlistIdsQuery,
 } from "@/lib/store/engagement-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { t } from "@/lib/messages";
 
 function useSignInHref(slug: string) {
-  const { locale } = useLocale();
-  return `${localePath(locale, "/login")}?next=${encodeURIComponent(localePath(locale, `/product/${slug}`))}`;
+  return `/login?next=${encodeURIComponent(`/product/${slug}`)}`;
 }
 
 function Wishlist({ productId, slug }: { productId: string; slug: string }) {
-  const { t } = useLocale();
   const { user, status } = useAppSelector((s) => s.auth);
   const ids = useWishlistIdsQuery(undefined, { skip: !user });
   const [setSaved, state] = useSetSavedMutation();
@@ -78,7 +75,6 @@ export function WishlistButton(props: { productId: string; slug: string }) {
 }
 
 function Notify({ variantId, slug }: { variantId: string; slug: string }) {
-  const { t } = useLocale();
   const { user, status } = useAppSelector((s) => s.auth);
   const waiting = useStockAlertsQuery(undefined, { skip: !user });
   const [setAlert, state] = useSetStockAlertMutation();

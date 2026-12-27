@@ -48,10 +48,21 @@ const getStore = () =>
 
 let bootstrapped = false;
 
+/**
+ * What the server rendered with: a store fresh from makeStore (session still
+ * "loading", nothing fetched). Islands hydrate against this, not the live
+ * tab store — an island that hydrates after the session is restored would
+ * otherwise render "signed out" over the server's "loading" and fail to
+ * hydrate. React re-renders with the live state straight after.
+ */
+let initialState: ReturnType<AppStore["getState"]> | undefined;
+const getInitialState = () => (initialState ??= makeStore().getState());
+
 function StoreProvider({ children }: { children: React.ReactNode }) {
   const [store] = useState(getStore);
+  const [serverState] = useState(getInitialState);
   return (
-    <Provider store={store}>
+    <Provider store={store} serverState={serverState}>
       <SessionBootstrap store={store} />
       {children}
     </Provider>

@@ -49,13 +49,15 @@ const blankToNull = () =>
 export class CreateContentDto {
   @IsEnum(ContentKind) kind: ContentKind;
   @lower() @IsString() @MaxLength(80) @Matches(SLUG_PATTERN) slug: string;
-  @trim() @IsString() @MinLength(1) @MaxLength(160) titleBn: string;
+  // English only (D-72); the Bengali fields stay accepted for older clients.
+  @IsOptional() @blankToNull() @IsString() @MaxLength(160) titleBn?:
+    string | null;
   @trim() @IsString() @MinLength(1) @MaxLength(160) titleEn: string;
   @IsOptional() @blankToNull() @IsString() @MaxLength(300) summaryBn?:
     string | null;
   @IsOptional() @blankToNull() @IsString() @MaxLength(300) summaryEn?:
     string | null;
-  @IsArray() @ArrayMaxSize(MAX_BLOCKS) blocksBn: unknown[];
+  @IsOptional() @IsArray() @ArrayMaxSize(MAX_BLOCKS) blocksBn?: unknown[];
   @IsArray() @ArrayMaxSize(MAX_BLOCKS) blocksEn: unknown[];
   @IsOptional() @blankToNull() @IsString() @MaxLength(1000) coverUrl?:
     string | null;
@@ -108,13 +110,14 @@ export class PostsQueryDto {
   @Min(1)
   @Max(500)
   pageNumber?: number;
-  /** The storefront sends the language with every read (resolveLocale). */
+  /** Older storefronts sent a language; it is accepted and ignored (D-72). */
   @IsOptional() @IsString() lang?: string;
 }
 
 export class CreateBannerDto {
   @IsEnum(BannerPlacement) placement: BannerPlacement;
-  @trim() @IsString() @MinLength(1) @MaxLength(120) titleBn: string;
+  @IsOptional() @blankToNull() @IsString() @MaxLength(120) titleBn?:
+    string | null;
   @trim() @IsString() @MinLength(1) @MaxLength(120) titleEn: string;
   @IsOptional() @blankToNull() @IsString() @MaxLength(300) textBn?:
     string | null;
@@ -184,7 +187,7 @@ export class MenuParamDto {
 // Lengths and links are checked (and cleaned) by `cleanMenu` in the service,
 // so a problem names the row; these bounds only keep the body small.
 export class MenuItemDto {
-  @IsString() @MaxLength(MENU_LABEL_MAX * 2) labelBn: string;
+  @IsOptional() @IsString() @MaxLength(MENU_LABEL_MAX * 2) labelBn?: string;
   @IsString() @MaxLength(MENU_LABEL_MAX * 2) labelEn: string;
   @IsString() @MaxLength(600) href: string;
 }

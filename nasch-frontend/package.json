@@ -10,7 +10,8 @@
     "test": "node scripts/test.mjs run",
     "test:ui": "playwright test",
     "test:vitals": "playwright test -c playwright.vitals.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demo:data": "node --experimental-strip-types scripts/demo-data.mjs"
   },
   "dependencies": {
     "@fontsource-variable/cormorant-garamond": "^5.3.1",

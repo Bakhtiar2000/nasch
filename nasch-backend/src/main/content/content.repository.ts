@@ -184,7 +184,7 @@ export class ContentRepository {
   /** Replaces a whole menu in one transaction; the list order is the order. */
   saveMenu(
     menu: MenuPlacement,
-    items: { labelBn: string; labelEn: string; href: string }[],
+    items: { labelBn: string | null; labelEn: string; href: string }[],
   ) {
     return this.prisma.$transaction([
       this.prisma.menuItem.deleteMany({ where: { menu } }),

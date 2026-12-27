@@ -22,3 +22,19 @@ export function categoryOptions(
   walk(null, 0);
   return out;
 }
+
+/**
+ * The category every product is filed under while categories are switched
+ * off (site.config.ts): the one with `slug`, else the first active top-level one.
+ */
+export function launchCategory(
+  cats: AdminCategory[],
+  slug: string,
+): AdminCategory | undefined {
+  return (
+    cats.find((c) => c.slug === slug) ??
+    cats
+      .filter((c) => c.isActive && c.parentId === null)
+      .sort((a, b) => a.sortOrder - b.sortOrder)[0]
+  );
+}

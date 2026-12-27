@@ -44,14 +44,12 @@ describe('tokens', () => {
       false,
     );
   });
-  it('builds storefront links, Bengali unprefixed', () => {
-    expect(confirmUrl('https://nasch.example/', 'bn', 'abc')).toBe(
+  it('builds storefront links with no language prefix', () => {
+    expect(confirmUrl('https://nasch.example/', 'abc')).toBe(
       'https://nasch.example/newsletter/confirm?t=abc',
     );
-    expect(
-      unsubscribeUrl('https://nasch.example', 'en', 'a+b@x.com', 't'),
-    ).toBe(
-      'https://nasch.example/en/newsletter/unsubscribe?e=a%2Bb%40x.com&t=t',
+    expect(unsubscribeUrl('https://nasch.example', 'a+b@x.com', 't')).toBe(
+      'https://nasch.example/newsletter/unsubscribe?e=a%2Bb%40x.com&t=t',
     );
   });
 });

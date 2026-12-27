@@ -127,7 +127,10 @@ function Members() {
                         onChange={(e) =>
                           act(
                             () =>
-                              update({ id: m.id, roleId: e.target.value }).unwrap(),
+                              update({
+                                id: m.id,
+                                roleId: e.target.value,
+                              }).unwrap(),
                             `${m.fullName} is now ${roles.data?.find((r) => r.id === e.target.value)?.name ?? "updated"}`,
                           )
                         }
@@ -144,12 +147,14 @@ function Members() {
                   <td className="py-2">
                     <Badge>{STATUS[m.status]}</Badge>
                     {m.totpEnabledAt ? (
-                      <span className="ml-2 text-xs text-cocoa/70">2-step on</span>
+                      <span className="ml-2 text-xs text-cocoa/70">
+                        2-step on
+                      </span>
                     ) : null}
                   </td>
                   <td className="py-2 text-cocoa/70">
                     {m.lastActiveAt
-                      ? formatDhakaDateTime(m.lastActiveAt, "en")
+                      ? formatDhakaDateTime(m.lastActiveAt)
                       : "Never"}
                   </td>
                   <td className="py-2 text-right">
@@ -178,7 +183,10 @@ function Members() {
                           )
                             void act(
                               () =>
-                                update({ id: m.id, status: "INACTIVE" }).unwrap(),
+                                update({
+                                  id: m.id,
+                                  status: "INACTIVE",
+                                }).unwrap(),
                               `${m.fullName} is switched off`,
                             );
                         }}
@@ -191,7 +199,8 @@ function Members() {
                         variant="ghost"
                         onClick={() =>
                           act(
-                            () => update({ id: m.id, status: "ACTIVE" }).unwrap(),
+                            () =>
+                              update({ id: m.id, status: "ACTIVE" }).unwrap(),
                             `${m.fullName} is back on`,
                           )
                         }
@@ -240,7 +249,12 @@ function Invite({ roles }: { roles: TeamRole[] }) {
         <Input id="i-name" autoComplete="off" {...form.register("fullName")} />
       </Field>
       <Field id="i-email" label="Email" error={e.email?.message}>
-        <Input id="i-email" type="email" autoComplete="off" {...form.register("email")} />
+        <Input
+          id="i-email"
+          type="email"
+          autoComplete="off"
+          {...form.register("email")}
+        />
       </Field>
       <Field id="i-role" label="Role" error={e.roleId?.message}>
         <Select id="i-role" {...form.register("roleId")}>
@@ -310,13 +324,16 @@ function Roles() {
       ) : (
         <ul className="divide-y divide-biscuit rounded-lg border border-biscuit">
           {(roles.data ?? []).map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+            <li
+              key={r.id}
+              className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
+            >
               <span className="flex-1">
                 <span className="font-medium">{r.name}</span>
                 <span className="block text-cocoa/70">
                   {r.permissions.length}{" "}
-                  {r.permissions.length === 1 ? "permission" : "permissions"} · {r.memberCount}{" "}
-                  {r.memberCount === 1 ? "member" : "members"}
+                  {r.permissions.length === 1 ? "permission" : "permissions"} ·{" "}
+                  {r.memberCount} {r.memberCount === 1 ? "member" : "members"}
                   {r.description ? ` · ${r.description}` : ""}
                 </span>
               </span>
@@ -327,7 +344,11 @@ function Roles() {
                 size="sm"
                 variant="ghost"
                 disabled={r.memberCount > 0}
-                title={r.memberCount > 0 ? "Move its members to another role first" : undefined}
+                title={
+                  r.memberCount > 0
+                    ? "Move its members to another role first"
+                    : undefined
+                }
                 onClick={async () => {
                   if (!confirm(`Delete the role "${r.name}"?`)) return;
                   setProblem(null);
@@ -359,7 +380,10 @@ function RoleForm({
 }) {
   const form = useForm<RoleValues>({
     resolver: zodResolver(roleSchema),
-    defaultValues: { name: role?.name ?? "", description: role?.description ?? "" },
+    defaultValues: {
+      name: role?.name ?? "",
+      description: role?.description ?? "",
+    },
   });
   const [perms, setPerms] = useState<string[]>(role?.permissions ?? []);
   const [save, saving] = useSaveRoleMutation();
@@ -384,7 +408,11 @@ function RoleForm({
         <Field id="r-name" label="Name" error={e.name?.message}>
           <Input id="r-name" {...form.register("name")} />
         </Field>
-        <Field id="r-desc" label="Description (optional)" error={e.description?.message}>
+        <Field
+          id="r-desc"
+          label="Description (optional)"
+          error={e.description?.message}
+        >
           <Input id="r-desc" {...form.register("description")} />
         </Field>
       </div>
@@ -403,14 +431,23 @@ function RoleForm({
                   className="mt-0.5 size-4 accent-cocoa"
                   checked={perms.includes(p.key)}
                   onChange={(ev) =>
-                    setPerms(togglePermission(perms, p.key, ev.target.checked, catalogue))
+                    setPerms(
+                      togglePermission(
+                        perms,
+                        p.key,
+                        ev.target.checked,
+                        catalogue,
+                      ),
+                    )
                   }
                 />
                 <span>
                   <span className="font-medium">
                     {p.label}
                     {p.sensitive ? (
-                      <span className="ml-1 text-xs text-burgundy">sensitive</span>
+                      <span className="ml-1 text-xs text-burgundy">
+                        sensitive
+                      </span>
                     ) : null}
                   </span>
                   <span className="block text-cocoa/70">{p.description}</span>

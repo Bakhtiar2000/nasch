@@ -21,7 +21,6 @@ interface Draft {
   slug: string;
   parentId: string;
   nameEn: string;
-  nameBn: string;
   sortOrder: string;
   isActive: boolean;
 }
@@ -29,7 +28,6 @@ const blank: Draft = {
   slug: "",
   parentId: "",
   nameEn: "",
-  nameBn: "",
   sortOrder: "0",
   isActive: true,
 };
@@ -39,7 +37,6 @@ const toDraft = (c: AdminCategory): Draft => ({
   slug: c.slug,
   parentId: c.parentId ?? "",
   nameEn: c.translations.find((t) => t.locale === "en")?.name ?? "",
-  nameBn: c.translations.find((t) => t.locale === "bn")?.name ?? "",
   sortOrder: String(c.sortOrder),
   isActive: c.isActive,
 });
@@ -67,10 +64,8 @@ export function CategoryManager() {
     if (!draft) return;
     const translations = [
       draft.nameEn.trim() && { locale: "en", name: draft.nameEn.trim() },
-      draft.nameBn.trim() && { locale: "bn", name: draft.nameBn.trim() },
     ].filter(Boolean);
-    if (!translations.length)
-      return setMessage("Give the category a name in at least one language.");
+    if (!translations.length) return setMessage("Give the category a name.");
     try {
       await save({
         id: draft.id,
@@ -130,19 +125,11 @@ export function CategoryManager() {
             void submit();
           }}
         >
-          <Field id="c-en" label="Name (English)">
+          <Field id="c-en" label="Name">
             <Input
               id="c-en"
               value={draft.nameEn}
               onChange={(e) => setDraft({ ...draft, nameEn: e.target.value })}
-            />
-          </Field>
-          <Field id="c-bn" label="Name (বাংলা)">
-            <Input
-              id="c-bn"
-              lang="bn"
-              value={draft.nameBn}
-              onChange={(e) => setDraft({ ...draft, nameBn: e.target.value })}
             />
           </Field>
           <Field id="c-parent" label="Parent" hint="At most three levels.">

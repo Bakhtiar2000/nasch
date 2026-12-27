@@ -28,11 +28,14 @@ import {
   type BannerState,
   type HomeSection,
 } from "@/lib/store/content-api";
+import { siteConfig } from "@/site.config";
 
 const SECTION_LABEL: Record<string, string> = {
   hero: "Hero (the first live hero banner, else the standard one)",
   promos: "Offer banners (up to three live ones)",
-  categories: "Shop by category",
+  categories: siteConfig.catalogue.categories
+    ? "Shop by category"
+    : "Shop by category (not shown while the shop has one category)",
   featured: "Favourites (featured products)",
   collections: "Collections",
   posts: "From our journal (three newest posts)",
@@ -240,15 +243,14 @@ function Banners() {
               <tr key={b.id} className="border-b border-biscuit/60">
                 <td className="py-2">
                   <span className="font-medium">{b.titleEn}</span>
-                  <span className="block text-cocoa/70">{b.titleBn}</span>
                 </td>
                 <td className="py-2">
                   {b.placement === "HERO" ? "Hero" : "Offer"} · #{b.sortOrder}
                 </td>
                 <td className="py-2 text-cocoa/80">
-                  {b.startsAt ? formatDhakaDateTime(b.startsAt, "en") : "Now"}
+                  {b.startsAt ? formatDhakaDateTime(b.startsAt) : "Now"}
                   {" → "}
-                  {b.endsAt ? formatDhakaDateTime(b.endsAt, "en") : "no end"}
+                  {b.endsAt ? formatDhakaDateTime(b.endsAt) : "no end"}
                 </td>
                 <td className="py-2">
                   <Badge>{BANNER_STATE[b.state]}</Badge>
@@ -297,11 +299,8 @@ function BannerForm({
     resolver: zodResolver(bannerSchema),
     defaultValues: {
       placement: banner?.placement ?? "HERO",
-      titleBn: banner?.titleBn ?? "",
       titleEn: banner?.titleEn ?? "",
-      textBn: banner?.textBn ?? "",
       textEn: banner?.textEn ?? "",
-      ctaBn: banner?.ctaBn ?? "",
       ctaEn: banner?.ctaEn ?? "",
       href: banner?.href ?? "",
       imageUrl: banner?.imageUrl ?? "",
@@ -315,16 +314,9 @@ function BannerForm({
   const [save, saving] = useSaveBannerMutation();
   const [problem, setProblem] = useState<string | null>(null);
   const e = form.formState.errors;
-  const text = (
-    name: "titleBn" | "titleEn" | "textBn" | "textEn" | "ctaBn" | "ctaEn",
-    label: string,
-  ) => (
+  const text = (name: "titleEn" | "textEn" | "ctaEn", label: string) => (
     <Field id={`b-${name}`} label={label} error={e[name]?.message}>
-      <Input
-        id={`b-${name}`}
-        lang={name.endsWith("Bn") ? "bn" : undefined}
-        {...form.register(name)}
-      />
+      <Input id={`b-${name}`} {...form.register(name)} />
     </Field>
   );
 
@@ -365,12 +357,9 @@ function BannerForm({
             {...form.register("sortOrder")}
           />
         </Field>
-        {text("titleBn", "Title (Bengali)")}
-        {text("titleEn", "Title (English)")}
-        {text("textBn", "Text (Bengali, optional)")}
-        {text("textEn", "Text (English, optional)")}
-        {text("ctaBn", "Button (Bengali, optional)")}
-        {text("ctaEn", "Button (English, optional)")}
+        {text("titleEn", "Title")}
+        {text("textEn", "Text (optional)")}
+        {text("ctaEn", "Button (optional)")}
         <Field
           id="b-href"
           label="Goes to"

@@ -177,11 +177,11 @@ export class ContentService {
       const r = await this.repo.create({
         kind: dto.kind,
         slug: dto.slug,
-        titleBn: dto.titleBn,
+        titleBn: dto.titleBn ?? null,
         titleEn: dto.titleEn,
         summaryBn: dto.summaryBn ?? null,
         summaryEn: dto.summaryEn ?? null,
-        blocksBn: this.blocks(dto.blocksBn, 'Bengali'),
+        blocksBn: this.blocks(dto.blocksBn ?? [], 'Bengali'),
         blocksEn: this.blocks(dto.blocksEn, 'English'),
         coverUrl: dto.coverUrl ?? null,
         showInFooter: dto.kind === ContentKind.PAGE && !!dto.showInFooter,
@@ -403,7 +403,7 @@ export class ContentService {
     const b = await this.repo.createBanner({
       ...data,
       placement: dto.placement,
-      titleBn: dto.titleBn,
+      titleBn: dto.titleBn ?? null,
       titleEn: dto.titleEn,
     });
     return this.bannerView(b, new Date());

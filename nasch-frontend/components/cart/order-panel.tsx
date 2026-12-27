@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { useLocale } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -10,7 +9,6 @@ import { ReturnRequest } from "@/components/cart/return-request";
 import { recallOrderRaw } from "@/lib/cart/token";
 import { normalisePhone } from "@/lib/auth.schema";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
   useCancelMyOrderMutation,
@@ -19,6 +17,7 @@ import {
 } from "@/lib/store/shop-api";
 import { apiMessage } from "@/lib/store/base-api";
 import type { OrderView } from "@/lib/cart/types";
+import { t } from "@/lib/messages";
 
 function Details({
   order,
@@ -29,7 +28,6 @@ function Details({
   justPlaced: boolean;
   mine: boolean;
 }) {
-  const { t, locale } = useLocale();
   const [cancel, cancelState] = useCancelMyOrderMutation();
   const statuses = t.order.statuses as Record<string, string>;
   const a = order.shippingAddress;
@@ -56,15 +54,12 @@ function Details({
           <p>
             {t.checkout.deliveryDate}:{" "}
             <strong>
-              {new Date(order.deliveryDate).toLocaleDateString(
-                locale === "bn" ? "bn-BD" : "en-GB",
-                {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  timeZone: "UTC",
-                },
-              )}
+              {new Date(order.deliveryDate).toLocaleDateString("en-GB", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                timeZone: "UTC",
+              })}
             </strong>
           </p>
         ) : null}
@@ -81,7 +76,7 @@ function Details({
               ) : null}
               <span className="block text-cocoa/70">× {i.quantity}</span>
             </span>
-            <span>{formatMoney(i.lineTotal, locale)}</span>
+            <span>{formatMoney(i.lineTotal)}</span>
           </li>
         ))}
       </ul>
@@ -89,12 +84,12 @@ function Details({
       <dl className="max-w-sm space-y-1 text-sm">
         <div className="flex justify-between">
           <dt>{t.checkout.subtotal}</dt>
-          <dd>{formatMoney(order.subtotal, locale)}</dd>
+          <dd>{formatMoney(order.subtotal)}</dd>
         </div>
         {Number(order.discountTotal) > 0 ? (
           <div className="flex justify-between">
             <dt>{t.checkout.discount}</dt>
-            <dd>−{formatMoney(order.discountTotal, locale)}</dd>
+            <dd>−{formatMoney(order.discountTotal)}</dd>
           </div>
         ) : null}
         <div className="flex justify-between">
@@ -102,12 +97,12 @@ function Details({
           <dd>
             {Number(order.deliveryFee) === 0
               ? t.checkout.free
-              : formatMoney(order.deliveryFee, locale)}
+              : formatMoney(order.deliveryFee)}
           </dd>
         </div>
         <div className="flex justify-between border-t border-biscuit pt-2 text-base font-semibold">
           <dt>{t.checkout.total}</dt>
-          <dd>{formatMoney(order.total, locale)}</dd>
+          <dd>{formatMoney(order.total)}</dd>
         </div>
       </dl>
 
@@ -158,7 +153,7 @@ function Details({
       ) : null}
 
       <Button asChild variant="outline">
-        <Link href={localePath(locale, "/shop")}>{t.cart.keepShopping}</Link>
+        <Link href="/shop">{t.cart.keepShopping}</Link>
       </Button>
     </div>
   );
@@ -176,7 +171,6 @@ export function OrderPanel({
   number?: string;
   token?: string;
 }) {
-  const { t } = useLocale();
   const [typed, setTyped] = useState<{ number: string; phone: string } | null>(
     null,
   );
@@ -261,7 +255,9 @@ export function OrderPanel({
           {t.order.notFound}
         </p>
       ) : null}
-      <Button type="submit">{t.order.find}</Button>
+      <Button type="submit" className="w-full sm:w-auto">
+        {t.order.find}
+      </Button>
     </form>
   );
 }

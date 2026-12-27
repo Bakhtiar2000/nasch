@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useLocale } from "@/components/locale-provider";
 import { WithStore } from "@/components/store-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { localePath } from "@/lib/i18n";
 import { apiMessage } from "@/lib/store/base-api";
 import {
   useConfirmSubscriptionMutation,
@@ -16,11 +14,11 @@ import {
   useUnsubscribeMutation,
 } from "@/lib/store/engagement-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { t } from "@/lib/messages";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function Signup() {
-  const { t } = useLocale();
   const n = t.newsletter;
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState("");
@@ -36,7 +34,7 @@ function Signup() {
   return (
     <form
       noValidate
-      className="flex flex-wrap items-start gap-2"
+      className="flex w-full flex-wrap items-start justify-center gap-2"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!EMAIL.test(email.trim())) {
@@ -63,7 +61,7 @@ function Signup() {
         type="email"
         autoComplete="email"
         placeholder={n.email}
-        className="w-72"
+        className="min-w-0 flex-1 rounded-full px-5"
         value={email}
         aria-invalid={!!problem}
         aria-describedby={problem ? "newsletter-error" : undefined}
@@ -100,25 +98,39 @@ function Signup() {
 
 /** Email sign-up; nothing is sent until the address confirms (double opt-in). */
 export function NewsletterSignup() {
-  const { t } = useLocale();
   return (
     <section
       aria-labelledby="newsletter-title"
-      className="mt-16 rounded-lg border border-biscuit bg-ivory p-6"
+      className="reveal relative mt-20 overflow-hidden rounded-3xl border border-biscuit/60 bg-ivory px-6 py-12 text-center shadow-soft sm:px-12"
     >
-      <h2 id="newsletter-title" className="font-display text-2xl font-semibold">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-caramel/15 blur-3xl"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -bottom-20 -left-10 size-56 rounded-full bg-burgundy/10 blur-3xl"
+      />
+      <p className="eyebrow text-burgundy">{t.tagline}</p>
+      <h2
+        id="newsletter-title"
+        className="mt-3 font-display text-4xl font-semibold tracking-tight"
+      >
         {t.newsletter.title}
       </h2>
-      <p className="mb-4 mt-1 text-sm text-cocoa/80">{t.newsletter.hint}</p>
-      <WithStore>
-        <Signup />
-      </WithStore>
+      <p className="mx-auto mb-6 mt-2 max-w-md text-cocoa/80">
+        {t.newsletter.hint}
+      </p>
+      <div className="relative mx-auto flex max-w-md justify-center">
+        <WithStore>
+          <Signup />
+        </WithStore>
+      </div>
     </section>
   );
 }
 
 function Confirm({ token }: { token: string | null }) {
-  const { t } = useLocale();
   const n = t.newsletter;
   const [confirm, s] = useConfirmSubscriptionMutation();
   const [done, setDone] = useState(false);
@@ -166,7 +178,6 @@ function Unsub({
   email: string | null;
   token: string | null;
 }) {
-  const { t } = useLocale();
   const n = t.newsletter;
   const [unsubscribe, s] = useUnsubscribeMutation();
   const [done, setDone] = useState(false);
@@ -212,7 +223,6 @@ export function UnsubscribePanel(props: {
 }
 
 function Prefs() {
-  const { t, locale } = useLocale();
   const n = t.newsletter;
   const { user, status } = useAppSelector((s) => s.auth);
   const { data, isLoading } = useMarketingPrefsQuery(undefined, {
@@ -226,7 +236,7 @@ function Prefs() {
     return (
       <Button asChild>
         <Link
-          href={`${localePath(locale, "/login")}?next=${encodeURIComponent(localePath(locale, "/account/preferences"))}`}
+          href={`/login?next=${encodeURIComponent("/account/preferences")}`}
         >
           {t.nav.signIn}
         </Link>

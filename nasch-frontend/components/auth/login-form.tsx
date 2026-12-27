@@ -8,17 +8,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
-import { useLocale } from "@/components/locale-provider";
 import { loginSchema, type LoginInput } from "@/lib/auth.schema";
-import { localePath } from "@/lib/i18n";
 import { safeNext } from "@/lib/safe-next";
 import { useAppDispatch } from "@/lib/store/hooks";
 import { useLoginMutation } from "@/lib/store/auth-api";
 import { signedIn } from "@/lib/store/auth-slice";
 import { apiMessage, apiStatus } from "@/lib/store/base-api";
+import { t } from "@/lib/messages";
 
 export function LoginForm() {
-  const { t, locale } = useLocale();
   const router = useRouter();
   const next = useSearchParams().get("next");
   const dispatch = useAppDispatch();
@@ -43,7 +41,7 @@ export function LoginForm() {
       }).unwrap();
       dispatch(signedIn(res));
       const home = res.user.role === "CUSTOMER" ? "/" : "/admin";
-      router.replace(localePath(locale, safeNext(next, home)));
+      router.replace(safeNext(next, home));
     } catch (e) {
       if (apiStatus(e) === 422) {
         setNeedsCode(true);
@@ -112,17 +110,11 @@ export function LoginForm() {
       <Button type="submit" className="w-full" disabled={isLoading}>
         {isLoading ? t.common.loading : t.login.submit}
       </Button>
-      <p className="flex justify-between text-sm">
-        <Link
-          className="text-burgundy hover:underline"
-          href={localePath(locale, "/forgot-password")}
-        >
+      <p className="flex flex-col gap-3 text-sm sm:flex-row sm:justify-between">
+        <Link className="text-burgundy hover:underline" href="/forgot-password">
           {t.login.forgot}
         </Link>
-        <Link
-          className="text-burgundy hover:underline"
-          href={localePath(locale, "/register")}
-        >
+        <Link className="text-burgundy hover:underline" href="/register">
           {t.login.noAccount} {t.nav.register}
         </Link>
       </p>

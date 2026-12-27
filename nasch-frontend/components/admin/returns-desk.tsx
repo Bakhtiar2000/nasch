@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useLocale } from "@/components/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
-import { localePath } from "@/lib/i18n";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
@@ -51,7 +49,6 @@ const when = (iso: string) =>
   });
 
 export function ReturnsDesk() {
-  const { locale } = useLocale();
   const [status, setStatus] = useState("REQUESTED");
   const [open, setOpen] = useState<string | null>(null);
   const { data, isLoading, isError, error } = useReturnsQuery(status);
@@ -104,7 +101,7 @@ export function ReturnsDesk() {
                 <td>
                   <Link
                     className="underline"
-                    href={localePath(locale, `/admin/orders/${r.orderId}`)}
+                    href={`/admin/orders/${r.orderId}`}
                   >
                     {r.order.orderNumber}
                   </Link>
@@ -302,7 +299,7 @@ function ReturnDetail({ id }: { id: string }) {
           }}
         >
           <p className="text-sm">
-            Refund due: <strong>{formatMoney(r.refundDue, "en")}</strong>
+            Refund due: <strong>{formatMoney(r.refundDue)}</strong>
             {owed ? "" : " (nothing was paid, so nothing to refund)"}
           </p>
           {owed && !mayRefund ? (
@@ -341,7 +338,7 @@ function ReturnDetail({ id }: { id: string }) {
 
       {(r.refunds ?? []).map((f) => (
         <p key={f.id} className="text-sm">
-          Refunded {formatMoney(f.amount, "en")} by {methodLabel(f.method)}
+          Refunded {formatMoney(f.amount)} by {methodLabel(f.method)}
           {f.reference ? ` (${f.reference})` : ""} on {when(f.createdAt)}
         </p>
       ))}

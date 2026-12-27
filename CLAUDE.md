@@ -2,7 +2,7 @@
 
 A single-brand e-commerce platform for NASCH ("A Little Bite of Delight"):
 chocolates, pralines, cookies, cakes, pastries, traditional sweets, gift boxes.
-Launch market: Bangladesh (BDT ৳, Bengali default, English secondary).
+Launch market: Bangladesh (BDT ৳). The site runs in **English only** (D-72, owner, 2026-12-24).
 
 Architecture is **modelled on `F:\ReturnHex\Xecom`** (the owner's reference
 product). Where the original master prompt and Xecom disagree on *architecture*,

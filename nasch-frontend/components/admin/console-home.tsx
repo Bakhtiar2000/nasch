@@ -1,10 +1,9 @@
 "use client";
 
-import { useLocale } from "@/components/locale-provider";
 import { useAppSelector } from "@/lib/store/hooks";
+import { t } from "@/lib/messages";
 
 export function ConsoleHome() {
-  const { t } = useLocale();
   const user = useAppSelector((s) => s.auth.user);
   if (!user) return null;
   return (
