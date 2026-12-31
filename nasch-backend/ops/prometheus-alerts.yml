@@ -59,6 +59,20 @@ groups:
         annotations:
           summary: A message used up every attempt. See Console → Notifications and retry it.
 
+      # SMS pumping (SECURITY_REVIEW 2026-12-29): texted codes cost money. Tune the
+      # threshold to real traffic; set a spend cap at the SMS provider as well.
+      - alert: NaschTextedCodesSurge
+        expr: sum(increase(nasch_otp_codes_total{channel="sms",result="sent"}[1h])) > 200
+        labels: { severity: warning }
+        annotations:
+          summary: 'More than 200 codes were texted in the last hour. Check for SMS pumping: otp_challenges grouped by ip (RUNBOOK §8).'
+
+      - alert: NaschTextedCodesCapped
+        expr: sum(increase(nasch_otp_codes_total{result="ip_capped"}[1h])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: Connections keep hitting the daily texted-code cap; someone may be typing other people's numbers.
+
       - alert: NaschMetricsDatabaseDown
         expr: nasch_metrics_database_up == 0
         for: 5m
@@ -100,6 +114,33 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: The listing price order has not followed campaigns for 15 minutes.
+
+      # IndexNow runs every 10 minutes when INDEXNOW_KEY is set (D-85). Stale,
+      # Bing and the others learn of changes from the sitemap only, in days.
+      - alert: NaschIndexNowStale
+        expr: time() - nasch_job_last_success_timestamp_seconds{job="indexnow"} > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Search engines have not been told about page changes for an hour (check INDEXNOW_KEY and /indexnow-key.txt).
+
+      # Occasion reminders sweep every 3 hours (D-100). A day without a good run
+      # and a reminder can miss its window.
+      - alert: NaschOccasionRemindersStale
+        expr: time() - nasch_job_last_success_timestamp_seconds{job="occasion-reminders"} > 86400
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: Occasion reminders have not been sent for a day.
+
+      # Referral rewards settle every hour (D-105). A day without a good run
+      # and customers wait for rewards they have earned.
+      - alert: NaschReferralRewardsStale
+        expr: time() - nasch_job_last_success_timestamp_seconds{job="referral-rewards"} > 86400
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: Referral rewards have not been settled for a day.
 
       # Retention sweeps run every 6 to 24 hours. Two days without a good run
       # means personal data is kept past its period (SECURITY.md).

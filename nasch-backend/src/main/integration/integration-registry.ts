@@ -80,6 +80,17 @@ export const INTEGRATIONS: IntegrationDef[] = [
     ],
   },
   {
+    // D-93: bot checks on sign-up, password reset, sign-in codes, newsletter,
+    // custom-order inquiries and guest checkout. Both keys from the
+    // Cloudflare dashboard; the site key is public (the page needs it).
+    key: 'turnstile',
+    label: 'Cloudflare Turnstile (bot check)',
+    fields: [
+      { key: 'siteKey', label: 'Site key', required: true },
+      { key: 'secretKey', label: 'Secret key', secret: true },
+    ],
+  },
+  {
     key: 'steadfast',
     label: 'Steadfast courier',
     fields: [

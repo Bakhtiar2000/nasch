@@ -53,6 +53,7 @@ export interface SaveProductData {
   isFeatured: boolean;
   badges: ProductBadge[];
   publishedAt: Date | null;
+  noindex: boolean;
 }
 
 export interface SaveVariantData {
@@ -102,7 +103,9 @@ export class ProductRepository {
       include: {
         attributes: {
           include: {
-            attribute: { include: { options: { select: { id: true } } } },
+            attribute: {
+              include: { options: { select: { id: true, value: true } } },
+            },
           },
         },
       },
@@ -310,6 +313,41 @@ export class ProductRepository {
     });
   }
 
+  /**
+   * Products sharing orders with this one since `since` (D-104): live, in a
+   * live category, buyable now, and bought with it by `minCustomers`
+   * different phones. Most shared first.
+   */
+  async boughtTogether(
+    productId: string,
+    since: Date,
+    minCustomers: number,
+    limit: number,
+  ): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT b."productId" AS id
+      FROM order_items a
+      JOIN order_items b ON b."orderId" = a."orderId" AND b."productId" <> a."productId"
+      JOIN orders o ON o.id = a."orderId"
+      JOIN products p ON p.id = b."productId"
+      JOIN categories c ON c.id = p."categoryId"
+      WHERE a."productId" = ${productId}
+        AND o."placedAt" >= ${since}
+        AND o.status NOT IN ('CANCELLED', 'REJECTED')
+        AND p.status = 'ACTIVE'
+        AND c."isActive"
+        AND EXISTS (
+          SELECT 1 FROM product_variants v
+          WHERE v."productId" = p.id AND v.status = 'ACTIVE'
+            AND (v."stockQuantity" IS NULL OR v."stockQuantity" > 0))
+      GROUP BY b."productId"
+      HAVING COUNT(DISTINCT o."customerPhone") >= ${minCustomers}
+      ORDER BY COUNT(DISTINCT o."customerPhone") DESC,
+               COUNT(DISTINCT o.id) DESC, b."productId"
+      LIMIT ${limit}`);
+    return rows.map((r) => r.id);
+  }
+
   idsBySlugs(slugs: string[]) {
     return this.prisma.product.findMany({
       where: { slug: { in: slugs }, status: ProductStatus.ACTIVE },
@@ -411,6 +449,19 @@ export class ProductRepository {
     return { descriptive, axes };
   }
 
+  /** Per attribute, how many of these products declare any value for it (D-102). */
+  declaredCounts(productIds: string[]) {
+    if (!productIds.length)
+      return Promise.resolve([] as { attributeId: string; n: number }[]);
+    return this.prisma.$queryRaw<{ attributeId: string; n: number }[]>(
+      Prisma.sql`
+        SELECT "attributeId", COUNT(DISTINCT "productId")::int AS n
+        FROM product_attribute_values
+        WHERE "productId" = ANY(${productIds}::text[])
+        GROUP BY 1`,
+    );
+  }
+
   filterableAttributes(typeIds?: string[]) {
     return this.prisma.productTypeAttribute.findMany({
       where: {
@@ -476,19 +527,29 @@ export class ProductRepository {
       this.prisma.product.findMany({
         where: {
           status: ProductStatus.ACTIVE,
+          noindex: false,
           variants: { some: { status: ProductStatus.ACTIVE } },
         },
-        select: { slug: true, updatedAt: true },
+        select: {
+          slug: true,
+          updatedAt: true,
+          categoryId: true,
+          images: {
+            select: { url: true },
+            orderBy: { sortOrder: 'asc' },
+            take: 10,
+          },
+        },
         orderBy: { updatedAt: 'desc' },
         take: 45_000,
       }),
       this.prisma.category.findMany({
         where: { isActive: true },
-        select: { slug: true, updatedAt: true },
+        select: { id: true, slug: true, updatedAt: true },
         take: 2_000,
       }),
       this.prisma.collection.findMany({
-        where: { isActive: true },
+        where: { isActive: true, noindex: false },
         select: {
           slug: true,
           updatedAt: true,
@@ -500,6 +561,34 @@ export class ProductRepository {
       }),
     ]);
     return { products, categories, collections };
+  }
+
+  /**
+   * Every published product with its live variants and photos, for the
+   * shopping feeds (Google Merchant Center, Meta catalogue). Capped well
+   * above a confectionery catalogue; Google takes one file up to 4 GB.
+   */
+  feed() {
+    return this.prisma.product.findMany({
+      where: {
+        status: ProductStatus.ACTIVE,
+        // Kept out of search engines means out of shopping search too (D-84).
+        noindex: false,
+        variants: { some: { status: ProductStatus.ACTIVE } },
+      },
+      include: {
+        translations: true,
+        category: { include: { translations: true } },
+        variants: {
+          where: { status: ProductStatus.ACTIVE },
+          orderBy: { sortOrder: 'asc' },
+          include: { options: { include: { option: true } } },
+        },
+        images: { orderBy: { sortOrder: 'asc' } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 10_000,
+    });
   }
 
   async zeroResults(since: Date, limit: number) {

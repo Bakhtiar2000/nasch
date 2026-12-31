@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { AuthGuard } from 'src/guard/auth.guard';
+import { BotCheckGuard } from 'src/main/bot-check/bot-check.guard';
 import {
   authBeforePermissions,
   permissionsOn,
@@ -78,6 +79,7 @@ const PUBLIC = new Set([
   'ConsentController.confirm',
   'ConsentController.unsubscribe',
   'AnalyticsController.events',
+  'AnalyticsController.vitals',
   'CategoryController.list',
   'CategoryController.tree',
   'CategoryController.bySlug',
@@ -86,8 +88,14 @@ const PUBLIC = new Set([
   'ProductController.list',
   'ProductController.facets',
   'ProductController.sitemap',
+  'ProductController.feed',
+  'PublicShippingController.summary',
   'ProductController.recent',
   'ReviewController.list',
+  'QuestionController.list',
+  'BotCheckController.config',
+  'DeliveryPromiseController.forProduct',
+  'ProductController.together',
   'ProductController.detail',
   'ProductController.suggest',
   'ProductController.popular',
@@ -147,9 +155,11 @@ describe('route permissions', () => {
     for (const l of PUBLIC) {
       const r = labels.get(l);
       if (!r) throw new Error(`${l} no longer exists`);
+      // A bot check (D-93) keeps a route public: it asks for no session.
+      const guards = routeGuards(r.controller, r.handler);
       expect(
-        routeGuards(r.controller, r.handler).some((g) => g === AuthGuard) ||
-          routeGuards(r.controller, r.handler).length === 0,
+        guards.some((g) => g === AuthGuard) ||
+          guards.every((g) => g === BotCheckGuard),
       ).toBe(true);
     }
   });

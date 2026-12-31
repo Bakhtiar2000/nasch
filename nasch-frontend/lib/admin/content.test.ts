@@ -72,6 +72,7 @@ describe("forms", () => {
     summaryEn: "",
     coverUrl: "",
     showInFooter: true,
+    noindex: false,
   };
 
   it("normalises the address and rejects odd ones", () => {

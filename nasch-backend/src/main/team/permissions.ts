@@ -183,8 +183,9 @@ export const PERMISSION_CATALOGUE: readonly PermissionInfo[] = [
   {
     key: 'reviews.moderate',
     group: 'Customers & CRM',
-    label: 'Moderate reviews',
-    description: 'Publish, reject and respond to reviews.',
+    label: 'Moderate reviews and questions',
+    description:
+      'Publish or reject reviews; answer, add or hide product questions.',
   },
   {
     key: 'crm.manage',

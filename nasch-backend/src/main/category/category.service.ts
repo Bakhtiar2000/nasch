@@ -65,6 +65,11 @@ export class CategoryService {
     return all.filter(ok);
   }
 
+  /** Ids of every category a shopper can reach, for the sitemap and product feeds. */
+  async reachableIds(): Promise<Set<string>> {
+    return new Set((await this.activeReachable()).map((c) => c.id));
+  }
+
   async bySlug(slug: string, locale: Locale) {
     const reachable = await this.activeReachable();
     const found = reachable.find((c) => c.slug === slug);

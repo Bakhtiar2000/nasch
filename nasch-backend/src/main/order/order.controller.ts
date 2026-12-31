@@ -21,6 +21,7 @@ import { resolveLocale } from 'src/common/translation';
 import { AuthGuard } from 'src/guard/auth.guard';
 import { OptionalAuthGuard } from 'src/guard/optional-auth.guard';
 import { Can } from 'src/guard/permission.guard';
+import { requestOrigin } from 'src/main/audit/audit.interceptor';
 import { cartToken } from 'src/main/cart/cart.controller';
 import sendResponse from 'src/utils/sendResponse';
 import {
@@ -35,10 +36,12 @@ import {
   OrderNoteDto,
   ReleaseHoldDto,
   QuoteDto,
+  StaffOrderDto,
   RecordCashDto,
   SaveQueueDto,
   TrackQueryDto,
 } from './order.dto';
+import { BOT_CHECK_HEADER } from 'src/main/bot-check/bot-check';
 import { OrderService } from './order.service';
 
 const ok = (
@@ -53,6 +56,7 @@ const actorOf = (req: Request) => ({
   userId: req.user?.id,
   cartToken: cartToken(req),
   locale: resolveLocale(req),
+  ip: req.ip ?? null,
 });
 
 @Controller()
@@ -75,6 +79,7 @@ export class OrderController {
   async place(
     @Body() dto: CheckoutDto,
     @Headers('idempotency-key') key: string | undefined,
+    @Headers(BOT_CHECK_HEADER) botToken: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ) {
@@ -83,7 +88,12 @@ export class OrderController {
         'An Idempotency-Key header (16–64 letters, digits, - or _) is required',
         HttpStatus.BAD_REQUEST,
       );
-    const { order, replayed } = await this.orders.place(dto, key, actorOf(req));
+    const { order, replayed } = await this.orders.place(
+      dto,
+      key,
+      actorOf(req),
+      botToken,
+    );
     ok(
       res,
       replayed ? 'Order already placed' : 'Order placed',
@@ -183,9 +193,18 @@ export class OrderController {
    * of the JSON envelope (D-33); errors still go through the global filter.
    */
   @Get('admin/orders/export')
-  @UseGuards(AuthGuard, Can('orders.view'))
-  async export(@Query() q: OrderExportQueryDto, @Res() res: Response) {
-    const { filename, csv, count } = await this.orders.exportCsv(q);
+  // Names, phones and addresses leave the console in bulk: the same right the
+  // customer export needs, not just seeing orders (SECURITY_REVIEW 2026-12-29).
+  @UseGuards(AuthGuard, Can('orders.view', 'customers.export'))
+  async export(
+    @Query() q: OrderExportQueryDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const { filename, csv, count } = await this.orders.exportCsv(
+      q,
+      requestOrigin(req),
+    );
     res
       .status(HttpStatus.OK)
       .setHeader('Content-Type', 'text/csv; charset=utf-8')
@@ -193,6 +212,33 @@ export class OrderController {
       .setHeader('Cache-Control', 'no-store')
       .setHeader('X-Row-Count', String(count))
       .send(csv);
+  }
+
+  /** An order staff take by phone or chat (M-66, D-97). */
+  @Post('admin/orders')
+  @UseGuards(AuthGuard, Can('orders.manage'))
+  async enter(
+    @Body() dto: StaffOrderDto,
+    @Headers('idempotency-key') key: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!key || !IDEMPOTENCY_KEY.test(key))
+      throw new HttpException(
+        'An Idempotency-Key header (16–64 letters, digits, - or _) is required',
+        HttpStatus.BAD_REQUEST,
+      );
+    const { order, replayed } = await this.orders.placeByStaff(
+      dto,
+      key,
+      req.user.id,
+    );
+    ok(
+      res,
+      replayed ? 'Order already placed' : 'Order placed',
+      { id: order.id, orderNumber: order.orderNumber },
+      replayed ? HttpStatus.OK : HttpStatus.CREATED,
+    );
   }
 
   @Post('admin/orders/bulk-status')

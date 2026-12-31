@@ -16,6 +16,7 @@ import {
 import type { Request, Response } from 'express';
 import { AuthGuard } from 'src/guard/auth.guard';
 import { Can } from 'src/guard/permission.guard';
+import { requestOrigin } from 'src/main/audit/audit.interceptor';
 import sendResponse, { type ResponseMeta } from 'src/utils/sendResponse';
 import { CreateTagDto, CustomerQueryDto } from './customer.dto';
 import { CustomerService } from './customer.service';
@@ -44,8 +45,12 @@ export class CustomerController {
   /** Personal data in a file: needs export rights as well. */
   @Get('customers/export')
   @UseGuards(AuthGuard, Can('customers.view', 'customers.export'))
-  async export(@Query() q: CustomerQueryDto, @Res() res: Response) {
-    const csv = await this.customers.exportCsv(q);
+  async export(
+    @Query() q: CustomerQueryDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const csv = await this.customers.exportCsv(q, requestOrigin(req));
     res
       .status(HttpStatus.OK)
       .setHeader('Content-Type', 'text/csv; charset=utf-8')

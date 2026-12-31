@@ -116,6 +116,44 @@ describe('retention sweeps (e2e)', () => {
     }
   });
 
+  it('deletes page-speed samples after 90 days (D-86)', async () => {
+    const now = new Date('2031-06-01T00:00:00Z');
+    const at = (days: number) => new Date(now.getTime() - days * 86_400_000);
+    const old = await prisma.webVital.create({
+      data: {
+        metric: 'LCP',
+        value: 1,
+        rating: 'GOOD',
+        route: '/',
+        device: 'MOBILE',
+        createdAt: at(91),
+      },
+    });
+    const kept = await prisma.webVital.create({
+      data: {
+        metric: 'LCP',
+        value: 1,
+        rating: 'GOOD',
+        route: '/',
+        device: 'MOBILE',
+        createdAt: at(89),
+      },
+    });
+    try {
+      await ctx.app.get(AnalyticsRetentionScheduler).tick(now);
+      expect(
+        await prisma.webVital.findUnique({ where: { id: old.id } }),
+      ).toBeNull();
+      expect(
+        await prisma.webVital.findUnique({ where: { id: kept.id } }),
+      ).not.toBeNull();
+    } finally {
+      await prisma.webVital.deleteMany({
+        where: { id: { in: [old.id, kept.id] } },
+      });
+    }
+  });
+
   it('deletes sent and failed messages after 90 days, never pending ones', async () => {
     const tag = randomBytes(6).toString('hex');
     const now = new Date();

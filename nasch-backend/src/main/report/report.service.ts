@@ -2,7 +2,14 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Prisma } from 'src/generated/prisma';
 import { toCsv } from 'src/utils/csv';
 import { money, subtract, sum, ZERO, type Money } from 'src/utils/money';
-import type { ReportQueryDto, ReportType } from './report.dto';
+import { DELIVERY_DEFINITIONS, rollUp } from './delivery-outcomes';
+import type {
+  ReportQueryDto,
+  ReportType,
+  WebVitalsQueryDto,
+} from './report.dto';
+import type { WebVitalMetric } from 'src/generated/prisma';
+import { rate as rateVital, THRESHOLDS } from 'src/main/analytics/web-vitals';
 import {
   DEFINITIONS,
   rate,
@@ -13,11 +20,14 @@ import {
   ReportRepository,
   UNKNOWN,
   type ReportFilter,
+  type VitalRow,
 } from './report.repository';
 import { dhakaDayStart } from 'src/common/dhaka-time';
 import { rawKeptFrom } from 'src/main/analytics/analytics-retention';
 
 const TOP = 10;
+/** Fewer samples than this and a percentile says little; the page says so. */
+export const VITALS_MIN_SAMPLES = 20;
 const EXPORT_ROWS = 500;
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
@@ -234,5 +244,61 @@ export class ReportService {
         fixed(m(s.received)),
       ]),
     );
+  }
+
+  /** Delivery outcomes of the orders that left in the period (M-62, D-95). */
+  async delivery(q: ReportQueryDto) {
+    const r = this.range(q);
+    const rows = await this.repo.deliveryOutcomes(
+      r.start,
+      r.end,
+      this.filter(q),
+    );
+    return {
+      from: r.from,
+      to: r.to,
+      definitions: DELIVERY_DEFINITIONS,
+      ...rollUp(rows.map((x) => ({ ...x, orders: Number(x.orders) }))),
+    };
+  }
+
+  /** Real-visitor page speed (D-86), whole shop and per kind of page. */
+  async webVitals(q: WebVitalsQueryDto, now = new Date()) {
+    const days = q.days ?? 28;
+    const since = new Date(now.getTime() - days * 86_400_000);
+    const [overall, routes] = await Promise.all([
+      this.repo.webVitals(since, q.device, false),
+      this.repo.webVitals(since, q.device, true),
+    ]);
+    const shape = (r: VitalRow) => ({
+      samples: r.samples,
+      p75:
+        r.metric === 'CLS'
+          ? Math.round(r.p75 * 1000) / 1000
+          : Math.round(r.p75),
+      rating: rateVital(r.metric as WebVitalMetric, r.p75),
+      good: Math.round(r.good * 1000) / 1000,
+      poor: Math.round(r.poor * 1000) / 1000,
+    });
+    const byRoute = new Map<string, Record<string, ReturnType<typeof shape>>>();
+    for (const r of routes)
+      byRoute.set(r.route, {
+        ...(byRoute.get(r.route) ?? {}),
+        [r.metric]: shape(r),
+      });
+    return {
+      days,
+      device: q.device ?? null,
+      minSamples: VITALS_MIN_SAMPLES,
+      thresholds: THRESHOLDS,
+      overall: Object.fromEntries(overall.map((r) => [r.metric, shape(r)])),
+      routes: [...byRoute.entries()]
+        .map(([route, metrics]) => ({
+          route,
+          samples: Math.max(...Object.values(metrics).map((m) => m.samples)),
+          metrics,
+        }))
+        .sort((a, b) => b.samples - a.samples),
+    };
   }
 }

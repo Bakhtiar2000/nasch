@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { getSitemapFeed } from "@/lib/catalogue/server";
 import { getContentSitemap } from "@/lib/content/server";
-import { absolute } from "@/lib/seo";
+import { absolute, absoluteUrl } from "@/lib/seo";
 import { siteConfig } from "@/site.config";
 
 type Entry = MetadataRoute.Sitemap[number];
@@ -12,10 +12,13 @@ const entry = (
   path: string,
   lastModified?: string,
   priority?: number,
+  images?: string[],
 ): Entry => ({
   url: absolute(path),
   ...(lastModified ? { lastModified } : {}),
   ...(priority ? { priority } : {}),
+  // Image sitemap: product photos found through their page.
+  ...(images?.length ? { images: images.map(absoluteUrl) } : {}),
 });
 
 /**
@@ -48,6 +51,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...feed.collections.map((c) =>
       entry(`/collection/${c.slug}`, c.updatedAt, 0.6),
     ),
-    ...feed.products.map((p) => entry(`/product/${p.slug}`, p.updatedAt, 0.7)),
+    ...feed.products.map((p) =>
+      entry(`/product/${p.slug}`, p.updatedAt, 0.7, p.images),
+    ),
   ];
 }

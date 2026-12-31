@@ -5,6 +5,7 @@ import {
   bearer,
   createE2eApp,
   freshPhone,
+  ownerToken,
   type E2eContext,
 } from './e2e-app';
 
@@ -30,6 +31,127 @@ describe('first-party analytics and attribution (e2e)', () => {
 
   afterAll(async () => {
     await ctx.app.close();
+  });
+
+  describe('real-visitor page speed (D-86)', () => {
+    const vitals = (body: object, ua = BROWSER, status = 202) =>
+      api()
+        .post(`${API}/vitals`)
+        .set('User-Agent', ua)
+        .send(body)
+        .expect(status);
+
+    beforeAll(async () => {
+      await prisma.webVital.deleteMany({});
+    });
+
+    it('stores anonymous samples, rated by the server, routes from a fixed list', async () => {
+      const r = await vitals({
+        samples: [
+          {
+            name: 'LCP',
+            value: 2100,
+            route: '/product/[slug]',
+            device: 'MOBILE',
+          },
+          {
+            name: 'LCP',
+            value: 5200,
+            route: '/product/[slug]',
+            device: 'MOBILE',
+          },
+          { name: 'CLS', value: 0.02, route: '/', device: 'DESKTOP' },
+          // An address instead of a pattern is not kept as one.
+          {
+            name: 'INP',
+            value: 120,
+            route: '/order/NA-1001',
+            device: 'MOBILE',
+          },
+          // Impossible values are dropped.
+          { name: 'LCP', value: -5, route: '/', device: 'MOBILE' },
+        ],
+      });
+      expect(data(r)).toEqual({ accepted: 4 });
+      const rows = await prisma.webVital.findMany({
+        orderBy: { value: 'asc' },
+      });
+      expect(rows.map((v) => [v.metric, v.rating, v.route])).toEqual([
+        ['CLS', 'GOOD', '/'],
+        ['INP', 'GOOD', 'other'],
+        ['LCP', 'GOOD', '/product/[slug]'],
+        ['LCP', 'POOR', '/product/[slug]'],
+      ]);
+      // No identity of any kind on a sample.
+      expect(Object.keys(rows[0]).sort()).toEqual(
+        [
+          'createdAt',
+          'device',
+          'id',
+          'metric',
+          'rating',
+          'route',
+          'value',
+        ].sort(),
+      );
+    });
+
+    it('ignores robots and refuses a browser-sent rating or an unknown measure', async () => {
+      const r = await vitals(
+        {
+          samples: [{ name: 'LCP', value: 1000, route: '/', device: 'MOBILE' }],
+        },
+        'Googlebot/2.1 (+http://www.google.com/bot.html)',
+      );
+      expect(data(r)).toEqual({ accepted: 0 });
+      await vitals(
+        {
+          samples: [
+            {
+              name: 'LCP',
+              value: 1000,
+              route: '/',
+              device: 'MOBILE',
+              rating: 'good',
+            },
+          ],
+        },
+        BROWSER,
+        400,
+      );
+      await vitals(
+        { samples: [{ name: 'FID', value: 10, route: '/', device: 'MOBILE' }] },
+        BROWSER,
+        400,
+      );
+    });
+
+    it('reports the 75th percentile per measure and page kind, for staff only', async () => {
+      await api().get(`${API}/admin/reports/web-vitals`).expect(401);
+      const owner = await ownerToken(ctx);
+      const rep = data(
+        await api()
+          .get(`${API}/admin/reports/web-vitals?days=7&device=MOBILE`)
+          .set(bearer(owner))
+          .expect(200),
+      );
+      expect(rep).toMatchObject({ days: 7, device: 'MOBILE', minSamples: 20 });
+      // Two LCP samples on mobile: 2100 and 5200 → p75 = 4425, poor.
+      expect(rep.overall.LCP).toEqual({
+        samples: 2,
+        p75: 4425,
+        rating: 'POOR',
+        good: 0.5,
+        poor: 0.5,
+      });
+      expect(rep.overall.CLS).toBeUndefined(); // desktop only
+      expect(rep.routes[0].route).toBe('/product/[slug]');
+      expect(rep.routes[0].metrics.LCP.samples).toBe(2);
+      await api()
+        .get(`${API}/admin/reports/web-vitals?days=3`)
+        .set(bearer(owner))
+        .expect(400);
+    });
   });
 
   it('stores browser events anonymously, and only behaviour', async () => {

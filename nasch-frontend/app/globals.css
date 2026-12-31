@@ -467,6 +467,12 @@ body {
     transform: none;
   }
 }
+@keyframes mascot-leave {
+  to {
+    opacity: 0;
+    transform: translateY(40%) scale(0.85);
+  }
+}
 @keyframes mascot-peek {
   0%,
   12%,
@@ -642,6 +648,12 @@ body {
   }
   .mascot-enter {
     animation: mascot-enter 0.9s var(--ease-soft) 0.4s both;
+  }
+  .mascot-arrive {
+    animation: mascot-enter 0.6s var(--ease-soft) both;
+  }
+  .mascot-leave {
+    animation: mascot-leave 0.7s var(--ease-soft) both;
   }
   .mascot-peek {
     animation: mascot-peek 9s var(--ease-soft) 1s infinite both;

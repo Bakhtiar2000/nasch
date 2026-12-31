@@ -36,6 +36,7 @@ export const emptyProduct = (): ProductForm => ({
   trackBatches: false,
   isFeatured: false,
   badges: [],
+  noindex: false,
   translations: { en: emptyT() },
   variants: [emptyVariant(true)],
   images: [],
@@ -73,6 +74,7 @@ export function fromServer(p: Rec): ProductForm {
     trackBatches: !!p.trackBatches,
     isFeatured: !!p.isFeatured,
     badges: orderBadges(p.badges),
+    noindex: !!p.noindex,
     translations: { en: tr() },
     variants: (p.variants as Rec[]).map((v) => ({
       id: v.id,
@@ -148,6 +150,7 @@ export function toPayload(
     shelfLifeDays: blank(f.shelfLifeDays) ? null : Number(f.shelfLifeDays),
     isFeatured: f.isFeatured,
     badges: orderBadges(f.badges),
+    noindex: f.noindex,
     trackBatches: f.fulfilmentMode === "STOCKED" && f.trackBatches,
     translations,
     variants: f.variants.map((v) => ({

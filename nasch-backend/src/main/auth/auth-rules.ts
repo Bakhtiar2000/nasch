@@ -11,9 +11,58 @@ export const OTP_MAX_PER_WINDOW = 3;
 export const OTP_WINDOW_MS = 10 * 60_000;
 export const OTP_RESEND_COOLDOWN_MS = 30_000;
 
-/** Failed sign-ins for one identifier within the window before it is locked out. */
+/**
+ * Failed sign-ins within the window before an identifier is locked out **for
+ * the connection they came from**. Counting per identifier alone let anyone
+ * lock a known staff email out with eight wrong passwords (SECURITY_REVIEW
+ * 2026-12-29); the owner's own connection keeps working.
+ */
 export const LOGIN_FAILURE_LIMIT = 8;
+/**
+ * Failed sign-ins for one identifier from every connection together: the
+ * bound on a guesser spreading over many addresses. Each connection gives at
+ * most `LOGIN_FAILURE_LIMIT`, so locking someone out this way takes several.
+ */
+export const LOGIN_FAILURE_LIMIT_ANY_IP = 40;
 export const LOGIN_FAILURE_WINDOW_MS = 15 * 60_000;
+
+/** The window of the per-connection cap on texted codes. */
+export const TEXTED_CODE_DAY_MS = 24 * 60 * 60_000;
+
+/** Whether a connection's failures, or everyone's, have reached the lockout. */
+export function loginLocked(failures: { fromIp: number; total: number }) {
+  return (
+    failures.fromIp >= LOGIN_FAILURE_LIMIT ||
+    failures.total >= LOGIN_FAILURE_LIMIT_ANY_IP
+  );
+}
+
+// ---- two-factor recovery codes (D-98) ----------------------------------------
+
+export const RECOVERY_CODE_COUNT = 10;
+/** No 0/O, 1/I/L: a code is read off paper. 31 symbols. */
+const RECOVERY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const RECOVERY_LENGTH = 16; // ~79 bits: too many to guess, so SHA-256 at rest is enough
+
+/** `XXXX-XXXX-XXXX-XXXX`, from the CSPRNG. */
+export function generateRecoveryCode() {
+  let raw = '';
+  for (let i = 0; i < RECOVERY_LENGTH; i++)
+    raw += RECOVERY_ALPHABET[randomInt(0, RECOVERY_ALPHABET.length)];
+  return raw.match(/.{4}/g)!.join('-');
+}
+
+/** What was typed, upper-cased without spaces or dashes; null when it cannot be a code. */
+export function normaliseRecoveryCode(typed: string): string | null {
+  const raw = typed.replace(/[\s-]/g, '').toUpperCase();
+  if (raw.length !== RECOVERY_LENGTH) return null;
+  for (const ch of raw) if (!RECOVERY_ALPHABET.includes(ch)) return null;
+  return raw;
+}
+
+/** The stored form of a recovery code (normalised first, so dashes do not matter). */
+export const hashRecoveryCode = (normalised: string) =>
+  createHash('sha256').update(`recovery:${normalised}`).digest('hex');
 
 export const REFRESH_ROTATION_GRACE_MS = 30_000;
 

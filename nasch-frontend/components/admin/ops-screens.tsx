@@ -193,7 +193,11 @@ export function CouponManager() {
               onChange={(e) => setD({ ...d, usageLimit: e.target.value })}
             />
           </Field>
-          <Field id="cpc" label="Uses per customer">
+          <Field
+            id="cpc"
+            label="Uses per customer"
+            hint="The same account, phone, delivery address or browser counts as one customer."
+          >
             <Input
               id="cpc"
               inputMode="numeric"

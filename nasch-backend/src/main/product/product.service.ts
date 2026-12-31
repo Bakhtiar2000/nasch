@@ -14,6 +14,7 @@ import {
 } from 'src/generated/prisma';
 import { isLive } from 'src/main/collection/collection.service';
 import { slugify, uniqueSlug } from 'src/common/slug';
+import { ContentService } from 'src/main/content/content.service';
 import { pickTranslation } from 'src/common/translation';
 import { AuditService } from 'src/main/audit/audit.service';
 import { CategoryService } from 'src/main/category/category.service';
@@ -37,6 +38,21 @@ import {
   type ProductCard,
   type ProductDetail,
 } from './product.repository';
+import {
+  EXCLUDE_PREFIX,
+  FREE_FROM_ATTRIBUTES,
+  NONE_OPTION,
+  freeFromCount,
+  freeFromWhere,
+} from './free-from';
+import {
+  MIN_CUSTOMERS,
+  TOGETHER_CACHE_MAX,
+  TOGETHER_CACHE_MS,
+  TOGETHER_LIMIT,
+  TOGETHER_WINDOW_DAYS,
+  TtlCache,
+} from './bought-together';
 
 const inStock = (v: { stockQuantity: number | null }) =>
   v.stockQuantity === null || v.stockQuantity > 0;
@@ -58,6 +74,7 @@ export class ProductService {
     private readonly categories: CategoryService,
     private readonly pricing: PricingService,
     private readonly audit: AuditService,
+    private readonly content: ContentService,
   ) {}
 
   // =====================================================================
@@ -77,6 +94,8 @@ export class ProductService {
         isMulti: a.attribute.isMulti,
         isRequired: a.isRequired,
         optionIds: new Set(a.attribute.options.map((o) => o.id)),
+        noneOptionId: a.attribute.options.find((o) => o.value === NONE_OPTION)
+          ?.id,
       })),
     };
   }
@@ -164,6 +183,7 @@ export class ProductService {
         isFeatured: dto.isFeatured ?? false,
         badges: [...new Set(dto.badges ?? [])],
         publishedAt,
+        noindex: dto.noindex ?? false,
       },
       dto.translations.map((t) => ({
         locale: t.locale,
@@ -195,6 +215,14 @@ export class ProductService {
       dto.images,
       await this.valueRows(dto),
     );
+
+    // A product that has been on sale keeps its old address working (D-84).
+    if (existing && existing.slug !== slug && existing.publishedAt)
+      await this.content.followRename(
+        `/product/${existing.slug}`,
+        `/product/${slug}`,
+        user.id,
+      );
 
     await this.audit.record({
       entityType: 'Product',
@@ -246,6 +274,7 @@ export class ProductService {
       isFeatured: p.isFeatured,
       badges: p.badges,
       publishedAt: p.publishedAt,
+      noindex: p.noindex,
       translations: p.translations,
       variants: p.variants.map((v) => ({
         ...v,
@@ -425,6 +454,28 @@ export class ProductService {
     );
   }
 
+  private readonly together = new TtlCache<string[]>(
+    TOGETHER_CACHE_MS,
+    TOGETHER_CACHE_MAX,
+  );
+
+  /** "Often bought together" for a product page (M-72, D-104); empty when there is too little to say. */
+  async boughtTogether(slug: string, locale: Locale, now = new Date()) {
+    const [found] = await this.repo.idsBySlugs([slug.toLowerCase()]);
+    if (!found) throw new NotFoundException('Product not found');
+    let ids = this.together.get(found.id);
+    if (!ids) {
+      ids = await this.repo.boughtTogether(
+        found.id,
+        new Date(now.getTime() - TOGETHER_WINDOW_DAYS * 86_400_000),
+        MIN_CUSTOMERS,
+        TOGETHER_LIMIT,
+      );
+      this.together.set(found.id, ids);
+    }
+    return this.cardsFor(ids, locale);
+  }
+
   /** Recently viewed: the browser keeps the slugs, prices always come from here. */
   async cardsBySlugs(raw: string, locale: Locale) {
     const slugs = [
@@ -496,13 +547,27 @@ export class ProductService {
 
     const keys = Object.keys(filters);
     if (keys.length) {
+      const bare = (k: string) =>
+        k.startsWith(EXCLUDE_PREFIX) ? k.slice(EXCLUDE_PREFIX.length) : k;
       const known = new Map(
-        (await this.repo.attributesByKeys(keys)).map((a) => [a.key, a.role]),
+        (await this.repo.attributesByKeys([...new Set(keys.map(bare))])).map(
+          (a) => [a.key, a.role],
+        ),
       );
-      for (const key of keys) {
+      for (const raw of keys) {
+        const key = bare(raw);
         const role = known.get(key);
         if (!role) continue; // an unknown filter narrows nothing, it is ignored
-        const values = filters[key];
+        const values = filters[raw];
+        if (raw !== key) {
+          // "Free from" (D-102): only for allergen-like descriptive attributes.
+          if (
+            role === AttributeRole.DESCRIPTIVE &&
+            FREE_FROM_ATTRIBUTES.has(key)
+          )
+            and.push(...freeFromWhere(key, values));
+          continue;
+        }
         if (role === AttributeRole.VARIANT_AXIS)
           and.push({
             variants: {
@@ -662,6 +727,7 @@ export class ProductService {
       storageInstructions: t?.storageInstructions ?? null,
       shelfLifeDays: p.shelfLifeDays,
       leadTimeHours: p.leadTimeHours,
+      noindex: p.noindex,
       rating: {
         average: p.ratingAverage?.toFixed(2) ?? null,
         count: p.ratingCount,
@@ -725,11 +791,13 @@ export class ProductService {
     }
     const ids = await this.repo.matchingIds(where);
     if (!ids.length) return { total: 0, price: null, attributes: [] };
-    const [counts, range, typeIds] = await Promise.all([
+    const [counts, range, typeIds, declaredRows] = await Promise.all([
       this.repo.facetCounts(ids),
       this.repo.priceRange(ids),
       this.repo.typesOf(ids),
+      this.repo.declaredCounts(ids),
     ]);
+    const declared = new Map(declaredRows.map((d) => [d.attributeId, d.n]));
     const filterable = await this.repo.filterableAttributes(typeIds);
     const n = new Map(
       [...counts.descriptive, ...counts.axes].map((c) => [
@@ -742,17 +810,27 @@ export class ProductService {
       if (seen.has(f.attributeId) || f.attribute.kind !== AttributeKind.SELECT)
         return [];
       seen.add(f.attributeId);
+      // "Free from" (D-102): each option counts what is left without it.
+      const exclude = FREE_FROM_ATTRIBUTES.has(f.attribute.key);
+      const has = declared.get(f.attributeId) ?? 0;
       const options = f.attribute.options
-        .map((o) => ({
-          value: o.value,
-          label: locale === Locale.bn && o.labelBn ? o.labelBn : o.label,
-          count: n.get(`${f.attributeId}:${o.id}`) ?? 0,
-        }))
-        .filter((o) => o.count > 0); // only options in use
+        .filter((o) => !exclude || o.value !== NONE_OPTION)
+        .map((o) => {
+          const containing = n.get(`${f.attributeId}:${o.id}`) ?? 0;
+          return {
+            value: o.value,
+            label: locale === Locale.bn && o.labelBn ? o.labelBn : o.label,
+            count: exclude ? freeFromCount(has, containing) : containing,
+            inUse: containing > 0,
+          };
+        })
+        .filter((o) => o.inUse) // only options in use
+        .map(({ inUse: _inUse, ...o }) => o);
       return options.length
         ? [
             {
               key: f.attribute.key,
+              mode: exclude ? ('exclude' as const) : ('include' as const),
               name:
                 locale === Locale.bn && f.attribute.nameBn
                   ? f.attribute.nameBn
@@ -796,15 +874,81 @@ export class ProductService {
     );
   }
 
-  /** Published products, active categories and live collections. */
+  /**
+   * Published products, reachable categories and live collections. A product
+   * or category under a hidden category answers 404 on the storefront, so it
+   * is not listed either.
+   */
   async sitemap() {
-    const { products, categories, collections } = await this.repo.sitemap();
+    const [{ products, categories, collections }, reachable] =
+      await Promise.all([this.repo.sitemap(), this.categories.reachableIds()]);
+    const visible = (categoryId: string) => reachable.has(categoryId);
     return {
-      products,
-      categories,
+      products: products
+        .filter((p) => visible(p.categoryId))
+        .map((p) => ({
+          slug: p.slug,
+          updatedAt: p.updatedAt,
+          images: p.images.map((i) => i.url),
+        })),
+      categories: categories
+        .filter((c) => visible(c.id))
+        .map((c) => ({ slug: c.slug, updatedAt: c.updatedAt })),
       collections: collections
         .filter((c) => isLive(c))
         .map((c) => ({ slug: c.slug, updatedAt: c.updatedAt })),
+    };
+  }
+
+  /**
+   * The shopping feed (Google Merchant Center, Meta catalogue): one entry per
+   * live variant, priced now by `PricingService`, exactly as the product page
+   * shows it. Products under a hidden category are left out, like the sitemap.
+   */
+  async feed() {
+    const [rows, reachable] = await Promise.all([
+      this.repo.feed(),
+      this.categories.reachableIds(),
+    ]);
+    const now = new Date();
+    return {
+      generatedAt: now.toISOString(),
+      products: rows
+        .filter((p) => reachable.has(p.categoryId) && p.variants.length)
+        .map((p) => {
+          const t = pickTranslation(p.translations, Locale.en);
+          return {
+            id: p.id,
+            slug: p.slug,
+            name: t?.name ?? p.slug,
+            description: t?.description ?? t?.shortDescription ?? null,
+            category:
+              pickTranslation(p.category.translations, Locale.en)?.name ??
+              p.category.slug,
+            fulfilmentMode: p.fulfilmentMode,
+            shelfLifeDays: p.shelfLifeDays,
+            leadTimeHours: p.leadTimeHours,
+            updatedAt: p.updatedAt,
+            images: p.images.map((i) => ({
+              url: i.url,
+              variantId: i.variantId,
+            })),
+            variants: p.variants.map((v) => {
+              const priced = this.pricing.priceVariant(v, p.id, now);
+              return {
+                id: v.id,
+                sku: v.sku,
+                label: v.options.map((o) => o.option.label).join(' / '),
+                price: priced.price.toFixed(2),
+                compareAtPrice: priced.compareAtPrice?.toFixed(2) ?? null,
+                onSale: priced.onSale,
+                saleEndsAt: priced.campaign?.endsAt ?? null,
+                inStock: inStock(v),
+                weightGrams: v.weightGrams,
+              };
+            }),
+          };
+        }),
     };
   }
 

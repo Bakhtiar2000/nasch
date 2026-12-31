@@ -3,7 +3,7 @@ import { Prisma } from 'src/generated/prisma';
 import { money, type Money } from 'src/utils/money';
 import { SaveShippingRateDto } from './shipping.dto';
 import { ShippingRepository } from './shipping.repository';
-import { deliveryFee, pickRate } from './shipping-rules';
+import { deliveryFee, deliverySummary, pickRate } from './shipping-rules';
 
 export interface Quote {
   fee: Money;
@@ -52,6 +52,11 @@ export class ShippingService {
 
   list() {
     return this.repo.rates();
+  }
+
+  /** What delivery costs in general (public: search engines, shopping feeds). */
+  async summary() {
+    return deliverySummary(await this.repo.rates());
   }
 
   private data(dto: SaveShippingRateDto) {

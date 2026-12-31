@@ -7,6 +7,7 @@ import { cardImage } from 'src/main/product/product-rules';
 import { ZERO, lineTotal, sum, type Money } from 'src/utils/money';
 import {
   MAX_LINE_QUANTITY,
+  STAFF_MAX_LINE_QUANTITY,
   fitQuantity,
   maxFor,
   mergeQuantities,
@@ -98,14 +99,18 @@ export class CartService {
   }
 
   /** Price every line from the one pricing service; flag what cannot be bought. */
-  priceLines(items: CartItemRow[], locale: Locale): PricedLine[] {
+  priceLines(
+    items: Pick<CartItemRow, 'quantity' | 'variant'>[],
+    locale: Locale,
+    cap: number = MAX_LINE_QUANTITY,
+  ): PricedLine[] {
     return items.map((row) => {
       const v = row.variant;
       const p = v.product;
       const buyable = v.status === 'ACTIVE' && p.status === 'ACTIVE';
       const priced = this.pricing.priceVariant(v, p.id);
       const fit = buyable
-        ? fitQuantity(row.quantity, v.stockQuantity)
+        ? fitQuantity(row.quantity, v.stockQuantity, cap)
         : { quantity: 0, problem: 'UNAVAILABLE' as LineProblem };
       const quantity = fit.problem === 'REDUCED' ? fit.quantity : row.quantity;
       const label = v.options
@@ -225,6 +230,34 @@ export class CartService {
   }
 
   /** The caller's current basket rows, for checkout. */
+  /**
+   * Priced lines for items staff list on a phone or chat order (D-97): the
+   * same pricing and stock flags as a basket, repeated items added together.
+   */
+  async linesFor(
+    wanted: { variantId: string; quantity: number }[],
+    locale: Locale,
+  ): Promise<PricedLine[]> {
+    const qty = new Map<string, number>();
+    for (const w of wanted)
+      qty.set(w.variantId, (qty.get(w.variantId) ?? 0) + w.quantity);
+    const variants = await this.repo.variantsWithProduct([...qty.keys()]);
+    if (variants.length !== qty.size)
+      throw new HttpException(
+        'One of the items no longer exists. Search for it again.',
+        HttpStatus.BAD_REQUEST,
+      );
+    const byId = new Map(variants.map((v) => [v.id, v]));
+    return this.priceLines(
+      [...qty.entries()].map(([id, quantity]) => ({
+        variant: byId.get(id)!,
+        quantity,
+      })),
+      locale,
+      STAFF_MAX_LINE_QUANTITY,
+    );
+  }
+
   async currentItems(userId: string | undefined, token: string | undefined) {
     const { cart } = await this.resolve(userId, token, false);
     return { cart, items: cart ? await this.repo.items(cart.id) : [] };

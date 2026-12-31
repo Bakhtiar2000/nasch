@@ -15,13 +15,21 @@ import { track } from "@/lib/analytics/client";
 import { forwardPurchase } from "@/lib/analytics/vendors";
 import { checkoutKey, finishCheckout, rememberOrder } from "@/lib/cart/token";
 import {
+  EMPTY_GIFT,
+  GIFT_MESSAGE_MAX,
   checkoutSchema,
   toCheckoutBody,
   type CheckoutValues,
 } from "@/lib/checkout.schema";
 import { formatMoney } from "@/lib/format";
-import { apiMessage } from "@/lib/store/base-api";
+import {
+  REFERRAL_KEY,
+  forgetUsedReferral,
+  storedReferral,
+} from "@/lib/referral";
+import { apiMessage, apiStatus } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { useBotCheck } from "@/components/bot-check/use-bot-check";
 import {
   useCartQuery,
   useDistrictsQuery,
@@ -42,6 +50,11 @@ export function CheckoutForm() {
   const [quote, quoteState] = useQuoteMutation();
   const [place, placing] = usePlaceOrderMutation();
   const [formError, setFormError] = useState<string | null>(null);
+  // D-93: a guest checkout passes the bot check; a signed-in one does not need it.
+  const bot = useBotCheck({ enabled: status !== "loading" && !user });
+  // M-64 (D-96): a risky cash order asks for the code texted to its phone.
+  const [codeFor, setCodeFor] = useState<string | null>(null);
+  const [code, setCode] = useState("");
 
   const {
     register,
@@ -66,6 +79,7 @@ export function CheckoutForm() {
       couponCode: "",
       deliveryDate: "",
       notes: "",
+      ...EMPTY_GIFT,
     },
   });
 
@@ -82,9 +96,23 @@ export function CheckoutForm() {
       setValue("customerEmail", user.email);
   }, [user, getValues, setValue]);
 
+  // A code from a friend's referral link (D-105), unless one was typed.
+  useEffect(() => {
+    if (getValues("couponCode")) return;
+    let code: string | null = null;
+    try {
+      code = storedReferral(localStorage.getItem(REFERRAL_KEY), Date.now());
+    } catch {
+      return;
+    }
+    if (code) setValue("couponCode", code);
+  }, [getValues, setValue]);
+
   const divisionId = useWatch({ control, name: "divisionId" });
   const districtId = useWatch({ control, name: "districtId" });
   const thanaId = useWatch({ control, name: "thanaId" });
+  const isGift = useWatch({ control, name: "isGift" });
+  const giftMessage = useWatch({ control, name: "giftMessage" });
   const divisions = useDivisionsQuery();
   const districts = useDistrictsQuery(divisionId, { skip: !divisionId });
   const thanas = useThanasQuery(districtId, { skip: !districtId });
@@ -135,8 +163,19 @@ export function CheckoutForm() {
     return m ? ((t.errors as Record<string, string>)[m] ?? m) : undefined;
   };
 
-  const submit = handleSubmit(async (values) => {
+  const send = async (values: CheckoutValues, resend: boolean) => {
     setFormError(null);
+    // A code belongs to the number it was sent to.
+    const asked = codeFor !== null && codeFor === values.customerPhone;
+    const phoneCode = asked && !resend ? code.trim() : "";
+    if (asked && !resend && !/^\d{6}$/.test(phoneCode)) {
+      setFormError(t.checkout.phoneCodeNeeded);
+      return;
+    }
+    if (bot.blocker) {
+      setFormError(bot.blocker);
+      return;
+    }
     track("add_payment_info");
     const lines = (cart.data?.lines ?? []).map((l) => ({
       productId: l.productId,
@@ -144,10 +183,15 @@ export function CheckoutForm() {
     }));
     try {
       const order = await place({
-        body: toCheckoutBody(values),
+        body: {
+          ...toCheckoutBody(values),
+          ...(phoneCode ? { phoneCode } : {}),
+        },
         key: checkoutKey(),
+        botCheck: bot.token,
       }).unwrap();
       finishCheckout();
+      forgetUsedReferral(values.couponCode);
       // Consented third-party tags only; our own purchase event is the server's.
       forwardPurchase(order, lines);
       rememberOrder({
@@ -156,9 +200,16 @@ export function CheckoutForm() {
       });
       router.push(`/order/${order.orderNumber}`);
     } catch (e) {
+      if (apiStatus(e) === 428) {
+        setCodeFor(values.customerPhone);
+        setCode("");
+      }
       setFormError(apiMessage(e, t.errors.generic));
+      bot.reset();
     }
-  });
+  };
+  const submit = handleSubmit((v) => send(v, false));
+  const resendCode = handleSubmit((v) => send(v, true));
 
   return (
     <form
@@ -316,6 +367,74 @@ export function CheckoutForm() {
           </Field>
         </section>
 
+        <section className="space-y-4" aria-labelledby="gift">
+          <label className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              className="mt-1 size-4 accent-cocoa"
+              {...register("isGift")}
+            />
+            <span>
+              <span id="gift" className="text-lg font-medium">
+                {t.checkout.gift}
+              </span>
+              <span className="block text-sm text-cocoa/70">
+                {t.checkout.giftHint}
+              </span>
+            </span>
+          </label>
+          {isGift ? (
+            <div className="space-y-4 rounded-lg border border-biscuit bg-ivory p-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  id="recipientName"
+                  label={t.checkout.recipientName}
+                  error={err("recipientName")}
+                >
+                  <Input
+                    id="recipientName"
+                    {...register("recipientName")}
+                    aria-invalid={!!errors.recipientName}
+                  />
+                </Field>
+                <Field
+                  id="recipientPhone"
+                  label={t.checkout.recipientPhone}
+                  error={err("recipientPhone")}
+                >
+                  <Input
+                    id="recipientPhone"
+                    inputMode="tel"
+                    {...register("recipientPhone")}
+                    aria-invalid={!!errors.recipientPhone}
+                  />
+                </Field>
+              </div>
+              <Field
+                id="giftMessage"
+                label={t.checkout.giftMessage}
+                hint={`${giftMessage.length}/${GIFT_MESSAGE_MAX}`}
+                error={err("giftMessage")}
+              >
+                <Textarea
+                  id="giftMessage"
+                  rows={3}
+                  maxLength={GIFT_MESSAGE_MAX}
+                  {...register("giftMessage")}
+                />
+              </Field>
+              <Field
+                id="giftFrom"
+                label={t.checkout.giftFrom}
+                hint={t.checkout.giftFromHint}
+              >
+                <Input id="giftFrom" {...register("giftFrom")} />
+              </Field>
+              <p className="text-sm text-cocoa/80">{t.checkout.giftCod}</p>
+            </div>
+          ) : null}
+        </section>
+
         {q?.needsDeliveryDate ? (
           <section className="space-y-2" aria-labelledby="when">
             <h2 id="when" className="text-lg font-medium">
@@ -454,6 +573,34 @@ export function CheckoutForm() {
             {apiMessage(quoteState.error, t.checkout.unavailable)}
           </p>
         ) : null}
+        {codeFor ? (
+          <div className="space-y-2">
+            <Field
+              id="phoneCode"
+              label={t.checkout.phoneCode}
+              hint={t.checkout.phoneCodeHint.replace("{phone}", codeFor)}
+            >
+              <Input
+                id="phoneCode"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              />
+            </Field>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              disabled={placing.isLoading}
+              onClick={() => void resendCode()}
+            >
+              {t.checkout.resendCode}
+            </Button>
+          </div>
+        ) : null}
+        {bot.element}
         {formError ? (
           <p role="alert" className="text-sm text-burgundy">
             {formError}

@@ -1,5 +1,6 @@
 import { attributionForOrder, track } from "../analytics/client";
 import { baseApi, unwrap } from "./base-api";
+import { botCheckHeaders } from "../bot-check";
 import { clearCartToken, ensureCartToken, getCartToken } from "../cart/token";
 import type { Cart, OrderView, Place, Quote, ReturnView } from "../cart/types";
 
@@ -65,13 +66,13 @@ export const shopApi = baseApi.injectEndpoints({
     }),
     placeOrder: b.mutation<
       OrderView,
-      { body: Record<string, unknown>; key: string }
+      { body: Record<string, unknown>; key: string; botCheck?: string | null }
     >({
       // Where the customer came from goes with the order (M-42, D-23).
-      query: ({ body, key }) => ({
+      query: ({ body, key, botCheck }) => ({
         url: "/orders",
         method: "POST",
-        headers: { "idempotency-key": key },
+        headers: { "idempotency-key": key, ...botCheckHeaders(botCheck) },
         body: { ...body, attribution: attributionForOrder() },
       }),
       transformResponse: cast<OrderView>(),

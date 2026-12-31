@@ -82,6 +82,7 @@ describe('reviews (e2e)', () => {
       .set(bearer(token))
       .send({ variantId, quantity: 1 })
       .expect(201);
+    const orderPhone = freshPhone();
     const o = data(
       await api()
         .post(`${API}/orders`)
@@ -89,10 +90,10 @@ describe('reviews (e2e)', () => {
         .set('Idempotency-Key', hex(12))
         .send({
           customerName: 'Rafiq Islam',
-          customerPhone: '01712345678',
+          customerPhone: orderPhone,
           address: {
             recipientName: 'Rafiq',
-            phone: '01712345678',
+            phone: orderPhone,
             thanaId,
             line1: 'House 3, Road 9',
           },

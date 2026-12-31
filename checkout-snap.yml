@@ -1,0 +1,192 @@
+- generic [active] [ref=f26e1]:
+  - banner [ref=f26e2]:
+    - generic [ref=f26e3]:
+      - link [ref=f26e5] [cursor=pointer]:
+        - /url: /
+        - img "Nasch Chocolate" [ref=f26e6]
+      - navigation "Main" [ref=f26e8]:
+        - list [ref=f26e9]:
+          - listitem [ref=f26e10]:
+            - link "Shop" [ref=f26e11] [cursor=pointer]:
+              - /url: /shop
+          - listitem [ref=f26e13]:
+            - link "Collections" [ref=f26e14] [cursor=pointer]:
+              - /url: /collections
+          - listitem [ref=f26e16]:
+            - link "Journal" [ref=f26e17] [cursor=pointer]:
+              - /url: /blog
+          - listitem [ref=f26e19]:
+            - link "Custom orders" [ref=f26e20] [cursor=pointer]:
+              - /url: /custom-orders
+      - generic [ref=f26e22]:
+        - button "Search" [ref=f26e23]
+        - link "Sign in" [ref=f26e28] [cursor=pointer]:
+          - /url: /login
+        - button "1 item Basket" [ref=f26e30]:
+          - generic "1 item" [ref=f26e35]: "1"
+          - generic [ref=f26e36]: Basket
+    - button "Pull the rope for chocolate rain" [ref=f26e37]:
+      - generic: Pull me down for chocolate rain!
+  - main [ref=f26e49]:
+    - generic [ref=f26e51]:
+      - generic [ref=f26e53]:
+        - navigation "Breadcrumb" [ref=f26e54]:
+          - list [ref=f26e55]:
+            - listitem [ref=f26e56]:
+              - link "Home" [ref=f26e57] [cursor=pointer]:
+                - /url: /
+            - listitem [ref=f26e62]:
+              - link "Basket" [ref=f26e65] [cursor=pointer]:
+                - /url: /cart
+            - listitem [ref=f26e67]:
+              - generic [ref=f26e70]: Checkout
+        - heading "Checkout" [level=1] [ref=f26e72]
+      - button "Say hello to Chunk" [ref=f26e73] [cursor=pointer]
+    - generic [ref=f26e126]:
+      - generic [ref=f26e127]:
+        - paragraph [ref=f26e128]:
+          - text: Have an account?
+          - link "Sign in" [ref=f26e129] [cursor=pointer]:
+            - /url: /login?next=%2Fcheckout
+        - region "Contact" [ref=f26e130]:
+          - heading "Contact" [level=2] [ref=f26e131]
+          - generic [ref=f26e132]:
+            - generic [ref=f26e133]: Full name
+            - textbox "Full name" [ref=f26e134]
+          - generic [ref=f26e135]:
+            - generic [ref=f26e136]: Mobile number
+            - textbox "Mobile number" [ref=f26e137]
+            - paragraph [ref=f26e138]: We call or message this number about your delivery.
+          - generic [ref=f26e139]:
+            - generic [ref=f26e140]: Email (optional)
+            - textbox "Email (optional)" [ref=f26e141]
+        - region "Delivery address" [ref=f26e142]:
+          - heading "Delivery address" [level=2] [ref=f26e143]
+          - generic [ref=f26e144]:
+            - generic [ref=f26e145]:
+              - generic [ref=f26e146]: Division
+              - combobox "Division" [ref=f26e147]:
+                - option "Choose…" [selected]
+                - option "Barishal"
+                - option "Chattogram"
+                - option "Dhaka"
+                - option "Khulna"
+                - option "Mymensingh"
+                - option "Rajshahi"
+                - option "Rangpur"
+                - option "Sylhet"
+            - generic [ref=f26e148]:
+              - generic [ref=f26e149]: District
+              - combobox "District" [disabled] [ref=f26e150]:
+                - option "Choose…" [selected]
+            - generic [ref=f26e151]:
+              - generic [ref=f26e152]: Thana / Upazila
+              - combobox "Thana / Upazila" [disabled] [ref=f26e153]:
+                - option "Choose…" [selected]
+          - generic [ref=f26e154]:
+            - generic [ref=f26e155]: House, road, area
+            - textbox "House, road, area" [ref=f26e156]
+          - generic [ref=f26e157]:
+            - generic [ref=f26e158]:
+              - generic [ref=f26e159]: Area (optional)
+              - textbox "Area (optional)" [ref=f26e160]
+            - generic [ref=f26e161]:
+              - generic [ref=f26e162]: Landmark (optional)
+              - textbox "Landmark (optional)" [ref=f26e163]
+            - generic [ref=f26e164]:
+              - generic [ref=f26e165]: Postcode (optional)
+              - textbox "Postcode (optional)" [ref=f26e166]
+          - generic [ref=f26e167]:
+            - generic [ref=f26e168]: Note for us (optional)
+            - textbox "Note for us (optional)" [ref=f26e169]
+        - region "Payment" [ref=f26e170]:
+          - heading "Payment" [level=2] [ref=f26e171]
+          - generic [ref=f26e172]:
+            - radio "Cash on delivery Pay when your order arrives. Online payment is coming soon." [checked] [ref=f26e173]
+            - generic [ref=f26e174]:
+              - generic [ref=f26e175]: Cash on delivery
+              - text: Pay when your order arrives. Online payment is coming soon.
+      - complementary "Order summary" [ref=f26e176]:
+        - heading "Order summary" [level=2] [ref=f26e177]
+        - list [ref=f26e178]:
+          - listitem [ref=f26e179]:
+            - generic [ref=f26e181]:
+              - text: Velvet Dark my7mxt6db1
+              - generic [ref=f26e182]: · 80 g
+              - generic [ref=f26e183]: × 1
+            - generic [ref=f26e184]: ৳450
+        - generic [ref=f26e185]:
+          - generic [ref=f26e186]:
+            - generic [ref=f26e187]: Coupon code
+            - textbox "Coupon code" [ref=f26e188]
+          - button "Apply" [disabled]
+        - generic [ref=f26e189]:
+          - generic [ref=f26e190]:
+            - term [ref=f26e191]: Subtotal
+            - definition [ref=f26e192]: ৳450
+          - generic [ref=f26e193]:
+            - term [ref=f26e194]: Delivery
+            - definition [ref=f26e195]: —
+          - generic [ref=f26e196]:
+            - term [ref=f26e197]: Total
+            - definition [ref=f26e198]: —
+        - paragraph [ref=f26e199]: Choose your area to see the delivery charge.
+        - button "Place order" [disabled]
+  - contentinfo [ref=f26e200]:
+    - button "Say hello to Chunk" [ref=f26e202] [cursor=pointer]:
+      - generic: Come back soon!
+    - generic [ref=f26e238]:
+      - generic [ref=f26e239]:
+        - generic [ref=f26e240]:
+          - link [ref=f26e241] [cursor=pointer]:
+            - /url: /
+            - img "Nasch Chocolate" [ref=f26e242]
+          - paragraph [ref=f26e243]: A little bite of delight
+          - paragraph [ref=f26e244]: Fine chocolate, made in small batches and wrapped to be given.
+          - generic [ref=f26e245]:
+            - heading "Visit our shop" [level=2] [ref=f26e246]
+            - generic [ref=f26e247]: House 12, Road 5, Gulshan 2Dhaka 1212
+            - generic "Opening hours" [ref=f26e248]:
+              - generic [ref=f26e249]:
+                - term [ref=f26e250]: Saturday – Thursday
+                - definition [ref=f26e251]: 10:00–21:00
+              - generic [ref=f26e252]:
+                - term [ref=f26e253]: Friday
+                - definition [ref=f26e254]: 15:00–21:00
+            - link "Get directions" [ref=f26e255] [cursor=pointer]:
+              - /url: https://maps.google.com/?q=Gulshan+2
+        - navigation "Shop" [ref=f26e256]:
+          - heading "Shop" [level=2] [ref=f26e257]
+          - list [ref=f26e258]:
+            - listitem [ref=f26e259]:
+              - link "All products" [ref=f26e260] [cursor=pointer]:
+                - /url: /shop
+            - listitem [ref=f26e261]:
+              - link "Collections" [ref=f26e262] [cursor=pointer]:
+                - /url: /collections
+            - listitem [ref=f26e263]:
+              - link "Journal" [ref=f26e264] [cursor=pointer]:
+                - /url: /blog
+            - listitem [ref=f26e265]:
+              - link "Custom orders" [ref=f26e266] [cursor=pointer]:
+                - /url: /custom-orders
+        - navigation "Help" [ref=f26e267]:
+          - heading "Help" [level=2] [ref=f26e268]
+          - list [ref=f26e269]:
+            - listitem [ref=f26e270]:
+              - link "Track order" [ref=f26e271] [cursor=pointer]:
+                - /url: /track
+            - listitem [ref=f26e272]:
+              - link "Basket" [ref=f26e273] [cursor=pointer]:
+                - /url: /cart
+            - listitem [ref=f26e274]:
+              - link "My orders" [ref=f26e275] [cursor=pointer]:
+                - /url: /account/orders
+            - listitem [ref=f26e276]:
+              - link "Email and SMS preferences" [ref=f26e277] [cursor=pointer]:
+                - /url: /account/preferences
+      - paragraph [ref=f26e279]: © Nasch Chocolate · All rights reserved.
+  - generic [ref=f26e282]:
+    - generic [ref=f26e283]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f26e286]
+  - alert [ref=f26e290]

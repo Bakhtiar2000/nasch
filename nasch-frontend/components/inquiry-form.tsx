@@ -18,6 +18,7 @@ import {
 import { apiMessage } from "@/lib/store/base-api";
 import { useSendInquiryMutation } from "@/lib/store/engagement-api";
 import { t } from "@/lib/messages";
+import { useBotCheck } from "@/components/bot-check/use-bot-check";
 
 function Form({ topic }: { topic?: (typeof TOPICS)[number] }) {
   const q = t.inquiry;
@@ -25,6 +26,7 @@ function Form({ topic }: { topic?: (typeof TOPICS)[number] }) {
   const [send, state] = useSendInquiryMutation();
   const [done, setDone] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const bot = useBotCheck();
   const form = useForm<InquiryValues>({
     resolver: zodResolver(inquirySchema),
     defaultValues: {
@@ -48,13 +50,21 @@ function Form({ topic }: { topic?: (typeof TOPICS)[number] }) {
     err(k) ? `${k}-error` : undefined;
 
   const submit = form.handleSubmit(async (values) => {
+    if (bot.blocker) {
+      setProblem(bot.blocker);
+      return;
+    }
     setProblem(null);
     try {
-      const r = await send(toInquiryBody(values)).unwrap();
+      const r = await send({
+        ...toInquiryBody(values),
+        botCheck: bot.token,
+      }).unwrap();
       setDone(r.reference ? q.sent.replace("{ref}", r.reference) : q.sentNoRef);
       form.reset();
     } catch (e) {
       setProblem(apiMessage(e, t.errors.generic));
+      bot.reset();
     }
   });
 
@@ -167,6 +177,7 @@ function Form({ topic }: { topic?: (typeof TOPICS)[number] }) {
           {...form.register("website")}
         />
       </div>
+      {bot.element}
       {problem ? (
         <p role="alert" className="text-sm text-burgundy">
           {problem}

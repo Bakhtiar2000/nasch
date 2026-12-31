@@ -22,9 +22,11 @@ import {
   useHoldOrderMutation,
   useReleaseHoldMutation,
 } from "@/lib/store/ops-api";
+import { OrderBlockPanel } from "@/components/admin/blocklist-desk";
 import { StaffReturnForm } from "@/components/admin/returns-desk";
 import { MoreFilters, QueueBar } from "@/components/admin/order-filters";
 import { cleanFilter, type OrderFilter } from "@/lib/admin/order-filters";
+import { RISK_FILTERS, points, riskBadge } from "@/lib/admin/order-risk";
 import { methodLabel } from "@/lib/payment-labels";
 
 const STATUSES = [
@@ -66,6 +68,12 @@ const BULK_TARGETS = [
   "OUT_FOR_DELIVERY",
   "DELIVERED",
 ];
+
+/** "Risk 35" / "High risk 60" for a score worth a look (D-91); nothing otherwise. */
+function RiskBadge({ score }: { score?: number | null }) {
+  const b = riskBadge(score);
+  return b ? <Badge tone={b.tone}>{b.label}</Badge> : null;
+}
 
 function ExportOrders({ status }: { status: string }) {
   const [from, setFrom] = useState(dhakaToday);
@@ -162,7 +170,19 @@ export function OrderList() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-3xl font-semibold">Orders</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-semibold">Orders</h1>
+        <div className="flex items-center gap-4">
+          <Link href="/admin/blocklist" className="text-sm underline">
+            Blocked contacts
+          </Link>
+          {may ? (
+            <Button asChild size="sm">
+              <Link href="/admin/orders/new">New order</Link>
+            </Button>
+          ) : null}
+        </div>
+      </div>
       <QueueBar applied={filter} onPick={apply} mayManage={may} />
       <form
         className="flex flex-wrap gap-3"
@@ -200,6 +220,18 @@ export function OrderList() {
           />
           On hold only
         </label>
+        <Select
+          aria-label="Risk"
+          value={filter.risk ?? ""}
+          onChange={(e) => apply({ ...filter, risk: e.target.value })}
+          className="w-52"
+        >
+          {RISK_FILTERS.map((r) => (
+            <option key={r.value} value={r.value}>
+              {r.label}
+            </option>
+          ))}
+        </Select>
         <Button type="submit" variant="outline">
           Search
         </Button>
@@ -214,7 +246,10 @@ export function OrderList() {
         applied={filter}
         onApply={(more) => apply({ ...filter, ...more })}
       />
-      <ExportOrders status={filter.status ?? ""} />
+      {/* Personal data in bulk: the API wants the export right too. */}
+      {can(user, "customers.export") ? (
+        <ExportOrders status={filter.status ?? ""} />
+      ) : null}
       {may && picked.length > 0 ? (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-biscuit bg-ivory p-3 text-sm">
           <span>{picked.length} selected</span>
@@ -308,6 +343,7 @@ export function OrderList() {
                   <td className="space-x-1">
                     <Badge>{label(o.status)}</Badge>
                     {o.heldAt ? <Badge>On hold</Badge> : null}
+                    <RiskBadge score={o.riskScore} />
                   </td>
                   <td className="text-end">{formatMoney(o.total)}</td>
                 </tr>
@@ -390,6 +426,7 @@ export function OrderDetail({ id }: { id: string }) {
             Invoice &amp; packing slip
           </Link>
           {o.heldAt ? <Badge>On hold</Badge> : null}
+          <RiskBadge score={o.riskScore} />
           <Badge>{label(o.status)}</Badge>
         </div>
       </div>
@@ -424,6 +461,21 @@ export function OrderDetail({ id }: { id: string }) {
           ) : null}
           {o.notes ? (
             <p className="mt-1 text-cocoa/70">Note: {o.notes}</p>
+          ) : null}
+          {o.isGift ? (
+            <div className="mt-2 rounded border border-biscuit bg-cream p-2">
+              <p className="font-medium">
+                Gift for {o.shippingAddress.recipientName}, from{" "}
+                {o.giftFrom || o.customerName}
+              </p>
+              {o.giftMessage ? (
+                <p className="whitespace-pre-line text-cocoa/80">
+                  “{o.giftMessage}”
+                </p>
+              ) : (
+                <p className="text-cocoa/70">No card message.</p>
+              )}
+            </div>
           ) : null}
         </div>
       </div>
@@ -478,6 +530,38 @@ export function OrderDetail({ id }: { id: string }) {
           </tr>
         </tfoot>
       </table>
+
+      {o.riskReasons && o.riskReasons.length > 0 ? (
+        <section
+          className="space-y-2 rounded-lg border border-biscuit bg-ivory p-5"
+          aria-labelledby="risk"
+        >
+          <h2 id="risk" className="font-medium">
+            Risk score {o.riskScore}
+          </h2>
+          <ul className="space-y-1 text-sm">
+            {o.riskReasons.map((r) => (
+              <li key={r.text} className="flex gap-3">
+                <span
+                  className={`w-10 shrink-0 text-end tabular-nums ${
+                    r.points > 0 ? "text-burgundy" : "text-sage"
+                  }`}
+                >
+                  {points(r.points)}
+                </span>
+                <span>{r.text}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-cocoa/70">
+            From this phone&apos;s earlier orders and this order&apos;s details,
+            worked out when it was placed. A call settles it; the customer does
+            not see this.
+          </p>
+        </section>
+      ) : null}
+
+      <OrderBlockPanel order={o} mayManage={may} />
 
       {o.heldAt ? (
         <section

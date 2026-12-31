@@ -109,6 +109,12 @@ describe("toPayload", () => {
     );
     expect(toPayload(filled(), type, true).variants[0].costPrice).toBe("200");
   });
+  it("sends the hide-from-search-engines switch (D-84)", () => {
+    expect(toPayload(filled(), type, true).noindex).toBe(false);
+    const f = filled();
+    f.noindex = true;
+    expect(toPayload(f, type, true).noindex).toBe(true);
+  });
   it("sends no stock number for made-to-order", () => {
     const f = filled();
     f.fulfilmentMode = "MADE_TO_ORDER";

@@ -65,6 +65,52 @@ export interface Overview {
   definitions: Record<string, string>;
 }
 
+/** One measure's figures (D-86): 75th percentile and the share good / poor. */
+export interface VitalFigure {
+  samples: number;
+  p75: number;
+  rating: "GOOD" | "NEEDS_IMPROVEMENT" | "POOR";
+  good: number;
+  poor: number;
+}
+export type VitalName = "LCP" | "INP" | "CLS" | "FCP" | "TTFB";
+export interface WebVitalsReport {
+  days: 7 | 28 | 90;
+  device: "MOBILE" | "DESKTOP" | null;
+  minSamples: number;
+  thresholds: Record<VitalName, [number, number]>;
+  overall: Partial<Record<VitalName, VitalFigure>>;
+  routes: {
+    route: string;
+    samples: number;
+    metrics: Partial<Record<VitalName, VitalFigure>>;
+  }[];
+}
+
+/** Delivery outcomes (M-62, D-95): what left in the period and how it ended. */
+export interface OutcomeFigures {
+  dispatched: number;
+  delivered: number;
+  failed: number;
+  open: number;
+  failureRate: number | null;
+  failedValue: string;
+}
+export interface OutcomeGroup extends OutcomeFigures {
+  key: string;
+  label: string;
+}
+export interface DeliveryReport {
+  from: string;
+  to: string;
+  definitions: Record<string, string>;
+  totals: OutcomeFigures;
+  byDistrict: OutcomeGroup[];
+  byRisk: OutcomeGroup[];
+  byCustomer: OutcomeGroup[];
+  byPayment: OutcomeGroup[];
+}
+
 export const reportApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     reportOverview: b.query<Overview, ReportFilter>({
@@ -73,6 +119,20 @@ export const reportApi = baseApi.injectEndpoints({
         params: reportParams(f),
       }),
       transformResponse: unwrap as (r: unknown) => Overview,
+    }),
+    webVitals: b.query<
+      WebVitalsReport,
+      { days: 7 | 28 | 90; device: "" | "MOBILE" | "DESKTOP" }
+    >({
+      query: ({ days, device }) => ({
+        url: "/admin/reports/web-vitals",
+        params: { days, ...(device ? { device } : {}) },
+      }),
+      transformResponse: unwrap as (r: unknown) => WebVitalsReport,
+    }),
+    deliveryReport: b.query<DeliveryReport, { from: string; to: string }>({
+      query: (params) => ({ url: "/admin/reports/delivery", params }),
+      transformResponse: unwrap as (r: unknown) => DeliveryReport,
     }),
     reportCsv: b.mutation<
       string,
@@ -88,4 +148,9 @@ export const reportApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useReportOverviewQuery, useReportCsvMutation } = reportApi;
+export const {
+  useReportOverviewQuery,
+  useReportCsvMutation,
+  useWebVitalsQuery,
+  useDeliveryReportQuery,
+} = reportApi;

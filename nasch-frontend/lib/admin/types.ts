@@ -58,6 +58,8 @@ export interface AdminCollection {
   endsAt: string | null;
   sortOrder: number;
   isActive: boolean;
+  /** Kept out of search engines (D-84). */
+  noindex: boolean;
   live: boolean;
   translations: { locale: Locale2; name: string; description: string | null }[];
   productIds: string[];
@@ -111,6 +113,8 @@ export interface ProductForm {
   trackBatches: boolean;
   isFeatured: boolean;
   badges: ProductBadge[];
+  /** Kept out of search engines (D-84). */
+  noindex: boolean;
   /** English only (D-72). */
   translations: { en: ProductTranslationForm };
   variants: VariantForm[];

@@ -1,4 +1,5 @@
 import { baseApi, unwrap } from "./base-api";
+import { withoutBotCheck, type WithBotCheck } from "../bot-check";
 import type { ProductCard } from "../catalogue/types";
 
 const cast = <T>() => unwrap as (r: unknown) => T;
@@ -43,13 +44,24 @@ export const engagementApi = baseApi.injectEndpoints({
     }),
     sendInquiry: b.mutation<
       { received: boolean; reference?: string },
-      Record<string, unknown>
+      WithBotCheck<Record<string, unknown>>
     >({
-      query: (body) => ({ url: "/inquiries", method: "POST", body }),
+      query: (arg) => ({
+        url: "/inquiries",
+        method: "POST",
+        ...withoutBotCheck(arg),
+      }),
       transformResponse: cast<{ received: boolean; reference?: string }>(),
     }),
-    subscribe: b.mutation<unknown, { email: string; website?: string }>({
-      query: (body) => ({ url: "/newsletter/subscribe", method: "POST", body }),
+    subscribe: b.mutation<
+      unknown,
+      WithBotCheck<{ email: string; website?: string }>
+    >({
+      query: (arg) => ({
+        url: "/newsletter/subscribe",
+        method: "POST",
+        ...withoutBotCheck(arg),
+      }),
     }),
     confirmSubscription: b.mutation<unknown, string>({
       query: (token) => ({

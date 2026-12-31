@@ -1,5 +1,6 @@
 import { baseApi, unwrap } from "./base-api";
 import type { SessionUser } from "../permissions";
+import { withoutBotCheck, type WithBotCheck } from "../bot-check";
 import type {
   AcceptInviteInput,
   ForgotInput,
@@ -26,19 +27,73 @@ export const authApi = baseApi.injectEndpoints({
     }),
     register: b.mutation<
       AuthResult,
-      Omit<RegisterInput, "email"> & { email?: string }
+      WithBotCheck<Omit<RegisterInput, "email"> & { email?: string }>
     >({
-      query: (body) => ({ url: "/auth/register", method: "POST", body }),
+      query: (arg) => ({
+        url: "/auth/register",
+        method: "POST",
+        ...withoutBotCheck(arg),
+      }),
       transformResponse: unwrap as (r: unknown) => AuthResult,
     }),
     logout: b.mutation<void, void>({
       query: () => ({ url: "/auth/logout", method: "POST" }),
     }),
-    forgotPassword: b.mutation<void, ForgotInput>({
-      query: (body) => ({ url: "/auth/forgot-password", method: "POST", body }),
+    forgotPassword: b.mutation<void, WithBotCheck<ForgotInput>>({
+      query: (arg) => ({
+        url: "/auth/forgot-password",
+        method: "POST",
+        ...withoutBotCheck(arg),
+      }),
     }),
     resetPassword: b.mutation<void, ResetInput>({
       query: (body) => ({ url: "/auth/reset-password", method: "POST", body }),
+    }),
+    // Staff two-factor (TOTP). Begin returns the secret once; it is never
+    // stored by the browser, only shown until the code is confirmed.
+    beginTwoFactor: b.mutation<{ otpauthUrl: string; secret: string }, void>({
+      query: () => ({ url: "/auth/2fa/begin", method: "POST" }),
+      transformResponse: unwrap as (r: unknown) => {
+        otpauthUrl: string;
+        secret: string;
+      },
+    }),
+    /** Turns it on and returns the recovery codes, shown once (D-98). */
+    confirmTwoFactor: b.mutation<{ recoveryCodes: string[] }, { code: string }>(
+      {
+        query: (body) => ({ url: "/auth/2fa/confirm", method: "POST", body }),
+        transformResponse: unwrap as (r: unknown) => {
+          recoveryCodes: string[];
+        },
+        invalidatesTags: ["Me"],
+      },
+    ),
+    twoFactorStatus: b.query<
+      { enabled: boolean; recoveryCodesLeft: number },
+      void
+    >({
+      query: () => "/auth/2fa",
+      transformResponse: unwrap as (r: unknown) => {
+        enabled: boolean;
+        recoveryCodesLeft: number;
+      },
+      providesTags: ["Me"],
+    }),
+    regenerateRecoveryCodes: b.mutation<
+      { recoveryCodes: string[] },
+      { password: string; code: string }
+    >({
+      query: (body) => ({
+        url: "/auth/2fa/recovery-codes",
+        method: "POST",
+        body,
+      }),
+      transformResponse: unwrap as (r: unknown) => { recoveryCodes: string[] },
+      invalidatesTags: ["Me"],
+    }),
+    disableTwoFactor: b.mutation<void, { password: string; code: string }>({
+      query: (body) => ({ url: "/auth/2fa/disable", method: "POST", body }),
+      invalidatesTags: ["Me"],
     }),
     acceptInvite: b.mutation<
       void,
@@ -57,4 +112,9 @@ export const {
   useForgotPasswordMutation,
   useResetPasswordMutation,
   useAcceptInviteMutation,
+  useBeginTwoFactorMutation,
+  useConfirmTwoFactorMutation,
+  useDisableTwoFactorMutation,
+  useTwoFactorStatusQuery,
+  useRegenerateRecoveryCodesMutation,
 } = authApi;

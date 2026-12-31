@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
-import { ShippingController } from './shipping.controller';
+import {
+  PublicShippingController,
+  ShippingController,
+} from './shipping.controller';
 import { ShippingRepository } from './shipping.repository';
 import { ShippingService } from './shipping.service';
 
 @Module({
-  controllers: [ShippingController],
+  controllers: [PublicShippingController, ShippingController],
   providers: [ShippingService, ShippingRepository],
   exports: [ShippingService],
 })

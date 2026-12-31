@@ -17,6 +17,8 @@ export interface TypeShape {
     isMulti: boolean;
     isRequired: boolean;
     optionIds: Set<string>;
+    /** The "None of these" option, if the attribute has one (D-102). */
+    noneOptionId?: string;
   }[];
 }
 
@@ -153,6 +155,10 @@ export function productProblems(p: DraftProduct, type: TypeShape): string[] {
         out.push(`${a.name}: only one value allowed`);
       if (ids.some((id) => !a.optionIds.has(id)))
         out.push(`${a.name}: invalid value`);
+      if (a.noneOptionId && ids.length > 1 && ids.includes(a.noneOptionId))
+        out.push(
+          `${a.name}: "None of these" cannot be combined with other values`,
+        );
     } else if (a.kind === AttributeKind.NUMBER) {
       if (val.valueNumber == null || !Number.isFinite(num(val.valueNumber)))
         out.push(`${a.name}: enter a number`);

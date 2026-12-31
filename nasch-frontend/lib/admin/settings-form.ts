@@ -1,3 +1,4 @@
+import { openingHoursProblem } from "../opening-hours";
 import type { AdminSetting, SettingValue } from "../store/settings-api";
 
 /** Section titles for the key prefixes; anything else goes under "Other". */
@@ -55,6 +56,15 @@ export function parseSetting(
     }
     if (text && s.format === "url" && !isHttps(text))
       return { problem: "A full address starting with https://" };
+    if (text && s.format === "hours") {
+      // Commas are the separator; spaces around them do not matter.
+      const tidy = text
+        .split(",")
+        .map((g) => g.trim().replace(/\s+/g, " "))
+        .join(", ");
+      const problem = openingHoursProblem(tidy);
+      return problem ? { problem } : { value: tidy };
+    }
     return { value: text };
   }
   if (!/^-?\d+(\.\d+)?$/.test(text)) return { problem: "Enter a number" };

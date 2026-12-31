@@ -55,6 +55,10 @@ export interface OrderItem {
 export interface OrderView {
   id: string;
   orderNumber: string;
+  /** M-67 (D-99): a gift, its card message and the name it is from. */
+  isGift?: boolean;
+  giftMessage?: string | null;
+  giftFrom?: string | null;
   status: string;
   paymentMethod: string;
   paymentStatus: string;

@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Field } from "@/components/ui/field";
 import {
   forgotSchema,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/store/auth-api";
 import { apiMessage } from "@/lib/store/base-api";
 import { t } from "@/lib/messages";
+import { useBotCheck } from "@/components/bot-check/use-bot-check";
 
 export function ForgotForm() {
   const [identifier, setIdentifier] = useState<string>();
@@ -26,6 +28,7 @@ export function ForgotForm() {
   const [formError, setFormError] = useState<string>();
   const [forgot, { isLoading: sending }] = useForgotPasswordMutation();
   const [reset, { isLoading: resetting }] = useResetPasswordMutation();
+  const bot = useBotCheck();
 
   const ask = useForm<ForgotInput>({ resolver: zodResolver(forgotSchema) });
   const set = useForm<ResetInput>({ resolver: zodResolver(resetSchema) });
@@ -49,12 +52,17 @@ export function ForgotForm() {
         className="space-y-5"
         onSubmit={ask.handleSubmit(async (v) => {
           setFormError(undefined);
+          if (bot.blocker) {
+            setFormError(bot.blocker);
+            return;
+          }
           try {
-            await forgot(v).unwrap();
+            await forgot({ ...v, botCheck: bot.token }).unwrap();
             setIdentifier(v.identifier);
             set.setValue("identifier", v.identifier);
           } catch (e) {
             setFormError(apiMessage(e, t.errors.generic));
+            bot.reset();
           }
         })}
       >
@@ -69,6 +77,7 @@ export function ForgotForm() {
             {...ask.register("identifier")}
           />
         </Field>
+        {bot.element}
         {formError ? (
           <p role="alert" className="text-sm text-burgundy">
             {formError}
@@ -113,9 +122,8 @@ export function ForgotForm() {
         label={t.forgot.newPassword}
         error={msg(errs.newPassword?.message)}
       >
-        <Input
+        <PasswordInput
           id="newPassword"
-          type="password"
           autoComplete="new-password"
           {...set.register("newPassword")}
         />

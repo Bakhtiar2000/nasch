@@ -6,6 +6,7 @@ import {
   toApiQuery,
   toggleFilter,
   toUrlQuery,
+  filterKey,
 } from "./query";
 
 describe("parseSearchParams", () => {
@@ -78,6 +79,28 @@ describe("query building", () => {
     expect(toggleFilter(p, "weight", "80g").filters.weight).toBeUndefined();
   });
   it("counts active filters", () => expect(activeFilterCount(p)).toBe(2));
+});
+
+describe("free-from filters (D-102)", () => {
+  it("reads x_ as a free-from filter and writes it back", () => {
+    const p = parseSearchParams({
+      x_allergens: "nuts,milk",
+      f_dietary: "vegan",
+    });
+    expect(p.filters).toEqual({
+      "!allergens": ["nuts", "milk"],
+      dietary: ["vegan"],
+    });
+    const api = new URLSearchParams(toApiQuery(p));
+    expect(api.get("x_allergens")).toBe("nuts,milk");
+    expect(api.get("f_dietary")).toBe("vegan");
+    expect(toUrlQuery(p)).toContain("x_allergens=nuts%2Cmilk");
+  });
+  it("keys a facet by its mode", () => {
+    expect(filterKey({ key: "allergens", mode: "exclude" })).toBe("!allergens");
+    expect(filterKey({ key: "dietary", mode: "include" })).toBe("dietary");
+    expect(filterKey({ key: "flavour" })).toBe("flavour");
+  });
 });
 
 describe("paging", () => {

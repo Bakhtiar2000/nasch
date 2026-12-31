@@ -1,5 +1,10 @@
 import { money } from 'src/utils/money';
-import { evaluateCoupon, type CouponFacts } from './coupon-rules';
+import {
+  couponCustomer,
+  evaluateCoupon,
+  sameCustomer,
+  type CouponFacts,
+} from './coupon-rules';
 
 const base: CouponFacts = {
   code: 'EID10',
@@ -54,5 +59,36 @@ describe('evaluateCoupon', () => {
   });
   it('accepts a minimum exactly met', () => {
     expect(run({ minSubtotal: 1000 }).ok).toBe(true);
+  });
+});
+
+describe('same customer (D-94)', () => {
+  it('hashes phone and address, and matches any shared detail', () => {
+    const who = couponCustomer({
+      userId: 'u1',
+      phone: '+8801712345678',
+      thanaId: 't1',
+      line1: 'House 12, Road 5',
+      visitorKey: 'v1',
+    });
+    expect(who.phoneKey).toMatch(/^[0-9a-f]{32}$/);
+    expect(who.addressKey).toBe(
+      couponCustomer({ thanaId: 't1', line1: 'house 12 road 5.' }).addressKey,
+    );
+    expect(JSON.stringify(who)).not.toContain('Road');
+    expect(sameCustomer(who)).toEqual([
+      { userId: 'u1' },
+      { phoneKey: who.phoneKey },
+      { guestKey: who.phoneKey },
+      { addressKey: who.addressKey },
+      { visitorKey: 'v1' },
+    ]);
+  });
+
+  it('knows nobody when nothing is given', () => {
+    expect(sameCustomer(couponCustomer({}))).toBeNull();
+    expect(sameCustomer(couponCustomer({ userId: 'u' }))).toEqual([
+      { userId: 'u' },
+    ]);
   });
 });

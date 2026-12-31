@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Field } from "@/components/ui/field";
 import { loginSchema, type LoginInput } from "@/lib/auth.schema";
 import { safeNext } from "@/lib/safe-next";
@@ -22,12 +23,20 @@ export function LoginForm() {
   const dispatch = useAppDispatch();
   const [login, { isLoading }] = useLoginMutation();
   const [needsCode, setNeedsCode] = useState(false);
+  // Phone lost: a one-time recovery code instead of the app's (D-98).
+  const [useRecovery, setUseRecovery] = useState(false);
   const [formError, setFormError] = useState<string>();
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
+
+  const switchFactor = () => {
+    setValue(useRecovery ? "recoveryCode" : "totpCode", "");
+    setUseRecovery(!useRecovery);
+  };
 
   const msg = (k?: string) =>
     k ? (t.errors[k as keyof typeof t.errors] ?? t.errors.generic) : undefined;
@@ -36,8 +45,11 @@ export function LoginForm() {
     setFormError(undefined);
     try {
       const res = await login({
-        ...values,
-        totpCode: values.totpCode || undefined,
+        identifier: values.identifier,
+        password: values.password,
+        ...(useRecovery
+          ? { recoveryCode: values.recoveryCode || undefined }
+          : { totpCode: values.totpCode || undefined }),
       }).unwrap();
       dispatch(signedIn(res));
       const home = res.user.role === "CUSTOMER" ? "/" : "/admin";
@@ -76,16 +88,15 @@ export function LoginForm() {
         label={t.login.password}
         error={msg(errors.password?.message)}
       >
-        <Input
+        <PasswordInput
           id="password"
-          type="password"
           autoComplete="current-password"
           aria-invalid={!!errors.password}
           aria-describedby={errors.password ? "password-error" : undefined}
           {...register("password")}
         />
       </Field>
-      {needsCode ? (
+      {needsCode && !useRecovery ? (
         <Field
           id="totpCode"
           label={t.login.totp}
@@ -101,6 +112,33 @@ export function LoginForm() {
             {...register("totpCode")}
           />
         </Field>
+      ) : null}
+      {needsCode && useRecovery ? (
+        <Field
+          id="recoveryCode"
+          label={t.login.recovery}
+          hint={t.login.recoveryHint}
+          error={msg(errors.recoveryCode?.message)}
+        >
+          <Input
+            id="recoveryCode"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={40}
+            autoFocus
+            {...register("recoveryCode")}
+          />
+        </Field>
+      ) : null}
+      {needsCode ? (
+        <button
+          type="button"
+          className="text-sm text-burgundy underline-offset-4 hover:underline"
+          onClick={switchFactor}
+        >
+          {useRecovery ? t.login.useApp : t.login.useRecovery}
+        </button>
       ) : null}
       {formError ? (
         <p role="alert" className="text-sm text-burgundy">

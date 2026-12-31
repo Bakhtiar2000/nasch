@@ -13,6 +13,7 @@ export const MAX_FILTER_DAYS = 366;
 export const FILTER_KEYS = [
   'status',
   'held',
+  'risk',
   'searchTerm',
   'paymentStatus',
   'paymentMethod',

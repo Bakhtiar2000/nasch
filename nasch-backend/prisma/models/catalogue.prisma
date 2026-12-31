@@ -117,6 +117,9 @@ model Product {
   // the product page, and "Best sellers" on the home page lists BEST_SELLER.
   badges         ProductBadge[] @default([])
   publishedAt    DateTime?
+  // Hidden from search engines (robots noindex, left out of the sitemap,
+  // D-84); still reachable by its address.
+  noindex        Boolean        @default(false)
   // Listing sort keys (R-20, D-60), so name and price orders page in SQL.
   // Names: lower-cased, the other language when one is missing; kept by a
   // trigger on product_translations. minPrice: lowest ACTIVE variant list
@@ -142,6 +145,7 @@ model Product {
   attributes   ProductAttributeValue[]
   collections  CollectionProduct[]
   reviews      Review[]
+  questions    ProductQuestion[]
   wishlistedBy WishlistItem[]
 
   @@index([status, createdAt])
@@ -259,6 +263,9 @@ model Collection {
   endsAt    DateTime?
   sortOrder Int            @default(0)
   isActive  Boolean        @default(true)
+  // Hidden from search engines (robots noindex, left out of the sitemap,
+  // D-84); still reachable by its address.
+  noindex   Boolean        @default(false)
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 

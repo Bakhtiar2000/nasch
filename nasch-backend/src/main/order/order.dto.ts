@@ -1,3 +1,4 @@
+import { OmitType } from '@nestjs/mapped-types';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -6,6 +7,7 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -38,6 +40,26 @@ export class QuoteDto {
   @IsOptional() @trim() @IsString() @MaxLength(32) couponCode?: string;
 }
 
+/** Plain text for a printed card: no control characters, one line break at most in a row. */
+const cardText = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value
+          .replace(/\r\n?/g, '\n')
+          // eslint-disable-next-line no-control-regex
+          .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim() || undefined
+      : value,
+  );
+
+/** M-67 (D-99): the order is a gift; the address is the recipient's. */
+export class GiftDto {
+  @IsOptional() @cardText() @IsString() @MaxLength(300) message?: string;
+  /** The name on the card; the customer's name when left out. */
+  @IsOptional() @trim() @IsString() @MaxLength(60) from?: string;
+}
+
 export class CheckoutDto {
   @trim() @IsString() @MinLength(2) @MaxLength(80) customerName: string;
   @BdPhone() customerPhone: string;
@@ -58,11 +80,50 @@ export class CheckoutDto {
   deliveryDate?: string;
   @IsOptional() @trim() @IsString() @MaxLength(32) couponCode?: string;
   @IsOptional() @trim() @IsString() @MaxLength(500) notes?: string;
+  @IsOptional() @ValidateNested() @Type(() => GiftDto) gift?: GiftDto;
+  /** M-64 (D-96): the code texted to `customerPhone` when the order asked for one. */
+  @IsOptional()
+  @Matches(/^\d{6}$/, { message: 'Enter the 6-digit code' })
+  phoneCode?: string;
   /** M-42: the browser's ids and first/last touch; the server normalises. */
   @IsOptional()
   @ValidateNested()
   @Type(() => AttributionDto)
   attribution?: AttributionDto;
+}
+
+/** Where a console-entered order came from (M-66, D-97); kept as its source. */
+export const ORDER_CHANNELS = [
+  'PHONE',
+  'MESSENGER',
+  'WHATSAPP',
+  'INSTAGRAM',
+  'WALK_IN',
+  'OTHER',
+] as const;
+export type OrderChannel = (typeof ORDER_CHANNELS)[number];
+
+export class StaffOrderLineDto {
+  @IsUUID('4') variantId: string;
+  @IsInt() @Min(1) @Max(999) quantity: number;
+}
+
+/**
+ * An order staff take by phone or chat (M-66, D-97): the checkout body with
+ * the items listed instead of a basket, a new address only, and its channel.
+ */
+export class StaffOrderDto extends OmitType(CheckoutDto, [
+  'addressId',
+  'attribution',
+  'phoneCode',
+] as const) {
+  @IsIn(ORDER_CHANNELS) channel: OrderChannel;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => StaffOrderLineDto)
+  lines: StaffOrderLineDto[];
 }
 
 /** By number plus the phone, or number plus the token from the signed link. */
@@ -92,6 +153,8 @@ export class OrderFilterDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   held?: boolean;
+  /** At least this risk level (D-91): MEDIUM is a score of 20+, HIGH 50+. */
+  @IsOptional() @IsIn(['MEDIUM', 'HIGH']) risk?: 'MEDIUM' | 'HIGH';
   @IsOptional() @trim() @IsString() @MaxLength(60) searchTerm?: string;
   @IsOptional() @IsEnum(PaymentStatus) paymentStatus?: PaymentStatus;
   @IsOptional() @IsEnum(PaymentMethod) paymentMethod?: PaymentMethod;

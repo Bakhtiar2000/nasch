@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 /**
@@ -7,9 +9,12 @@ import { defineConfig } from "@playwright/test";
  * reference data, a known owner and the development catalogue). Never Neon.
  *
  * Needs both apps built (`npx nest build` there, `npx next build` here) and the
- * local Docker services up (Postgres :5433, Mailpit :1026/:8026). Locally a
- * server already listening on :5000/:3000 is reused, so stop yours first if it
- * is not pointed at `nasch_ui`, or run the suite on other ports:
+ * local Docker services up (Postgres :5433, Mailpit :1026/:8026). The suite
+ * starts its own servers and refuses a port already in use: a server you
+ * started may be connected to Neon. Reuse yours only if it runs on `nasch_ui`,
+ * with `UI_REUSE_SERVERS=1`. On other ports, build with the API there, since
+ * the browser's `/backend` address is fixed at build time and checked below:
+ * `API_ORIGIN=http://localhost:5100 npx next build`, then
  * `UI_WEB_PORT=3100 UI_API_PORT=5100 npm run test:ui`. Locally the installed Edge is used; CI installs
  * Chromium (`npx playwright install chromium`).
  *
@@ -30,6 +35,36 @@ const API = `http://localhost:${API_PORT}`;
 // The specs read these too (e2e/access.spec.ts calls the API directly).
 process.env.UI_WEB_ORIGIN = WEB;
 process.env.UI_API_ORIGIN = API;
+
+// 2026-12-29: a run reused servers already on :3000/:5000, and the browser's
+// calls reached an API connected to Neon. Never reuse silently, and refuse a
+// storefront build whose /backend rewrite goes to any API but the suite's.
+const REUSE_SERVERS = !CI && process.env.UI_REUSE_SERVERS === "1";
+assertBuildCallsSuiteApi();
+
+function assertBuildCallsSuiteApi() {
+  let manifest: { rewrites?: unknown };
+  try {
+    manifest = JSON.parse(
+      readFileSync(
+        join(process.cwd(), ".next", "routes-manifest.json"),
+        "utf8",
+      ),
+    );
+  } catch {
+    return; // not built: `next start` fails on its own
+  }
+  const r = manifest.rewrites;
+  const all = (
+    Array.isArray(r) ? r : Object.values((r ?? {}) as object).flat()
+  ) as { source?: string; destination?: string }[];
+  const target = all.find((x) => x.source === "/backend/:path*")?.destination;
+  if (!target || new URL(target).origin !== new URL(API).origin)
+    throw new Error(
+      `The storefront build sends /backend to ${target ?? "nowhere"}, not to the suite's API (${API}). ` +
+        `Rebuild with API_ORIGIN=${API} npx next build. A browser test must never reach another API: it may be on Neon.`,
+    );
+}
 
 export default defineConfig({
   testDir: "e2e",
@@ -58,7 +93,7 @@ export default defineConfig({
       cwd: "../nasch-backend",
       command: "npm run ui:prepare && node dist/src/main.js",
       url: `${API}/health`,
-      reuseExistingServer: !CI,
+      reuseExistingServer: REUSE_SERVERS,
       timeout: 180_000,
       env: {
         NODE_ENV: "test",
@@ -92,7 +127,7 @@ export default defineConfig({
     {
       command: `npx next start -p ${new URL(WEB).port}`,
       url: WEB,
-      reuseExistingServer: !CI,
+      reuseExistingServer: REUSE_SERVERS,
       timeout: 60_000,
       env: {
         API_ORIGIN: API,

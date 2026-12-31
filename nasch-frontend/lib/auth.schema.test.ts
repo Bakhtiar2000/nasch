@@ -40,6 +40,17 @@ describe("registerSchema", () => {
     const msgs = r.error!.issues.map((i) => i.message);
     expect(msgs).toEqual(expect.arrayContaining(["email", "passwordMin"]));
   });
+  it("takes the texted code when sign-up asks for it, blank before", () => {
+    expect(registerSchema.safeParse({ ...ok, phoneCode: "" }).success).toBe(
+      true,
+    );
+    expect(
+      registerSchema.safeParse({ ...ok, phoneCode: "123456" }).success,
+    ).toBe(true);
+    expect(registerSchema.safeParse({ ...ok, phoneCode: "12" }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe("loginSchema", () => {
@@ -59,6 +70,16 @@ describe("loginSchema", () => {
         totpCode: "12",
       }).success,
     ).toBe(false));
+  it("takes a recovery code typed loosely, and refuses what cannot be one", () => {
+    const base = { identifier: "a@b.co", password: "x" };
+    expect(
+      loginSchema.safeParse({ ...base, recoveryCode: "abcd-efgh-jkmn-pqrs" })
+        .success,
+    ).toBe(true);
+    expect(
+      loginSchema.safeParse({ ...base, recoveryCode: "123456" }).success,
+    ).toBe(false);
+  });
 });
 
 describe("acceptInviteSchema", () => {

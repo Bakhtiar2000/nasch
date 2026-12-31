@@ -72,15 +72,28 @@ export function verifyTotp(
   code: string,
   at = Math.floor(Date.now() / 1000),
 ): boolean {
-  if (!/^\d{6}$/.test(code)) return false;
-  let ok = false;
+  return totpStep(secret, code, at) !== null;
+}
+
+/**
+ * The 30-second step `code` belongs to (current or one either side), or null.
+ * Every candidate is compared, so the time taken does not say which matched.
+ * The caller records the step so the same code is not accepted twice.
+ */
+export function totpStep(
+  secret: string,
+  code: string,
+  at = Math.floor(Date.now() / 1000),
+): number | null {
+  if (!/^\d{6}$/.test(code)) return null;
+  let step: number | null = null;
   for (const drift of [-1, 0, 1]) {
-    const expected = Buffer.from(
-      totpCode(secret, at + drift * TOTP_STEP_SECONDS),
-    );
-    if (timingSafeEqual(expected, Buffer.from(code))) ok = true;
+    const t = at + drift * TOTP_STEP_SECONDS;
+    const expected = Buffer.from(totpCode(secret, t));
+    if (timingSafeEqual(expected, Buffer.from(code)))
+      step = Math.floor(t / TOTP_STEP_SECONDS);
   }
-  return ok;
+  return step;
 }
 
 export function otpauthUri(

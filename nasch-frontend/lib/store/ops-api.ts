@@ -19,6 +19,11 @@ export interface AdminOrder extends OrderView {
   holdReason?: string | null;
   heldAt?: string | null;
   canHold?: boolean;
+  /** Risk score for a cash order (D-91), with its reasons; staff only. */
+  riskScore?: number | null;
+  riskReasons?: { points: number; text: string }[] | null;
+  /** Which of its phone, address and browser are blocked (D-92). */
+  blocked?: { id: string; kind: "PHONE" | "ADDRESS" | "DEVICE" }[];
   events: {
     id?: string;
     type: string;
@@ -29,6 +34,16 @@ export interface AdminOrder extends OrderView {
     createdAt: string;
   }[];
 }
+/** A blocklist entry (D-92); a browser's key is never sent, only its label. */
+export interface BlockedContact {
+  id: string;
+  kind: "PHONE" | "ADDRESS" | "DEVICE";
+  label: string;
+  reason: string;
+  orderId: string | null;
+  createdAt: string;
+}
+
 export interface AdminReturn extends ReturnView {
   order: { orderNumber: string; customerName: string; status: string };
 }
@@ -138,6 +153,42 @@ export const opsApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: cast<AdminOrder>(),
+      invalidatesTags: ["Orders"],
+    }),
+    blocklist: b.query<
+      { data: BlockedContact[]; meta: Meta },
+      { page: number; searchTerm?: string }
+    >({
+      query: ({ page, searchTerm }) => ({
+        url: "/admin/blocklist",
+        params: { pageNumber: page, ...(searchTerm ? { searchTerm } : {}) },
+      }),
+      transformResponse: (r: { data: BlockedContact[]; meta: Meta }) => ({
+        data: r.data,
+        meta: r.meta,
+      }),
+      providesTags: ["Orders"],
+    }),
+    blockPhone: b.mutation<BlockedContact, { phone: string; reason: string }>({
+      query: (body) => ({ url: "/admin/blocklist", method: "POST", body }),
+      transformResponse: cast<BlockedContact>(),
+      invalidatesTags: ["Orders"],
+    }),
+    blockFromOrder: b.mutation<
+      BlockedContact[],
+      { id: string; kinds: string[]; reason: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/admin/orders/${id}/block`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: cast<BlockedContact[]>(),
+      invalidatesTags: ["Orders"],
+    }),
+    unblock: b.mutation<{ id: string }, string>({
+      query: (id) => ({ url: `/admin/blocklist/${id}`, method: "DELETE" }),
+      transformResponse: cast<{ id: string }>(),
       invalidatesTags: ["Orders"],
     }),
     holdOrder: b.mutation<AdminOrder, { id: string; reason: string }>({
@@ -361,6 +412,10 @@ export const {
   useChangeOrderStatusMutation,
   useRecordCashMutation,
   useHoldOrderMutation,
+  useBlocklistQuery,
+  useBlockPhoneMutation,
+  useBlockFromOrderMutation,
+  useUnblockMutation,
   useReleaseHoldMutation,
   useCouponsQuery,
   useCapacityRulesQuery,

@@ -40,13 +40,21 @@ export class AuditService {
 
   async record(
     event: AuditEvent,
-    options: { evenIfRequestFails?: boolean } = {},
+    options: {
+      evenIfRequestFails?: boolean;
+      /**
+       * Who and where, for an entry written outside a buffered (mutating)
+       * request: a GET that hands personal data out, such as an export.
+       */
+      origin?: AuditOrigin;
+    } = {},
   ): Promise<void> {
     const buffer = AuditRequestContext.current();
     if (buffer && !options.evenIfRequestFails) {
       buffer.events.push(event);
       return;
     }
+    if (options.origin) return this.write([event], options.origin);
     // A security event the request then refuses — a stolen sign-in token
     // presented again — is the one most worth keeping, so it is written now,
     // with the request's origin, whatever the request goes on to answer.

@@ -20,6 +20,8 @@ export interface PublicContent {
   summary: string | null;
   blocks: Block[];
   coverUrl: string | null;
+  /** Kept out of search engines by staff (D-84). */
+  noindex?: boolean;
   publishedAt: string;
   updatedAt: string;
 }

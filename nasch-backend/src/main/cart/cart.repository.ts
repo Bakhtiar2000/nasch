@@ -40,6 +40,13 @@ export class CartRepository {
       include: lineInclude,
     });
   }
+  /** Variants with what pricing needs, for a staff-entered order (D-97). */
+  variantsWithProduct(ids: string[]) {
+    return this.prisma.productVariant.findMany({
+      where: { id: { in: ids } },
+      include: lineInclude.variant.include,
+    });
+  }
   /** A variant a shopper may buy: active, in an active product. */
   buyableVariant(variantId: string) {
     return this.prisma.productVariant.findFirst({

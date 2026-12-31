@@ -29,6 +29,7 @@ import {
 } from "@/lib/store/lead-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import { t } from "@/lib/messages";
+import { LeadQuotes } from "@/components/admin/lead-quotes";
 
 const STATUSES = ["NEW", "CONTACTED", "QUALIFIED", "CONVERTED", "LOST"];
 const SOURCES = ["PHONE", "WALK_IN", "SOCIAL", "REFERRAL", "OTHER"];
@@ -528,6 +529,8 @@ function LeadDetailView({ lead }: { lead: LeadDetail }) {
             </Button>
           </form>
         ) : null}
+
+        <LeadQuotes leadId={lead.id} open={lead.canConvert} />
 
         {problem ? (
           <p role="alert" className="text-burgundy">

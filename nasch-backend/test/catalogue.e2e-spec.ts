@@ -1,3 +1,4 @@
+import { IndexNowRepository } from '../src/main/indexnow/indexnow.repository';
 import { PrismaService } from '../src/prisma/prisma.service';
 import {
   API,
@@ -264,14 +265,312 @@ describe('catalogue (e2e)', () => {
       });
     const live = await make('ACTIVE');
     const draft = await make('DRAFT');
+    await prisma.productImage.create({
+      data: { productId: live.id, url: '/media/map.png', sortOrder: 0 },
+    });
+    // A live product under a hidden category answers 404, so it is not listed.
+    const hiddenCat = await prisma.category.create({
+      data: {
+        slug: `fixture-hidden-${run}`,
+        isActive: false,
+        translations: { create: [{ locale: 'en', name: 'Hidden' }] },
+      },
+    });
+    const orphan = await prisma.product.create({
+      data: {
+        slug: `fixture-map-orphan-${run}`,
+        categoryId: hiddenCat.id,
+        productTypeId: type.id,
+        status: 'ACTIVE',
+        translations: { create: [{ locale: 'en', name: 'Orphan' }] },
+        variants: {
+          create: { sku: `MAP-ORPHAN-${run}`, price: 100, isDefault: true },
+        },
+      },
+    });
     const map = body(await api().get(`${API}/catalogue/sitemap`).expect(200));
     const slugs = map.products.map((p: any) => p.slug);
     expect(slugs).toContain(live.slug);
     expect(slugs).not.toContain(draft.slug);
+    expect(slugs).not.toContain(orphan.slug);
     expect(map.categories.map((c: any) => c.slug)).toContain('chocolates');
-    expect(map.products[0]).toEqual({
-      slug: expect.any(String),
+    expect(map.categories.map((c: any) => c.slug)).not.toContain(
+      hiddenCat.slug,
+    );
+    expect(map.products.find((p: any) => p.slug === live.slug)).toEqual({
+      slug: live.slug,
       updatedAt: expect.any(String),
+      images: ['/media/map.png'],
+    });
+
+    const feed = body(await api().get(`${API}/catalogue/feed`).expect(200));
+    const feedSlugs = feed.products.map((p: any) => p.slug);
+    expect(feedSlugs).toContain(live.slug);
+    expect(feedSlugs).not.toContain(draft.slug);
+    expect(feedSlugs).not.toContain(orphan.slug);
+  });
+
+  it('serves the shopping feed priced by the pricing service, without cost or stock', async () => {
+    const res = await api()
+      .post(`${API}/admin/products`)
+      .set(bearer(owner))
+      .send(product({}, 'feed'));
+    expect(res.status).toBe(201);
+    const slug = body(res).slug as string;
+    const feed = body(await api().get(`${API}/catalogue/feed`).expect(200));
+    expect(Date.parse(feed.generatedAt)).not.toBeNaN();
+    const item = feed.products.find((p: any) => p.slug === slug);
+    expect(item).toMatchObject({
+      name: `Velvet Dark ${run}feed`,
+      description: 'Smooth 70% dark',
+      category: expect.any(String),
+      fulfilmentMode: 'STOCKED',
+      images: [{ url: '/media/test.png', variantId: null }],
+    });
+    expect(item.variants).toEqual([
+      expect.objectContaining({
+        sku: `VD-${run}feed-80`,
+        label: expect.stringContaining('80'),
+        price: '450.00',
+        compareAtPrice: null,
+        onSale: false,
+        saleEndsAt: null,
+        inStock: true,
+      }),
+      expect.objectContaining({
+        sku: `VD-${run}feed-200`,
+        price: '980.50',
+        compareAtPrice: '1100.00',
+        onSale: true,
+        inStock: false,
+      }),
+    ]);
+    expect(JSON.stringify(item)).not.toMatch(
+      /costPrice|stockQuantity|:"?210(\.0+)?"?[,}\]]/,
+    );
+  });
+
+  it('summarises delivery fees publicly, and refreshes on rate changes', async () => {
+    const division = await prisma.division.findFirstOrThrow();
+    const rate = (dto: Record<string, unknown>) =>
+      api()
+        .post(`${API}/admin/shipping-rates`)
+        .set(bearer(owner))
+        .send(dto)
+        .expect(201)
+        .then(body);
+    const off = await rate({ scope: 'DEFAULT', fee: 9999, isActive: false });
+    const far = await rate({
+      scope: 'DIVISION',
+      divisionId: division.id,
+      fee: 7777.77,
+    });
+    try {
+      const s = body(await api().get(`${API}/shipping/summary`).expect(200));
+      // The live division rate is the dearest; the inactive one never counts.
+      expect(s.maxFee).toBe('7777.77');
+      expect(Object.keys(s).sort()).toEqual(
+        ['freeOverSubtotal', 'maxFee', 'minFee', 'standardFee'].sort(),
+      );
+    } finally {
+      for (const r of [off, far])
+        await api()
+          .delete(`${API}/admin/shipping-rates/${r.id}`)
+          .set(bearer(owner))
+          .expect(200);
+    }
+    const after = body(await api().get(`${API}/shipping/summary`).expect(200));
+    expect(after?.maxFee ?? null).not.toBe('7777.77');
+  });
+
+  describe('search engines (D-84)', () => {
+    const redirectFor = async (path: string) => {
+      const r = await api().get(`${API}/content/redirect`).query({ path });
+      return r.status === 200 ? body(r).toPath : null;
+    };
+
+    it('keeps a published product reachable at its old address after a slug change', async () => {
+      const created = body(
+        await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(product({}, 'mv'))
+          .expect(201),
+      );
+      const save = (slug: string) =>
+        api()
+          .put(`${API}/admin/products/${created.id}`)
+          .set(bearer(owner))
+          .send(
+            product(
+              {
+                slug,
+                variants: created.variants.map((v: any) => ({
+                  id: v.id,
+                  sku: v.sku,
+                  price: v.price,
+                  stockQuantity: v.stockQuantity ?? 0,
+                  isDefault: v.isDefault,
+                  status: v.status,
+                  options: v.options.map((o: any) => ({
+                    attributeId: o.attributeId,
+                    optionId: o.optionId,
+                  })),
+                })),
+              },
+              'mv',
+            ),
+          )
+          .expect(200)
+          .then(body);
+      const first = created.slug as string;
+      const second = `moved-${run}-b`;
+      const third = `moved-${run}-c`;
+      await save(second);
+      expect(await redirectFor(`/product/${first}`)).toBe(`/product/${second}`);
+      // A second move keeps one hop: the first address follows along.
+      await save(third);
+      expect(await redirectFor(`/product/${first}`)).toBe(`/product/${third}`);
+      expect(await redirectFor(`/product/${second}`)).toBe(`/product/${third}`);
+      // Moving back removes the redirect away from the live address (no loop).
+      await save(second);
+      expect(await redirectFor(`/product/${second}`)).toBeNull();
+      expect(await redirectFor(`/product/${third}`)).toBe(`/product/${second}`);
+      expect(await redirectFor(`/product/${first}`)).toBe(`/product/${second}`);
+    });
+
+    it('does not redirect a draft that was never published', async () => {
+      const draft = body(
+        await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(product({ status: 'DRAFT' }, 'dr'))
+          .expect(201),
+      );
+      await prisma.product.update({
+        where: { id: draft.id },
+        data: { publishedAt: null },
+      });
+      const renamed = body(
+        await api()
+          .put(`${API}/admin/products/${draft.id}`)
+          .set(bearer(owner))
+          .send(
+            product(
+              {
+                status: 'DRAFT',
+                slug: `draft-${run}-renamed`,
+                variants: draft.variants.map((v: any) => ({
+                  id: v.id,
+                  sku: v.sku,
+                  price: v.price,
+                  stockQuantity: v.stockQuantity ?? 0,
+                  isDefault: v.isDefault,
+                  status: v.status,
+                  options: v.options.map((o: any) => ({
+                    attributeId: o.attributeId,
+                    optionId: o.optionId,
+                  })),
+                })),
+              },
+              'dr',
+            ),
+          )
+          .expect(200),
+      );
+      expect(renamed.slug).toBe(`draft-${run}-renamed`);
+      expect(await redirectFor(`/product/${draft.slug}`)).toBeNull();
+    });
+
+    it('keeps a noindex product and collection out of the sitemap and feed, still open by address', async () => {
+      const hidden = body(
+        await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(product({ noindex: true }, 'ni'))
+          .expect(201),
+      );
+      expect(hidden.noindex).toBe(true);
+      const detail = body(
+        await api().get(`${API}/products/${hidden.slug}`).expect(200),
+      );
+      expect(detail.noindex).toBe(true);
+      const coll = body(
+        await api()
+          .post(`${API}/admin/collections`)
+          .set(bearer(owner))
+          .send({
+            kind: 'SEASONAL',
+            noindex: true,
+            translations: [{ locale: 'en', name: `Corporate ${run}` }],
+            productIds: [hidden.id],
+          })
+          .expect(201),
+      );
+      const shown = body(
+        await api().get(`${API}/collections/${coll.slug}`).expect(200),
+      );
+      expect(shown.noindex).toBe(true);
+      const map = body(await api().get(`${API}/catalogue/sitemap`).expect(200));
+      expect(map.products.map((p: any) => p.slug)).not.toContain(hidden.slug);
+      expect(map.collections.map((c: any) => c.slug)).not.toContain(coll.slug);
+      const feed = body(await api().get(`${API}/catalogue/feed`).expect(200));
+      expect(feed.products.map((p: any) => p.slug)).not.toContain(hidden.slug);
+    });
+
+    it('tells IndexNow only about pages that were ever public (D-85)', async () => {
+      const repo = ctx.app.get(IndexNowRepository);
+      const since = new Date(Date.now() - 1000);
+      const live = body(
+        await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(product({}, 'ix'))
+          .expect(201),
+      );
+      const draft = body(
+        await api()
+          .post(`${API}/admin/products`)
+          .set(bearer(owner))
+          .send(product({ status: 'DRAFT' }, 'ixd'))
+          .expect(201),
+      );
+      const changed = await repo.changedSince(since, new Date());
+      expect(changed.products).toContain(live.slug);
+      expect(changed.products).not.toContain(draft.slug);
+      const later = await repo.changedSince(
+        new Date(Date.now() + 60_000),
+        new Date(),
+      );
+      expect(later.products).not.toContain(live.slug);
+    });
+
+    it('moves a live collection with a redirect', async () => {
+      const prod = await prisma.product.findFirstOrThrow({
+        where: { slug: { contains: run }, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      const payload = (slug?: string) => ({
+        kind: 'SEASONAL',
+        ...(slug ? { slug } : {}),
+        translations: [{ locale: 'en', name: `Boishakh ${run}` }],
+        productIds: [prod.id],
+      });
+      const c = body(
+        await api()
+          .post(`${API}/admin/collections`)
+          .set(bearer(owner))
+          .send(payload())
+          .expect(201),
+      );
+      await api()
+        .put(`${API}/admin/collections/${c.id}`)
+        .set(bearer(owner))
+        .send(payload(`boishakh-${run}-gifts`))
+        .expect(200);
+      expect(await redirectFor(`/collection/${c.slug}`)).toBe(
+        `/collection/boishakh-${run}-gifts`,
+      );
     });
   });
 

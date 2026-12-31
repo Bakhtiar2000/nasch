@@ -74,8 +74,75 @@ export interface CartMessageData {
   unsubscribe?: string;
 }
 
+/** A shopper's product question was answered (D-90): they asked, so it is not promotional. */
+export interface QuestionMessageData {
+  name: string;
+  product: string;
+  link: string;
+}
+
+/** An occasion reminder the customer set up (D-100): asked for, consent recorded. */
+export interface OccasionMessageData {
+  name: string;
+  label: string;
+  /** "Saturday 2 January". */
+  date: string;
+  daysLeft: number;
+  link: string;
+  /** Where the reminder is changed or deleted; every message carries it. */
+  manage: string;
+}
+
+/** A referral reward (D-105): someone the customer referred kept their first order. */
+export interface ReferralMessageData {
+  name: string;
+  /** "৳200". */
+  amount: string;
+  code: string;
+  /** "Sunday 29 March": the last day the code works. */
+  until: string;
+  /** "৳1,000", or null when there is no minimum. */
+  minimum: string | null;
+  link: string;
+}
+
 export type MessageData =
-  OrderMessageData | StockMessageData | ConfirmMessageData | CartMessageData;
+  | OrderMessageData
+  | StockMessageData
+  | ConfirmMessageData
+  | CartMessageData
+  | QuestionMessageData
+  | OccasionMessageData
+  | ReferralMessageData;
+
+export const QUESTION_ANSWERED = 'QUESTION_ANSWERED';
+
+function questionMessage(d: QuestionMessageData) {
+  return {
+    subject: `Your question about ${d.product} is answered`,
+    text: `${d.name}, we answered your question about ${d.product}.\nRead it: ${d.link}`,
+  };
+}
+
+export const OCCASION_REMINDER = 'OCCASION_REMINDER';
+
+function occasionMessage(d: OccasionMessageData) {
+  const when = d.daysLeft === 1 ? 'tomorrow' : `in ${d.daysLeft} days`;
+  return {
+    subject: `${d.label} is ${when}`,
+    text: `${d.name}, a reminder you asked for: ${d.label} is ${when}, on ${d.date}. Send something sweet: ${d.link}\nChange or stop this reminder: ${d.manage}`,
+  };
+}
+
+export const REFERRAL_REWARD = 'REFERRAL_REWARD';
+
+function referralMessage(d: ReferralMessageData) {
+  const minimum = d.minimum ? ` on an order of ${d.minimum} or more` : '';
+  return {
+    subject: `You earned ${d.amount} off`,
+    text: `${d.name}, someone you referred enjoyed their first order. Here is ${d.amount} off your next one${minimum}: use code ${d.code} by ${d.until}.\nShop: ${d.link}`,
+  };
+}
 
 export const CART_REMINDER = 'CART_REMINDER';
 
@@ -116,6 +183,12 @@ export function renderMessage(
   if (template === NEWSLETTER_CONFIRM)
     return confirmMessage(data as ConfirmMessageData);
   if (template === CART_REMINDER) return cartMessage(data as CartMessageData);
+  if (template === QUESTION_ANSWERED)
+    return questionMessage(data as QuestionMessageData);
+  if (template === OCCASION_REMINDER)
+    return occasionMessage(data as OccasionMessageData);
+  if (template === REFERRAL_REWARD)
+    return referralMessage(data as ReferralMessageData);
   return renderOrderMessage(template, data as OrderMessageData);
 }
 

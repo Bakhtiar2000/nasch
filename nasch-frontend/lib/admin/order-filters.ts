@@ -8,6 +8,8 @@ import { z } from "zod";
 export interface OrderFilter {
   status?: string;
   held?: boolean;
+  /** At least this risk level (D-91). */
+  risk?: string;
   searchTerm?: string;
   paymentStatus?: string;
   paymentMethod?: string;
@@ -31,6 +33,7 @@ export const PAYMENT_METHODS = ["COD", "SSLCOMMERZ", "BKASH", "NAGAD"] as const;
 
 const KEYS = [
   "status",
+  "risk",
   "searchTerm",
   "paymentStatus",
   "paymentMethod",

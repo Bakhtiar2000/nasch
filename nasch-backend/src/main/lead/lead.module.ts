@@ -6,5 +6,6 @@ import { LeadService } from './lead.service';
 @Module({
   controllers: [LeadController],
   providers: [LeadService, LeadRepository],
+  exports: [LeadService],
 })
 export class LeadModule {}

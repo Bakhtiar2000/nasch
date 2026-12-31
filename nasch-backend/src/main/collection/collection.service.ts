@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { AuditAction, Locale } from 'src/generated/prisma';
 import { slugify, uniqueSlug } from 'src/common/slug';
+import { ContentService } from 'src/main/content/content.service';
 import { pickTranslation } from 'src/common/translation';
 import { AuditService } from 'src/main/audit/audit.service';
 import { PricingService } from 'src/main/pricing/pricing.service';
@@ -29,6 +30,7 @@ export class CollectionService {
     private readonly repo: CollectionRepository,
     private readonly audit: AuditService,
     private readonly pricing: PricingService,
+    private readonly content: ContentService,
   ) {}
 
   private view(c: Row, locale: Locale, count?: number) {
@@ -40,6 +42,7 @@ export class CollectionService {
       name: t?.name ?? c.slug,
       description: t?.description ?? null,
       imageUrl: c.imageUrl,
+      noindex: c.noindex,
       productCount: count,
     };
   }
@@ -85,6 +88,7 @@ export class CollectionService {
       endsAt: c.endsAt,
       sortOrder: c.sortOrder,
       isActive: c.isActive,
+      noindex: c.noindex,
       translations: c.translations,
       productIds: c.products.map((p) => p.productId),
       live: isLive(c),
@@ -142,6 +146,7 @@ export class CollectionService {
         endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
         sortOrder: dto.sortOrder ?? 0,
         isActive: dto.isActive ?? true,
+        noindex: dto.noindex ?? false,
       },
       dto.translations.map((t) => ({
         locale: t.locale,
@@ -150,6 +155,13 @@ export class CollectionService {
       })),
       dto.productIds,
     );
+    // A collection that was on show keeps its old address working (D-84).
+    if (current && current.slug !== slug && current.isActive)
+      await this.content.followRename(
+        `/collection/${current.slug}`,
+        `/collection/${slug}`,
+        null,
+      );
     // Membership decides which products a campaign prices.
     await this.pricing.refresh();
     await this.audit.record({

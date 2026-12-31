@@ -167,6 +167,16 @@ export function routePattern(req: Request): string {
   return `${req.method} ${path}`.slice(0, 200);
 }
 
+/** The audit origin of a request, for an entry a GET writes itself (exports). */
+export function requestOrigin(req: Request): AuditOrigin {
+  return {
+    userId: req.user?.id ?? null,
+    ipAddress: req.ip ?? null,
+    userAgent: req.get('user-agent')?.slice(0, 300) ?? null,
+    route: routePattern(req),
+  };
+}
+
 /**
  * Every handler answers through `sendResponse` → `res.json`, so this is the
  * moment a request has succeeded. The entries are written *before* the

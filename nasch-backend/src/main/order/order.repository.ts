@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  sameCustomer,
+  type CouponCustomer,
+} from 'src/main/coupon/coupon-rules';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
@@ -17,11 +21,17 @@ import {
 import { addDays, asDbDate, dhakaDayStart } from 'src/common/dhaka-time';
 import type { Money } from 'src/utils/money';
 import { ALLOWED_WHILE_HELD, endsHold, HOLDABLE } from './order-status';
+import { RISK_LEVELS, type RiskLevel } from './order-risk';
+
+const riskFloor = (level: RiskLevel) =>
+  RISK_LEVELS.find((l) => l.level === level)!.from;
 
 /** The order list's filters (D-59), already checked by the DTO and `filterProblem`. */
 export interface OrderListFilter {
   status?: OrderStatus;
   held?: boolean;
+  /** At least this risk level (D-91). */
+  risk?: 'MEDIUM' | 'HIGH';
   searchTerm?: string;
   paymentStatus?: PaymentStatus;
   paymentMethod?: PaymentMethod;
@@ -62,12 +72,18 @@ export interface Placement {
   deliveryFee: Money;
   total: Money;
   notes: string | null;
+  /** M-67 (D-99). */
+  gift?: { message: string | null; from: string | null } | null;
   locale: 'bn' | 'en';
   deliveryDate: string | null;
   capacity: CapacityClaim[];
-  coupon: { id: string; code: string; guestKey: string | null } | null;
+  coupon: { id: string; code: string; who: CouponCustomer } | null;
   lines: PlacementLine[];
   cartId: string | null;
+  /** The staff member who entered it by phone or chat (D-97). */
+  placedBy?: string | null;
+  /** The quote this order takes up (D-103), claimed in the same transaction. */
+  quoteId?: string | null;
   /** M-42: where the customer came from (normalised by AnalyticsService). */
   attribution: Prisma.InputJsonValue | undefined;
   trafficSource: string | null;
@@ -136,6 +152,7 @@ export class OrderRepository {
     return {
       ...(f.status ? { status: f.status } : {}),
       ...(f.held ? { heldAt: { not: null } } : {}),
+      ...(f.risk ? { riskScore: { gte: riskFloor(f.risk) } } : {}),
       ...(f.paymentStatus ? { paymentStatus: f.paymentStatus } : {}),
       ...(f.paymentMethod ? { paymentMethod: f.paymentMethod } : {}),
       ...(thanaIds ? { thanaId: { in: thanaIds } } : {}),
@@ -262,6 +279,58 @@ export class OrderRepository {
     });
   }
 
+  /**
+   * What this phone's earlier orders say about it (D-91): delivered, came
+   * back as a failed or refused delivery, rejected by staff, and still open
+   * from the last 24 hours. The order being scored is left out.
+   */
+  async riskHistory(phone: string, orderId: string, since: Date) {
+    const mine = { customerPhone: phone, id: { not: orderId } };
+    const [delivered, failedDeliveries, rejected, openRecent] =
+      await this.prisma.$transaction([
+        this.prisma.order.count({ where: { ...mine, status: 'DELIVERED' } }),
+        this.prisma.order.count({
+          where: { ...mine, returns: { some: { reason: 'DELIVERY_FAILED' } } },
+        }),
+        this.prisma.order.count({ where: { ...mine, status: 'REJECTED' } }),
+        this.prisma.order.count({
+          where: {
+            ...mine,
+            placedAt: { gte: since },
+            status: { notIn: ['CANCELLED', 'REJECTED'] },
+          },
+        }),
+      ]);
+    return { delivered, failedDeliveries, rejected, openRecent };
+  }
+
+  /** Distinct phone numbers one browser ordered with since `since`. */
+  async phonesOnDevice(visitorKey: string, since: Date, including: string) {
+    const rows = await this.prisma.order.groupBy({
+      by: ['customerPhone'],
+      where: { visitorKey, placedAt: { gte: since } },
+    });
+    // Counted with the number now ordering, whether or not it is saved yet.
+    return new Set([...rows.map((r) => r.customerPhone), including]).size;
+  }
+
+  /** The account's phone when it is verified, else null (D-96). */
+  async verifiedPhone(userId: string) {
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { phone: true, phoneVerifiedAt: true },
+    });
+    return u?.phoneVerifiedAt ? u.phone : null;
+  }
+
+  saveRisk(orderId: string, score: number, reasons: object[]) {
+    return this.prisma.order.update({
+      where: { id: orderId },
+      data: { riskScore: score, riskReasons: reasons },
+      select: { id: true },
+    });
+  }
+
   /** Takes the hold off; false if there was none. */
   releaseHold(orderId: string, actorId: string, note: string | null) {
     return this.prisma.$transaction(async (tx) => {
@@ -371,6 +440,9 @@ export class OrderRepository {
           thanaId: p.thanaId,
           shippingAddress: p.shippingAddress,
           notes: p.notes,
+          isGift: !!p.gift,
+          giftMessage: p.gift?.message ?? null,
+          giftFrom: p.gift?.from ?? null,
           locale: p.locale,
           deliveryDate: p.deliveryDate ? asDbDate(p.deliveryDate) : null,
           idempotencyKey: p.idempotencyKey,
@@ -397,8 +469,8 @@ export class OrderRepository {
             create: {
               type: 'ORDER_PLACED',
               toStatus: 'PENDING',
-              actorType: p.userId ? 'CUSTOMER' : 'GUEST',
-              actorId: p.userId,
+              actorType: p.placedBy ? 'STAFF' : p.userId ? 'CUSTOMER' : 'GUEST',
+              actorId: p.placedBy ?? p.userId,
             },
           },
         },
@@ -414,8 +486,27 @@ export class OrderRepository {
       if (p.deliveryDate && p.capacity.length)
         await claimCapacity(tx, orderId, p.deliveryDate, p.capacity);
 
+      if (p.quoteId) {
+        // Compare-and-set: one order per quote, even with two staff at once.
+        const taken = await tx.quote.updateMany({
+          where: { id: p.quoteId, status: 'OPEN', orderId: null },
+          data: { status: 'ORDERED', orderId },
+        });
+        if (taken.count !== 1)
+          throw new HttpException(
+            'This quote has already been ordered or withdrawn',
+            HttpStatus.CONFLICT,
+          );
+      }
+
       if (p.coupon) {
-        const who = p.userId ?? p.coupon.guestKey ?? 'anonymous';
+        // The coupon row's UPDATE below serialises its redemptions; the lock
+        // keeps the per-customer count and the insert together as before.
+        const who =
+          p.userId ??
+          p.coupon.who.phoneKey ??
+          p.coupon.who.visitorKey ??
+          'anon';
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${p.coupon.id + ':' + who}))`;
         const claimed = await tx.$executeRaw`
           UPDATE "coupons" SET "usedCount" = "usedCount" + 1, "updatedAt" = now()
@@ -431,14 +522,10 @@ export class OrderRepository {
           where: { id: p.coupon.id },
           select: { perCustomerLimit: true },
         });
-        if (cp.perCustomerLimit !== null) {
+        const same = sameCustomer(p.coupon.who);
+        if (cp.perCustomerLimit !== null && same) {
           const uses = await tx.couponRedemption.count({
-            where: {
-              couponId: p.coupon.id,
-              ...(p.userId
-                ? { userId: p.userId }
-                : { guestKey: p.coupon.guestKey }),
-            },
+            where: { couponId: p.coupon.id, OR: same },
           });
           if (uses >= cp.perCustomerLimit)
             throw new HttpException(
@@ -451,7 +538,10 @@ export class OrderRepository {
             couponId: p.coupon.id,
             orderId,
             userId: p.userId,
-            guestKey: p.userId ? null : p.coupon.guestKey,
+            guestKey: p.userId ? null : p.coupon.who.phoneKey,
+            phoneKey: p.coupon.who.phoneKey,
+            addressKey: p.coupon.who.addressKey,
+            visitorKey: p.coupon.who.visitorKey,
           },
         });
       }

@@ -34,6 +34,25 @@ export const httpDuration = new Histogram({
   registers: [registry],
 });
 
+/** Bot checks (D-93) by result: passed, refused, or skipped (Cloudflare unreachable). */
+export const botChecks = new Counter({
+  name: 'nasch_bot_checks_total',
+  help: 'Turnstile bot checks by result (passed, refused, unavailable).',
+  labelNames: ['result'] as const,
+  registers: [registry],
+});
+
+/**
+ * One-time codes by channel (sms, email), purpose and result: sent, or
+ * refused by the per-connection daily cap. The SMS spend alert reads it.
+ */
+export const otpCodes = new Counter({
+  name: 'nasch_otp_codes_total',
+  help: 'One-time codes by channel, purpose and result (sent, ip_capped).',
+  labelNames: ['channel', 'purpose', 'result'] as const,
+  registers: [registry],
+});
+
 export const jobRuns = new Counter({
   name: 'nasch_job_runs_total',
   help: 'Background sweep runs by job and result (success or failure).',
@@ -84,7 +103,10 @@ export type JobName =
   | 'sort-prices'
   | 'audit-retention'
   | 'analytics-retention'
-  | 'notification-retention';
+  | 'notification-retention'
+  | 'indexnow'
+  | 'occasion-reminders'
+  | 'referral-rewards';
 
 export function jobSucceeded(job: JobName, at: Date = new Date()) {
   jobRuns.inc({ job, result: 'success' });

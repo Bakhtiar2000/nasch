@@ -37,6 +37,8 @@ export class SaveCollectionDto {
   @IsOptional() @IsDateString() endsAt?: string | null;
   @IsOptional() @IsInt() @Min(0) @Max(100000) sortOrder?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  /** Keep out of search engines (D-84); the page still opens by address. */
+  @IsOptional() @IsBoolean() noindex?: boolean;
 
   @IsArray()
   @ArrayMinSize(1)

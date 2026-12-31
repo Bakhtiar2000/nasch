@@ -205,12 +205,34 @@ describe('authentication (e2e)', () => {
       .post(`${API}/auth/otp/request`)
       .send({ identifier: phone, purpose: 'LOGIN' })
       .expect(200);
-    // Within the resend cooldown the second request is refused.
+    // Within the resend cooldown no second code is sent, but the answer is the
+    // one an unknown number gets: a 429 here would say "this account exists".
+    const sent = ctx.sms.sent.length;
     const again = await ctx
       .http()
       .post(`${API}/auth/otp/request`)
       .send({ identifier: phone, purpose: 'LOGIN' });
-    expect(again.status).toBe(429);
+    const unknown = await ctx
+      .http()
+      .post(`${API}/auth/otp/request`)
+      .send({ identifier: freshPhone(), purpose: 'LOGIN' });
+    expect(again.status).toBe(200);
+    expect(again.body).toEqual(unknown.body);
+    expect(ctx.sms.sent.length).toBe(sent);
+  });
+
+  it('forgot-password within the cooldown answers like an unknown account', async () => {
+    const phone = freshPhone();
+    await register(phone).expect(201);
+    const ask = (identifier: string) =>
+      ctx.http().post(`${API}/auth/forgot-password`).send({ identifier });
+    expect((await ask(phone)).status).toBe(200);
+    const sent = ctx.sms.sent.length;
+    const again = await ask(phone);
+    const unknown = await ask(freshPhone());
+    expect(again.status).toBe(200);
+    expect(again.body).toEqual(unknown.body);
+    expect(ctx.sms.sent.length).toBe(sent);
   });
 
   it('resets a password by code and signs every session out', async () => {

@@ -268,6 +268,45 @@ export function redirectProblem(
   return null;
 }
 
+export interface RenamePlan {
+  /** Redirects away from the new address: it is a live page again. */
+  remove: string[];
+  /** Redirects that pointed at the old address now point at the new one. */
+  repoint: string[];
+  /** The old address, to send to the new one; null when nothing is needed. */
+  create: { fromPath: string; toPath: string } | null;
+}
+
+/**
+ * A page moved from `oldPath` to `newPath` (a slug change). Links and search
+ * results still point at the old address, so it answers a permanent redirect
+ * to the new one. Kept free of chains and loops like a hand-made redirect:
+ * earlier redirects to the old address are pointed at the new one, and a
+ * redirect away from the new address (a rename back) is removed.
+ */
+export function renamePlan(
+  oldPath: string,
+  newPath: string,
+  existing: { id: string; fromPath: string; toPath: string }[],
+): RenamePlan {
+  const from = normalizePath(oldPath);
+  const to = normalizePath(newPath);
+  if (!from || !to || from === to || from === '/')
+    return { remove: [], repoint: [], create: null };
+  return {
+    remove: existing.filter((r) => r.fromPath === to).map((r) => r.id),
+    repoint: existing
+      .filter(
+        (r) =>
+          r.fromPath !== to &&
+          (r.toPath === from || normalizePath(r.toPath) === from),
+      )
+      .map((r) => r.id),
+    // An existing redirect from the old address is replaced by this one.
+    create: { fromPath: from, toPath: to },
+  };
+}
+
 /** Links per menu; the header strip scrolls, but a long menu helps nobody. */
 export const MAX_MENU_ITEMS = 12;
 export const MENU_LABEL_MAX = 40;

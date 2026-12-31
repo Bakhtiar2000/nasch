@@ -72,16 +72,17 @@ describe('lots, purchases and stock takes (e2e)', () => {
       .set('x-cart-token', tok)
       .send({ variantId, quantity })
       .expect(201);
+    const orderPhone = freshPhone();
     return api()
       .post(`${API}/orders`)
       .set('x-cart-token', tok)
       .set('Idempotency-Key', hex(12))
       .send({
         customerName: 'Ayesha Rahman',
-        customerPhone: '01712345678',
+        customerPhone: orderPhone,
         address: {
           recipientName: 'Ayesha',
-          phone: '01712345678',
+          phone: orderPhone,
           thanaId,
           line1: 'House 12, Road 5',
         },

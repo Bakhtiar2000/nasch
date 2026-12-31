@@ -2,19 +2,39 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { HomeSections } from "@/components/home/home-sections";
 import { RuntimeOnly } from "@/components/runtime-only";
-import { getStoreContact } from "@/lib/settings/server";
-import { jsonLdScript, canonical, organizationJsonLd } from "@/lib/seo";
+import {
+  getShopLocation,
+  getSocialLinks,
+  getStoreContact,
+} from "@/lib/settings/server";
+import {
+  jsonLdScript,
+  canonical,
+  organizationJsonLd,
+  websiteJsonLd,
+} from "@/lib/seo";
 
 export const metadata: Metadata = { alternates: canonical("/") };
 
-/** Who runs the shop, for search engines (home page only). */
+/** Who runs the shop and what the site is called, for search engines (home page only). */
 async function OrganizationJsonLd() {
-  const store = await getStoreContact();
+  const [store, social, shop] = await Promise.all([
+    getStoreContact(),
+    getSocialLinks(),
+    getShopLocation(),
+  ]);
   return (
     <script
       type="application/ld+json"
       dangerouslySetInnerHTML={{
-        __html: jsonLdScript(organizationJsonLd(store)),
+        __html: jsonLdScript([
+          organizationJsonLd(
+            store,
+            social.map((s) => s.url),
+            shop,
+          ),
+          websiteJsonLd(store.name),
+        ]),
       }}
     />
   );

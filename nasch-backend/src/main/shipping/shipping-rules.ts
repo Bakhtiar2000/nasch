@@ -63,3 +63,37 @@ export function deliveryFee(
   const extraKg = Math.max(0, Math.ceil(weightGrams / 1000) - 1);
   return roundMoney(add(rate.fee, multiply(money(rate.extraPerKg), extraKg)));
 }
+
+export interface DeliverySummary {
+  /** The country-wide (DEFAULT) base fee, or null when none is set. */
+  standardFee: string | null;
+  /** Free at or above this basket total under the DEFAULT rate. */
+  freeOverSubtotal: string | null;
+  /** Lowest and highest base fee over every live rate. */
+  minFee: string;
+  maxFee: string;
+}
+
+/**
+ * What the shop charges for delivery in general, for search engines and
+ * shopping feeds, which cannot know the shopper's thana. Null when no live
+ * rate exists (checkout refuses then too). Base fees only: weight surcharges
+ * depend on the basket.
+ */
+export function deliverySummary(rates: RateFacts[]): DeliverySummary | null {
+  const live = rates.filter((r) => r.isActive);
+  if (!live.length) return null;
+  const fees = live.map((r) => roundMoney(money(r.fee)));
+  const min = fees.reduce((a, b) => (b.lessThan(a) ? b : a));
+  const max = fees.reduce((a, b) => (b.greaterThan(a) ? b : a));
+  const standard = live.find((r) => r.scope === 'DEFAULT');
+  return {
+    standardFee: standard ? roundMoney(money(standard.fee)).toFixed(2) : null,
+    freeOverSubtotal:
+      standard?.freeOverSubtotal != null
+        ? roundMoney(money(standard.freeOverSubtotal)).toFixed(2)
+        : null,
+    minFee: min.toFixed(2),
+    maxFee: max.toFixed(2),
+  };
+}

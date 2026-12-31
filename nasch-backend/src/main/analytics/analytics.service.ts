@@ -11,7 +11,12 @@ import {
   normalizeTouch,
   type Touch,
 } from './attribution';
-import type { AttributionDto, EventBatchDto } from './analytics.dto';
+import type {
+  AttributionDto,
+  EventBatchDto,
+  WebVitalBatchDto,
+} from './analytics.dto';
+import { plausible, rate, vitalRoute } from './web-vitals';
 import { AnalyticsRepository } from './analytics.repository';
 
 /** Server-only events: what reports count as money and leads. */
@@ -75,6 +80,25 @@ export class AnalyticsService {
       campaign: touch?.campaign ?? null,
     }));
     await this.repo.insert(rows);
+    return { accepted: rows.length };
+  }
+
+  /**
+   * Real-visitor page speed (D-86). The route must be a known pattern, the
+   * value plausible; the rating is ours. Robots' numbers are not visitors'.
+   */
+  async ingestVitals(batch: WebVitalBatchDto, userAgent: string | undefined) {
+    if (isBot(userAgent)) return { accepted: 0 };
+    const rows = batch.samples
+      .filter((v) => plausible(v.name, v.value))
+      .map((v) => ({
+        metric: v.name,
+        value: v.value,
+        rating: rate(v.name, v.value),
+        route: vitalRoute(v.route),
+        device: v.device,
+      }));
+    if (rows.length) await this.repo.insertVitals(rows);
     return { accepted: rows.length };
   }
 

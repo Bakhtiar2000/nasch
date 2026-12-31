@@ -59,13 +59,13 @@ Documented in `nasch-backend/.env.example` and `nasch-frontend/.env.example` (cr
 | `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME`, `BKASH_PASSWORD`, `BKASH_SANDBOX` | bKash tokenised checkout |
 | `NAGAD_MERCHANT_ID`, `NAGAD_PUBLIC_KEY`, `NAGAD_PRIVATE_KEY`, `NAGAD_SANDBOX` | Nagad |
 | `PATHAO_*`, `STEADFAST_*` | courier accounts (or via console, encrypted) |
-| `TURNSTILE_SECRET` | server-side captcha verification |
 | `ORDER_UNPAID_EXPIRY_MINUTES` | default 120 |
 | `AUDIT_RETENTION_DAYS` | default 365, floor 90 |
 | `RUN_SCHEDULERS` | default `true`; `false` stops this instance's sweeps (outbox, reminders, stock alerts, retention). Sweeps are safe on several instances at once, so this only saves repeated work; campaign prices refresh everywhere regardless |
 | `METRICS_TOKEN` | enables `GET /metrics` (Prometheus, outside `/api/v1`); ≥ 32 characters; unset = the route answers 404 |
 | `MAX_IN_FLIGHT` | default `100`; requests one instance serves at once before it answers 503 + `Retry-After` (writes get 25 % more); `0` = no shedding. Measured in `docs/LOAD_TEST.md` |
 | `REVALIDATE_URL` + `REVALIDATE_SECRET` | set together or not at all; the storefront's `/api/revalidate` on its **internal** origin (e.g. `http://web:3000/api/revalidate`) and a shared secret ≥ 32 characters (same value as the web app's). A console change then refreshes the storefront's cached reads at once (D-55); unset = they expire on their own within minutes |
+| `INDEXNOW_KEY` | optional; 8–128 letters, digits or hyphens (boot refuses another shape). Same value on the web app. Every 10 minutes the API tells IndexNow (Bing, Yandex, Seznam, Naver…) which ever-public pages changed (D-85); never from development or test |
 | `DATABASE_POOL_MAX` | default `10` (pg); connections per instance. Keep instances × this under the database's connection limit; raising it did not add throughput in M-47 |
 | `SENTRY_DSN` | dormant when unset |
 | `SWAGGER_ENABLED` | explicit opt-in for `/docs` outside dev/test |
@@ -79,7 +79,7 @@ Documented in `nasch-backend/.env.example` and `nasch-frontend/.env.example` (cr
 | `NEXT_PUBLIC_SITE_URL` | canonical/OG/sitemap origin |
 | `MEDIA_ORIGIN` | **required for photos**, at build *and* at start: the API's `S3_PUBLIC_URL` (the CDN base, e.g. `https://media.nasch.com.bd/nasch-public`). The storefront's image optimizer fetches, resizes and re-encodes photos only from under this URL and serves them from its own origin (`/_next/image`, D-63); unset, no uploaded photo is shown and the build prints a warning. Resized copies are cached on the web server's disk (`.next/cache/images`) for 31 days; give it a persistent volume or accept re-encoding after each deploy. A private-network host (localhost) is allowed only for local MinIO |
 | `REVALIDATE_SECRET` | runtime, not public; same value as the API's. Unset = `/api/revalidate` answers 404 and cached pages expire on their own (D-55). With more than one web instance, configure shared tag coordination first (OPEN_ITEMS R-21) |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | captcha widget |
+| `INDEXNOW_KEY` | runtime; the API's value. Served at `/indexnow-key.txt` (the key is public by design); unset = 404 |
 | `NEXT_PUBLIC_GA_ID` (G-…), `NEXT_PUBLIC_GTM_ID` (GTM-…), `NEXT_PUBLIC_META_PIXEL_ID` (digits) | third-party tags, inlined at build **and** baked into the CSP at build: changing one needs a rebuild. Loaded only after consent; a malformed id is ignored. Tags added inside a GTM container need their origins added to the CSP in `next.config.ts` |
 | `NEXT_PUBLIC_SENTRY_DSN` | inlined at build — setting it on a running deployment does nothing |
 

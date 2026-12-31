@@ -27,6 +27,16 @@ const code = z
   .trim()
   .regex(/^\d{6}$/, { message: "code" });
 
+/**
+ * A two-factor recovery code as printed (`ABCD-EFGH-JKMN-PQRS`), typed in any
+ * case, with or without dashes or spaces. Mirrors `normaliseRecoveryCode` in
+ * the API, which is the authority.
+ */
+export const isRecoveryCodeShape = (v: string): boolean =>
+  /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{16}$/.test(
+    v.replace(/[\s-]/g, "").toUpperCase(),
+  );
+
 export const loginSchema = z.object({
   identifier: z.string().trim().min(3, { message: "required" }).max(120),
   password: z.string().min(1, { message: "required" }).max(100),
@@ -34,6 +44,14 @@ export const loginSchema = z.object({
     .string()
     .trim()
     .regex(/^(\d{6})?$/, { message: "code" })
+    .optional(),
+  /** In place of `totpCode` when the authenticator is lost (D-98). */
+  recoveryCode: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || isRecoveryCodeShape(v), {
+      message: "recoveryCode",
+    })
     .optional(),
 });
 
@@ -45,6 +63,12 @@ export const registerSchema = z.object({
     z.string().trim().email({ message: "email" }),
   ]),
   password,
+  /** The texted code, when sign-up asks for one (428 from the API). */
+  phoneCode: z
+    .string()
+    .trim()
+    .regex(/^(\d{6})?$/, { message: "code" })
+    .optional(),
 });
 
 export const forgotSchema = z.object({

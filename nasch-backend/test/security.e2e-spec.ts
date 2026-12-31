@@ -70,4 +70,18 @@ describe('API-wide security controls (e2e)', () => {
     const text = JSON.stringify(bad.body ?? {});
     expect(text).not.toMatch(/prisma|stack|at [A-Za-z]+\.|node_modules/i);
   });
+
+  it('does not echo a phone or tracking token back in an error body', async () => {
+    const miss = await api()
+      .get(`${API}/orders/track`)
+      .query({ number: 'NSC-0000001', phone: '01712345678' })
+      .expect(404);
+    expect(miss.body.path).toMatch(/^\/api\/v1\/orders\/track/);
+    expect(JSON.stringify(miss.body)).not.toContain('1712345678');
+    const link = await api()
+      .get(`${API}/orders/track`)
+      .query({ number: 'NSC-0000001', t: 'A'.repeat(22) })
+      .expect(404);
+    expect(JSON.stringify(link.body)).not.toContain('A'.repeat(22));
+  });
 });

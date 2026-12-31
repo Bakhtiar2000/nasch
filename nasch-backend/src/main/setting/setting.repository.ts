@@ -23,4 +23,12 @@ export class SettingRepository {
   remove(key: string) {
     return this.prisma.setting.deleteMany({ where: { key } });
   }
+
+  async hasTwoFactor(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { totpEnabledAt: true },
+    });
+    return !!user?.totpEnabledAt;
+  }
 }

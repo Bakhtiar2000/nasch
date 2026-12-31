@@ -43,7 +43,8 @@ const type: TypeShape = {
       role: R.DESCRIPTIVE,
       isMulti: true,
       isRequired: false,
-      optionIds: new Set(['milk', 'nuts']),
+      optionIds: new Set(['milk', 'nuts', 'none']),
+      noneOptionId: 'none',
     },
   ],
 };
@@ -86,6 +87,24 @@ const problems = (mutate: (p: DraftProduct) => void) => {
 describe('productProblems', () => {
   it('accepts a complete product', () =>
     expect(productProblems(good(), type)).toEqual([]));
+
+  it('keeps "None of these" on its own (D-102)', () => {
+    expect(
+      problems(
+        (p) =>
+          (p.values[1] = { attributeId: 'allergens', optionIds: ['none'] }),
+      ),
+    ).toEqual([]);
+    expect(
+      problems(
+        (p) =>
+          (p.values[1] = {
+            attributeId: 'allergens',
+            optionIds: ['none', 'milk'],
+          }),
+      ),
+    ).toEqual([expect.stringMatching(/None of these/)]);
+  });
 
   it('needs a name, a variant, unique SKUs and one default', () => {
     expect(

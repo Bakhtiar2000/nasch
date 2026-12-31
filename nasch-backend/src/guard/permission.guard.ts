@@ -33,6 +33,19 @@ export class PermissionGuard implements CanActivate {
     if (!user) {
       throw new HttpException('User not found', HttpStatus.UNAUTHORIZED);
     }
+    // Before the owner's pass: "the team must use two-factor" covers the
+    // owner's account too, the one most worth taking over. Turning it on is an
+    // account route (AuthGuard only), so this never locks anyone out of that.
+    if (user.mustEnrolTwoFactor) {
+      throw new HttpException(
+        {
+          message:
+            'Turn on two-factor sign-in before using the console: the team must use it. Open Two-factor sign-in in the console menu.',
+          errorDetails: { code: 'TWO_FACTOR_REQUIRED' },
+        },
+        HttpStatus.FORBIDDEN,
+      );
+    }
     if (isOwner(user.role)) return true;
 
     if (this.mode === 'owner') {

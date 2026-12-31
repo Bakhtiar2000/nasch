@@ -30,5 +30,11 @@ async function main() {
   };
   execSync('npx prisma migrate deploy', { stdio: 'inherit', env });
   execSync('npx ts-node -r tsconfig-paths/register prisma/seed.ts', { stdio: 'inherit', env });
+  // Every e2e request comes from 127.0.0.1: without this, codes from earlier
+  // runs would count towards today's per-connection cap (auth.textedCodesPerIpPerDay).
+  const db = new Client({ connectionString: E2E_DATABASE_URL });
+  await db.connect();
+  await db.query('DELETE FROM otp_challenges');
+  await db.end();
 }
 void main();

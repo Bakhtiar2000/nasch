@@ -43,6 +43,12 @@ export class RegisterDto {
   @IsOptional()
   @IsEnum(Locale)
   locale?: Locale;
+
+  /** The texted code, on the second submit when `auth.verifyPhoneAtSignUp` is on. */
+  @IsOptional()
+  @IsString()
+  @Length(6, 6)
+  phoneCode?: string;
 }
 
 export class LoginDto {
@@ -63,6 +69,12 @@ export class LoginDto {
   @IsString()
   @Length(6, 6)
   totpCode?: string;
+
+  /** In place of `totpCode` when the authenticator is lost: one use each (D-98). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  recoveryCode?: string;
 }
 
 export class RequestOtpDto {
@@ -124,7 +136,13 @@ export class TotpCodeDto {
   code: string;
 }
 
-export class TotpDisableDto extends TotpCodeDto {
+/** Password plus a code from the app (6 digits) or an unused recovery code. */
+export class TotpDisableDto {
+  @IsString()
+  @MinLength(6)
+  @MaxLength(40)
+  code: string;
+
   @IsString()
   @MaxLength(100)
   password: string;

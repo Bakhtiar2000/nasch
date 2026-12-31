@@ -29,6 +29,22 @@ describe('text setting formats', () => {
     );
   });
 
+  it('checks shop opening hours and keeps them optional (D-87)', () => {
+    expect(
+      validateSettingValue(
+        'store.openingHours',
+        'Sa-Th 10:00-21:00, Fr 15:00-21:00',
+      ),
+    ).toBeNull();
+    expect(validateSettingValue('store.openingHours', '')).toBeNull();
+    expect(validateSettingValue('store.openingHours', '10am to 9pm')).toMatch(
+      /^Shop opening hours: /,
+    );
+    expect(validateSettingValue('store.mapUrl', 'maps.google.com')).toMatch(
+      /https/,
+    );
+  });
+
   it('ignores a stored value that no longer fits', () => {
     expect(parseStored('store.whatsappNumber', '+880 1700')).toBeNull();
     expect(parseStored('social.youtube', 'https://youtube.com/@nasch')).toBe(

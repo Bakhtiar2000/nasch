@@ -99,6 +99,19 @@ export class SettingService {
       checked.push({ key, value: value as SettingValue });
     }
 
+    // Requiring two-factor of the team, the person saving included: without
+    // it on their own account, the next console request would lock them out.
+    if (
+      checked.some(
+        (c) => c.key === 'auth.requireStaffTwoFactor' && c.value === true,
+      ) &&
+      !(await this.repository.hasTwoFactor(userId))
+    )
+      throw new HttpException(
+        'Turn on two-factor sign-in for your own account first, then require it of the team.',
+        HttpStatus.CONFLICT,
+      );
+
     const before = await this.ownValues({ fresh: true });
     for (const { key, value } of checked) {
       if (value === null) await this.repository.remove(key);

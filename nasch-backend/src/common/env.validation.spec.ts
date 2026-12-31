@@ -27,6 +27,15 @@ describe('environmentProblems', () => {
     ).toEqual([]);
   });
 
+  it('leaves INDEXNOW_KEY optional but refuses a malformed one (D-85)', () => {
+    expect(
+      environmentProblems({ ...base, INDEXNOW_KEY: 'a1b2c3d4e5f6' }),
+    ).toEqual([]);
+    expect(environmentProblems({ ...base, INDEXNOW_KEY: 'bad key' })).toEqual([
+      'INDEXNOW_KEY must be 8 to 128 letters, digits or hyphens',
+    ]);
+  });
+
   it('takes the storefront revalidation URL and secret together, the secret long', () => {
     const url = 'http://web:3000/api/revalidate';
     const secret = 's'.repeat(32);

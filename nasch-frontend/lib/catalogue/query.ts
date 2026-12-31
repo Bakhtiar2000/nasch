@@ -11,8 +11,17 @@ export interface ListParams {
   badge?: ProductBadge;
   priceMin?: string;
   priceMax?: string;
+  /** `key` keeps any of the values; `!key` is "free from" them (D-102). */
   filters: Record<string, string[]>;
 }
+
+/** The filter-map key for a facet: "free from" facets are kept as `!key`. */
+export const filterKey = (a: { key: string; mode?: string }) =>
+  a.mode === "exclude" ? `!${a.key}` : a.key;
+
+/** `f_key` / `x_key` in a query string. */
+const param = (key: string) =>
+  key.startsWith("!") ? `x_${key.slice(1)}` : `f_${key}`;
 
 type SP = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) =>
@@ -31,13 +40,13 @@ const num = (v?: string) =>
 export function parseSearchParams(sp: SP): ListParams {
   const filters: Record<string, string[]> = {};
   for (const [k, v] of Object.entries(sp)) {
-    if (!k.startsWith("f_")) continue;
+    if (!k.startsWith("f_") && !k.startsWith("x_")) continue;
     const vals = (Array.isArray(v) ? v.join(",") : (v ?? ""))
       .split(",")
       .map((s) => s.trim())
       .filter((s) => /^[\w.-]{1,41}$/.test(s));
     if (vals.length && /^[a-z][a-z0-9_]{1,40}$/.test(k.slice(2)))
-      filters[k.slice(2)] = vals.slice(0, 20);
+      filters[(k.startsWith("x_") ? "!" : "") + k.slice(2)] = vals.slice(0, 20);
   }
   const sort = first(sp.sort);
   const page = Number(first(sp.page));
@@ -73,7 +82,7 @@ export function toApiQuery(
   if (p.badge) u.set("badge", p.badge);
   if (p.priceMin) u.set("priceMin", p.priceMin);
   if (p.priceMax) u.set("priceMax", p.priceMax);
-  for (const [k, v] of Object.entries(p.filters)) u.set(`f_${k}`, v.join(","));
+  for (const [k, v] of Object.entries(p.filters)) u.set(param(k), v.join(","));
   u.set("pageNumber", String(p.page));
   u.set("pageSize", String(pageSize));
   return u.toString();
@@ -88,7 +97,7 @@ export function toUrlQuery(p: ListParams): string {
   if (p.badge) u.set("badge", p.badge);
   if (p.priceMin) u.set("priceMin", p.priceMin);
   if (p.priceMax) u.set("priceMax", p.priceMax);
-  for (const [k, v] of Object.entries(p.filters)) u.set(`f_${k}`, v.join(","));
+  for (const [k, v] of Object.entries(p.filters)) u.set(param(k), v.join(","));
   if (p.page > 1) u.set("page", String(p.page));
   const s = u.toString();
   return s ? `?${s}` : "";

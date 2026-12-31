@@ -136,6 +136,7 @@ export const contentSchema = z.object({
   summaryEn: z.string().trim().max(300, "At most 300 characters"),
   coverUrl: z.string(),
   showInFooter: z.boolean(),
+  noindex: z.boolean(),
 });
 export type ContentValues = z.infer<typeof contentSchema>;
 
@@ -147,6 +148,7 @@ export function toContentBody(v: ContentValues, blocksEn: Block[]) {
     summaryEn: v.summaryEn,
     coverUrl: v.coverUrl,
     showInFooter: v.showInFooter,
+    noindex: v.noindex,
     blocksEn,
   };
 }

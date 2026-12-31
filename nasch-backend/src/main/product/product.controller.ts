@@ -29,6 +29,7 @@ import {
 } from './product.dto';
 import { ProductService } from './product.service';
 import { Revalidates } from 'src/main/revalidation/revalidation';
+import { EXCLUDE_PREFIX } from './free-from';
 
 class ClickDto {
   @IsString() @MaxLength(120) query: string;
@@ -43,8 +44,10 @@ function parsePublicQuery(raw: Record<string, unknown>) {
   const filters: Record<string, string[]> = {};
   const rest: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (k.startsWith('f_') && typeof v === 'string')
-      filters[k.slice(2)] = v
+    // `f_key` keeps products with any of the values; `x_key` ("free from",
+    // D-102) keeps products declared without any of them.
+    if ((k.startsWith('f_') || k.startsWith('x_')) && typeof v === 'string')
+      filters[(k.startsWith('x_') ? EXCLUDE_PREFIX : '') + k.slice(2)] = v
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean)
@@ -107,6 +110,17 @@ export class ProductController {
     });
   }
 
+  /** Public: every live variant, priced now, for the storefront's shopping feeds. */
+  @Get('catalogue/feed')
+  async feed(@Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Product feed fetched successfully',
+      data: await this.products.feed(),
+    });
+  }
+
   @Get('products/facets')
   async facets(@Req() req: Request, @Res() res: Response) {
     const { dto } = parsePublicQuery(req.query);
@@ -128,6 +142,20 @@ export class ProductController {
       res,
       'Products fetched successfully',
       await this.products.cardsBySlugs(q.slugs, resolveLocale(req)),
+    );
+  }
+
+  /** Products bought with this one by several customers (M-72, D-104). */
+  @Get('products/:slug/together')
+  async together(
+    @Param('slug') slug: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    ok(
+      res,
+      'Products fetched successfully',
+      await this.products.boughtTogether(slug, resolveLocale(req)),
     );
   }
 

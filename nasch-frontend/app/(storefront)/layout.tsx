@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { PageViews } from "@/components/analytics";
+import { ReferralCapture } from "@/components/referral-capture";
 import { ConsentBanner } from "@/components/consent-banner";
 import { CocoaFlurry } from "@/components/delight/cocoa-flurry";
 import { RuntimeOnly } from "@/components/runtime-only";
@@ -7,6 +8,7 @@ import { HeaderFallback, SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteNav } from "@/components/site-nav";
 import { WithStore } from "@/components/store-provider";
+import { WebVitals } from "@/components/web-vitals";
 import { WelcomePopup } from "@/components/welcome-popup";
 import { WhatsAppButton } from "@/components/whatsapp-button";
 import { getPopup } from "@/lib/content/server";
@@ -44,6 +46,8 @@ export default function StorefrontLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={null}>
         <PageViews />
       </Suspense>
+      <WebVitals />
+      <ReferralCapture />
       <div className="mx-auto w-full max-w-7xl flex-1 px-4 pb-10 pt-8 sm:px-6">
         {children}
       </div>

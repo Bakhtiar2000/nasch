@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { MeltedEdge } from "@/components/brand/decor";
 import { ConsentSettingsButton } from "@/components/consent-banner";
@@ -6,9 +7,11 @@ import { SocialLinks } from "@/components/brand/social-icons";
 import { MenuLink } from "@/components/content/menu-link";
 import { Mascot } from "@/components/delight/mascot";
 import { RuntimeOnly } from "@/components/runtime-only";
+import { BRAND_ART } from "@/lib/brand";
 import { getFooterPages, getMenus } from "@/lib/content/server";
 import { t } from "@/lib/messages";
-import { getSocialLinks } from "@/lib/settings/server";
+import { daysLabel } from "@/lib/opening-hours";
+import { getShopLocation, getSocialLinks } from "@/lib/settings/server";
 
 /** The store's social profiles (D-77); nothing when none are set. */
 async function FooterSocial() {
@@ -18,6 +21,51 @@ async function FooterSocial() {
     <div className="mt-6">
       <h2 className="eyebrow mb-3 text-gold">{t.social.title}</h2>
       <SocialLinks links={links} tone="light" />
+    </div>
+  );
+}
+
+/**
+ * The shop customers can visit (D-87), as the home page's structured data
+ * describes it; nothing until staff set its address.
+ */
+async function FooterShop() {
+  const shop = await getShopLocation();
+  if (!shop) return null;
+  return (
+    <div className="mt-6 text-sm text-cream/75">
+      <h2 className="eyebrow mb-3 text-gold">{t.footer.visit}</h2>
+      <address className="not-italic leading-relaxed">
+        {shop.streetAddress}
+        <br />
+        {shop.city}
+        {shop.postalCode ? ` ${shop.postalCode}` : ""}
+      </address>
+      {shop.hours ? (
+        <dl className="mt-3 space-y-0.5" aria-label={t.footer.hours}>
+          {shop.hours.map((g) => (
+            <div
+              key={`${g.from}-${g.to}-${g.opens}`}
+              className="flex flex-wrap gap-x-2"
+            >
+              <dt>{daysLabel(g)}</dt>
+              <dd className="text-cream">
+                {g.opens}–{g.closes}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {shop.mapUrl ? (
+        <a
+          href={shop.mapUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${LINK} mt-2`}
+        >
+          {t.footer.directions}
+        </a>
+      ) : null}
     </div>
   );
 }
@@ -83,37 +131,30 @@ export function SiteFooter() {
   const p = (path: string) => path;
   return (
     <footer className="mt-24 print:hidden">
-      <div className="relative">
-        {/* Chunk sits on the melted edge, waving goodbye. */}
-        <div className="pointer-events-none absolute bottom-[55%] right-6 sm:right-16 [&_button]:pointer-events-auto">
-          <Mascot
-            mood="wave"
-            size={84}
-            say={t.delight.mascotFooter}
-            sayAt="left"
-            interactive
-          />
-        </div>
-        <MeltedEdge className="text-cocoa" />
-      </div>
+      <MeltedEdge className="text-cocoa" />
       <div className="bg-cocoa text-cream">
-        <div className="mx-auto max-w-7xl px-4 pb-8 pt-12 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 pb-1 pt-12 sm:px-6">
           <div className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
             <div className="col-span-2 lg:col-span-1">
               <Link
                 href={p("/")}
-                className="font-display text-4xl font-semibold tracking-[0.18em] text-ivory"
+                className="inline-block rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
               >
-                {t.brand}
+                <Image
+                  src={BRAND_ART.logoDark.src}
+                  width={BRAND_ART.logoDark.width}
+                  height={BRAND_ART.logoDark.height}
+                  alt={t.brand}
+                  unoptimized
+                  className="h-auto w-56"
+                />
               </Link>
               <p className="mt-3 font-display text-xl italic text-gold">
                 {t.tagline}
               </p>
-              <p className="mt-4 max-w-xs text-sm leading-relaxed text-cream/70">
-                {t.home.heroText}
-              </p>
               <Suspense fallback={null}>
                 <RuntimeOnly>
+                  <FooterShop />
                   <FooterSocial />
                 </RuntimeOnly>
               </Suspense>
@@ -146,7 +187,19 @@ export function SiteFooter() {
               </RuntimeOnly>
             </Suspense>
           </div>
-          <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-ivory/15 pt-6 text-sm text-cream/70">
+          {/* Chunk stands on the rule above the copyright, waving goodbye (D-106).
+              Absolutely placed so it takes no row of its own; the phone margin
+              leaves room so its bubble never covers the last links. */}
+          <div className="relative mt-28 flex flex-wrap items-center justify-between gap-4 border-t border-ivory/15 py-3 text-sm text-cream/70 lg:mt-10">
+            <div className="absolute bottom-full inset-e-2 sm:inset-e-6">
+              <Mascot
+                mood="wave"
+                size={72}
+                say={t.delight.mascotFooter}
+                sayAt="left"
+                interactive
+              />
+            </div>
             <p>
               © {t.brand} · {t.footer.rights}
             </p>

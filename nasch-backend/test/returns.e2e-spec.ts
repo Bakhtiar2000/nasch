@@ -91,12 +91,18 @@ describe('returns and refunds (e2e)', () => {
       .set(bearer(user))
       .send({ variantId, quantity: qty })
       .expect(201);
+    const orderPhone = freshPhone();
     const o = data(
       await api()
         .post(`${API}/orders`)
         .set(bearer(user))
         .set('Idempotency-Key', key())
-        .send({ ...body, address: { ...body.address, thanaId } })
+        .send({
+          ...body,
+          // A fresh number: a fixed one collects history and gets held (D-91).
+          customerPhone: orderPhone,
+          address: { ...body.address, phone: orderPhone, thanaId },
+        })
         .expect(201),
     );
     const to = (status: string) =>

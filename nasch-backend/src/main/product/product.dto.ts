@@ -109,6 +109,8 @@ export class SaveProductDto {
   @IsOptional() @IsInt() @Min(0) @Max(24 * 60) leadTimeHours?: number;
   @IsOptional() @IsInt() @Min(1) @Max(3650) shelfLifeDays?: number | null;
   @IsOptional() @IsBoolean() isFeatured?: boolean;
+  /** Keep out of search engines (D-84); the page still opens by address. */
+  @IsOptional() @IsBoolean() noindex?: boolean;
   /** Merchandising labels (D-73); each at most once. */
   @IsOptional()
   @IsArray()

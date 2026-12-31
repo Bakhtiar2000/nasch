@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -7,6 +8,7 @@ import { ChevronDown, Search, User, X } from "lucide-react";
 import { CartLink } from "@/components/cart/cart-link";
 import { SearchBox } from "@/components/catalogue/search-box";
 import { RainRope } from "@/components/delight/rain-rope";
+import { BRAND_ART } from "@/lib/brand";
 import { isStaff } from "@/lib/permissions";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import { useLogoutMutation } from "@/lib/store/auth-api";
@@ -19,14 +21,23 @@ import { siteConfig } from "@/site.config";
 const ICON_BTN =
   "wiggle-hover inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm sm:px-3 font-medium text-cocoa transition-[background-color,transform] duration-300 ease-soft hover:bg-biscuit/35 active:scale-95 focus-visible:outline-2 focus-visible:outline-burgundy";
 
-/** The wordmark. Also the fallback while the header's store loads. */
+/** The logo's wordmark (D-88). Also the fallback while the header's store loads. */
 export function Wordmark() {
+  const art = BRAND_ART.wordmark;
   return (
     <Link
       href="/"
-      className="sheen inline-flex min-h-11 items-center font-display text-[1.4rem] font-semibold leading-none tracking-[0.12em] min-[360px]:text-2xl sm:text-[1.75rem] sm:tracking-[0.18em] text-cocoa"
+      className="inline-flex min-h-11 shrink-0 items-center rounded-md transition-transform duration-300 ease-soft hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy"
     >
-      {siteConfig.brand.name}
+      <Image
+        src={art.src}
+        width={art.width}
+        height={art.height}
+        alt={siteConfig.brand.name}
+        unoptimized
+        loading="eager"
+        className="h-9 w-auto sm:h-10 md:h-11"
+      />
     </Link>
   );
 }

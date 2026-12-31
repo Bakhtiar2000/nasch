@@ -23,9 +23,15 @@ export default async function Page() {
       <WithStore>
         <MyOrders />
       </WithStore>
-      <p className="mt-8 text-sm">
+      <p className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm">
         <Link className="text-burgundy underline" href="/account/preferences">
           {t.newsletter.preferences}
+        </Link>
+        <Link className="text-burgundy underline" href="/account/occasions">
+          {t.occasions.title}
+        </Link>
+        <Link className="text-burgundy underline" href="/account/referral">
+          {t.referral.title}
         </Link>
       </p>
     </main>

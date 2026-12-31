@@ -14,6 +14,7 @@ import {
 import type { Response } from 'express';
 import { AuthGuard } from 'src/guard/auth.guard';
 import { Can } from 'src/guard/permission.guard';
+import { Revalidates } from 'src/main/revalidation/revalidation';
 import sendResponse from 'src/utils/sendResponse';
 import { SaveShippingRateDto } from './shipping.dto';
 import { ShippingService } from './shipping.service';
@@ -25,8 +26,25 @@ const ok = (
   statusCode = HttpStatus.OK,
 ) => sendResponse(res, { statusCode, success: true, message, data });
 
+/** Public: the general delivery fee, for product structured data and feeds. */
+@Controller('shipping')
+export class PublicShippingController {
+  constructor(private readonly shipping: ShippingService) {}
+
+  @Get('summary')
+  async summary(@Res() res: Response) {
+    ok(
+      res,
+      'Delivery summary fetched successfully',
+      await this.shipping.summary(),
+    );
+  }
+}
+
 @Controller('admin/shipping-rates')
 @UseGuards(AuthGuard, Can('shipping.manage'))
+// The storefront reads the delivery summary under the settings tag.
+@Revalidates('settings')
 export class ShippingController {
   constructor(private readonly shipping: ShippingService) {}
 

@@ -6,6 +6,7 @@ import {
   Prisma,
 } from 'src/generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
+import type { RenamePlan } from './content-rules';
 
 const LIST = {
   id: true,
@@ -14,6 +15,7 @@ const LIST = {
   status: true,
   publishAt: true,
   showInFooter: true,
+  noindex: true,
   titleBn: true,
   titleEn: true,
   summaryBn: true,
@@ -104,7 +106,7 @@ export class ContentRepository {
 
   sitemap(now: Date) {
     return this.prisma.contentPage.findMany({
-      where: live(now),
+      where: { ...live(now), noindex: false },
       select: { kind: true, slug: true, updatedAt: true },
       orderBy: { slug: 'asc' },
       take: 5000,
@@ -244,6 +246,26 @@ export class ContentRepository {
 
   createRedirect(data: Prisma.RedirectUncheckedCreateInput) {
     return this.prisma.redirect.create({ data });
+  }
+
+  /** A rename's redirects, all or none (`renamePlan`). */
+  async applyRename(plan: RenamePlan, createdBy: string | null) {
+    if (!plan.create) return;
+    const { fromPath, toPath } = plan.create;
+    await this.prisma.$transaction([
+      this.prisma.redirect.deleteMany({
+        where: { id: { in: plan.remove } },
+      }),
+      this.prisma.redirect.updateMany({
+        where: { id: { in: plan.repoint } },
+        data: { toPath },
+      }),
+      this.prisma.redirect.upsert({
+        where: { fromPath },
+        create: { fromPath, toPath, permanent: true, createdBy },
+        update: { toPath, permanent: true },
+      }),
+    ]);
   }
 
   deleteRedirect(id: string) {

@@ -2,8 +2,15 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from 'src/generated/prisma';
 import { money, type Money } from 'src/utils/money';
 import {
+  REFERRAL_REFUSAL_MESSAGE,
+  referralCoupon,
+  referralRefusal,
+} from 'src/main/referral/referral-rules';
+import { SettingService } from 'src/main/setting/setting.service';
+import {
   COUPON_REFUSAL_MESSAGE,
   evaluateCoupon,
+  type CouponCustomer,
   type CouponResult,
 } from './coupon-rules';
 import { SaveCouponDto } from './coupon.dto';
@@ -14,7 +21,10 @@ const dec = (v: number | null | undefined) =>
 
 @Injectable()
 export class CouponService {
-  constructor(private readonly repo: CouponRepository) {}
+  constructor(
+    private readonly repo: CouponRepository,
+    private readonly settings: SettingService,
+  ) {}
 
   adminList() {
     return this.repo.all();
@@ -56,7 +66,8 @@ export class CouponService {
 
   async update(id: string, dto: SaveCouponDto) {
     const current = await this.repo.byId(id);
-    if (!current)
+    // A referral code (D-105) takes its terms from the referral settings.
+    if (!current || current.referrerId)
       throw new HttpException('Coupon not found', HttpStatus.NOT_FOUND);
     const clash = await this.repo.byCode(dto.code);
     if (clash && clash.id !== id)
@@ -79,7 +90,7 @@ export class CouponService {
   async evaluate(
     code: string,
     subtotal: Money,
-    who: { userId?: string; guestKey?: string },
+    who: CouponCustomer,
     now = new Date(),
   ): Promise<
     { couponId: string; code: string } & Extract<CouponResult, { ok: true }>
@@ -90,8 +101,11 @@ export class CouponService {
         'This coupon code is not valid',
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
+    const facts = coupon.referrerId
+      ? { ...coupon, ...(await this.referralFacts(coupon.referrerId, who)) }
+      : coupon;
     const result = evaluateCoupon(
-      coupon,
+      facts,
       money(subtotal),
       now,
       await this.repo.uses(coupon.id, who),
@@ -102,5 +116,38 @@ export class CouponService {
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     return { couponId: coupon.id, code: coupon.code, ...result };
+  }
+
+  /**
+   * A referral code (M-73, D-105): only while the programme is on, never by
+   * its owner (same account or phone), and only on a first order. Its value
+   * is today's setting, so a change applies to codes already shared.
+   */
+  private async referralFacts(referrerId: string, who: CouponCustomer) {
+    const [enabled, percent, cap] = await Promise.all([
+      this.settings.get<boolean>('referral.enabled'),
+      this.settings.get<number>('referral.refereePercent'),
+      this.settings.get<number>('referral.refereeMaxDiscount'),
+    ]);
+    const own =
+      who.userId === referrerId ||
+      (!!who.phone &&
+        (await this.repo.referrerPhones(referrerId)).includes(who.phone));
+    const refusal = referralRefusal({
+      enabled,
+      own,
+      earlierOrders: enabled && !own ? await this.repo.earlierOrders(who) : 0,
+    });
+    if (refusal)
+      throw new HttpException(
+        REFERRAL_REFUSAL_MESSAGE[refusal],
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    const terms = referralCoupon({ percent, maxDiscount: cap || null });
+    return {
+      ...terms,
+      value: new Prisma.Decimal(terms.value),
+      maxDiscount: dec(terms.maxDiscount),
+    };
   }
 }

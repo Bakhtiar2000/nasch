@@ -23,6 +23,8 @@ enum OtpPurpose {
   VERIFY_PHONE
   VERIFY_EMAIL
   RESET_PASSWORD
+  // M-64 (D-96): a risky cash order confirms its phone before it is placed.
+  CONFIRM_ORDER
 }
 
 enum AuditAction {
@@ -190,4 +192,18 @@ enum ReviewStatus {
   PENDING
   APPROVED
   REJECTED
+}
+
+// M-57 (D-90): a product question waits, is answered (and shows), or is hidden.
+enum QuestionStatus {
+  PENDING
+  ANSWERED
+  HIDDEN
+}
+
+// M-59 (D-92): what a blocklist entry matches.
+enum BlockKind {
+  PHONE
+  ADDRESS
+  DEVICE
 }

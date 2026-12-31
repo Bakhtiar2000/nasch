@@ -14,4 +14,10 @@ export type TUser = {
    */
   permissions?: readonly Permission[];
   teamRoleId?: string | null;
+  /**
+   * The team must use two-factor sign-in (`auth.requireStaffTwoFactor`) and
+   * this console account has not turned it on: every console route refuses
+   * until it does. Its own account routes (turning 2FA on) still work.
+   */
+  mustEnrolTwoFactor?: boolean;
 };

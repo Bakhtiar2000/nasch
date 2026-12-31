@@ -7,7 +7,7 @@ import { ListSkeleton } from "@/components/catalogue/skeleton";
 import { PageHeader } from "@/components/page-header";
 import { getCollection } from "@/lib/catalogue/server";
 import { discountLabel, formatDhakaDateTime } from "@/lib/format";
-import { canonical } from "@/lib/seo";
+import { canonical, noindexRobots } from "@/lib/seo";
 import { t } from "@/lib/messages";
 
 export async function generateMetadata({
@@ -20,6 +20,7 @@ export async function generateMetadata({
         title: c.name,
         description: c.description ?? undefined,
         alternates: canonical(`/collection/${slug}`),
+        ...noindexRobots(c.noindex),
       }
     : {};
 }

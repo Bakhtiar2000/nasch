@@ -16,6 +16,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { resolveLocale } from 'src/common/translation';
 import { AuthGuard } from 'src/guard/auth.guard';
+import { BotCheckGuard } from 'src/main/bot-check/bot-check.guard';
 import { Can } from 'src/guard/permission.guard';
 import sendResponse, { type ResponseMeta } from 'src/utils/sendResponse';
 import {
@@ -44,6 +45,7 @@ export class LeadController {
   /** Public: custom cakes, corporate gifting, bulk orders, events, questions. */
   @Post('inquiries')
   @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  @UseGuards(BotCheckGuard)
   async inquire(
     @Body() dto: CreateInquiryDto,
     @Req() req: Request,

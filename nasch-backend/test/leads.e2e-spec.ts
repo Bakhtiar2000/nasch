@@ -73,6 +73,7 @@ describe('leads and inquiries (e2e)', () => {
       .set(bearer(token))
       .send({ variantId: p.variants[0].id, quantity: 1 })
       .expect(201);
+    const orderPhone = freshPhone();
     const o = data(
       await api()
         .post(`${API}/orders`)
@@ -80,10 +81,10 @@ describe('leads and inquiries (e2e)', () => {
         .set('Idempotency-Key', randomBytes(12).toString('hex'))
         .send({
           customerName: 'Nadia Karim',
-          customerPhone: '01712345678',
+          customerPhone: orderPhone,
           address: {
             recipientName: 'Nadia',
-            phone: '01712345678',
+            phone: orderPhone,
             thanaId,
             line1: 'House 12, Road 5',
           },

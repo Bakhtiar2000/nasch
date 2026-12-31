@@ -1,3 +1,4 @@
+import { isIndexNowKey } from 'src/main/indexnow/indexnow';
 import { isLocalEnvironment } from './environment';
 
 /**
@@ -184,6 +185,12 @@ export function environmentProblems(env: Environment): string[] {
       );
     }
   }
+
+  // IndexNow (D-85): optional, but a malformed key would be refused by every
+  // engine on each run, silently.
+  const indexNowKey = valueOf(env, 'INDEXNOW_KEY');
+  if (indexNowKey !== undefined && !isIndexNowKey(indexNowKey))
+    problems.push('INDEXNOW_KEY must be 8 to 128 letters, digits or hyphens');
 
   if (
     valueOf(env, 'ACCESS_SECRET') !== undefined &&

@@ -5,6 +5,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -74,4 +75,23 @@ export class EventBatchDto {
   @ValidateNested({ each: true })
   @Type(() => BrowserEventDto)
   events: BrowserEventDto[];
+}
+
+/** One page-speed measure from a real visit (D-86). No ids, no address. */
+export class WebVitalDto {
+  @IsIn(['LCP', 'INP', 'CLS', 'FCP', 'TTFB'])
+  name: 'LCP' | 'INP' | 'CLS' | 'FCP' | 'TTFB';
+  @Type(() => Number) @IsNumber() value: number;
+  /** A route pattern such as /product/[slug]; unknown ones count as "other". */
+  @IsString() @MaxLength(40) route: string;
+  @IsIn(['MOBILE', 'DESKTOP']) device: 'MOBILE' | 'DESKTOP';
+}
+
+export class WebVitalBatchDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => WebVitalDto)
+  samples: WebVitalDto[];
 }

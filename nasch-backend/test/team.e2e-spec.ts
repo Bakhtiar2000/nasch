@@ -241,6 +241,7 @@ describe('team, roles and permissions (e2e)', () => {
         .set(bearer(token))
         .expect(200);
       const secret = begin.body.data.secret as string;
+      const confirmCode = totpCode(secret);
       // Not on until confirmed with a real code.
       await ctx
         .http()
@@ -252,7 +253,7 @@ describe('team, roles and permissions (e2e)', () => {
         .http()
         .post(`${API}/auth/2fa/confirm`)
         .set(bearer(token))
-        .send({ code: totpCode(secret) })
+        .send({ code: confirmCode })
         .expect(200);
 
       const without = await signIn(ctx, email, password);
@@ -261,10 +262,18 @@ describe('team, roles and permissions (e2e)', () => {
       expect(
         (await signIn(ctx, email, password, { totpCode: '000000' })).status,
       ).toBe(401);
+      // The code that confirmed it is spent: a code is good once.
       expect(
-        (await signIn(ctx, email, password, { totpCode: totpCode(secret) }))
-          .status,
+        (await signIn(ctx, email, password, { totpCode: confirmCode })).status,
+      ).toBe(401);
+      // The next step's code (one step of drift is allowed) works, once.
+      const next = totpCode(secret, Math.floor(Date.now() / 1000) + 30);
+      expect(
+        (await signIn(ctx, email, password, { totpCode: next })).status,
       ).toBe(200);
+      expect(
+        (await signIn(ctx, email, password, { totpCode: next })).status,
+      ).toBe(401);
     });
 
     it('is not offered to customers', async () => {

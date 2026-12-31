@@ -1,3 +1,5 @@
+import { openingHoursProblem } from './opening-hours';
+
 /**
  * The only list of operational knobs (D-22): key, type, bounds, default, and
  * whether the storefront may read it. Read with `SettingService.get`, never the
@@ -28,8 +30,8 @@ interface TextSetting extends Base {
   type: 'text';
   maxLength: number;
   default: string;
-  /** A non-empty value must be an https address, or digits only. */
-  format?: 'url' | 'digits';
+  /** A non-empty value must be an https address, digits only, or opening hours (D-87). */
+  format?: 'url' | 'digits' | 'hours';
 }
 export type SettingDefinition = NumberSetting | BooleanSetting | TextSetting;
 export type SettingValue = number | boolean | string;
@@ -183,6 +185,42 @@ export const SETTING_REGISTRY = {
     default: 30,
     isPublic: false,
   },
+  'order.riskHoldScore': {
+    type: 'number',
+    label: 'Hold risky cash orders from score',
+    description:
+      'Every cash-on-delivery order gets a risk score from 0 to 100 with its reasons (refused deliveries, rejected orders, many numbers from one browser, a made-up name…). At or above this score it goes on hold for a call; it is still placed and the customer is not told. 0 records scores without holding.',
+    unit: 'points',
+    integer: true,
+    min: 0,
+    max: 100,
+    default: 50,
+    isPublic: false,
+  },
+  'order.phoneCheckScore': {
+    type: 'number',
+    label: 'Ask risky cash orders for a text code from score',
+    description:
+      'At or above this risk score, a cash-on-delivery order is placed only after the customer types the code we text to their number (proves the number is real and theirs). Signed-in customers ordering to their own verified number are not asked. Needs a working SMS provider. 0 never asks.',
+    unit: 'points',
+    integer: true,
+    min: 0,
+    max: 100,
+    default: 0,
+    isPublic: false,
+  },
+  'order.riskHighValue': {
+    type: 'number',
+    label: 'Large first cash order from',
+    description:
+      'A first cash-on-delivery order to a phone at or above this total adds to its risk score.',
+    unit: 'BDT',
+    integer: true,
+    min: 500,
+    max: 1000000,
+    default: 5000,
+    isPublic: false,
+  },
   'checkout.guestCheckout': {
     type: 'boolean',
     label: 'Allow guest checkout',
@@ -202,12 +240,102 @@ export const SETTING_REGISTRY = {
     type: 'number',
     label: 'Daily order cut-off (Dhaka hour)',
     description:
-      'Made-to-order items ordered at or after this hour count as ordered the next morning.',
+      'Orders at or after this hour count as placed the next morning: for made-to-order dates, and for the "order by" line and dispatch day on product pages.',
     unit: 'hour (0–23)',
     integer: true,
     min: 0,
     max: 23,
     default: 16,
+    isPublic: true,
+  },
+  'referral.enabled': {
+    type: 'boolean',
+    label: 'Referral programme',
+    description:
+      'Customers get a personal code to share. A friend saves a percentage on their first order; when that order is delivered and kept, the customer gets a single-use coupon. Off until you switch it on; rewards already earned are still paid when it is off.',
+    default: false,
+    isPublic: true,
+  },
+  'referral.refereePercent': {
+    type: 'number',
+    label: 'Friend’s discount on a first order',
+    description:
+      'What a referral code takes off a first order. It applies to every code, including codes shared before a change.',
+    unit: 'percent',
+    integer: true,
+    min: 1,
+    max: 50,
+    default: 10,
+    isPublic: true,
+  },
+  'referral.refereeMaxDiscount': {
+    type: 'number',
+    label: 'Most a referral code takes off',
+    description: 'In taka. 0 means no maximum.',
+    unit: 'BDT',
+    integer: true,
+    min: 0,
+    max: 10000,
+    default: 300,
+    isPublic: true,
+  },
+  'referral.rewardAmount': {
+    type: 'number',
+    label: 'Reward for each friend referred',
+    description:
+      'The value of the single-use coupon a customer gets when a friend’s first order is delivered and kept for 3 days. It works for 90 days.',
+    unit: 'BDT',
+    integer: true,
+    min: 50,
+    max: 5000,
+    default: 200,
+    isPublic: true,
+  },
+  'referral.rewardMinSubtotal': {
+    type: 'number',
+    label: 'Smallest order a reward coupon works on',
+    description: 'Basket subtotal in taka. 0 means any order.',
+    unit: 'BDT',
+    integer: true,
+    min: 0,
+    max: 50000,
+    default: 1000,
+    isPublic: true,
+  },
+  'referral.rewardsPerMonth': {
+    type: 'number',
+    label: 'Most rewards one customer earns in a month',
+    description:
+      'Referrals past this in a calendar month (Dhaka time) earn nothing; they are recorded, not paid later.',
+    unit: 'rewards',
+    integer: true,
+    min: 1,
+    max: 100,
+    default: 5,
+    isPublic: false,
+  },
+  'delivery.insideDhakaDays': {
+    type: 'number',
+    label: 'Usual delivery time inside Dhaka',
+    description:
+      'Days from dispatch to the door inside Dhaka, shown on product pages as "arrives by". 0 shows no estimate.',
+    unit: 'days',
+    integer: true,
+    min: 0,
+    max: 14,
+    default: 0,
+    isPublic: true,
+  },
+  'delivery.outsideDhakaDays': {
+    type: 'number',
+    label: 'Usual delivery time outside Dhaka',
+    description:
+      'Days from dispatch to the door elsewhere in Bangladesh, shown on product pages. 0 shows no estimate.',
+    unit: 'days',
+    integer: true,
+    min: 0,
+    max: 14,
+    default: 0,
     isPublic: true,
   },
   'delivery.maxDaysAhead': {
@@ -276,6 +404,52 @@ export const SETTING_REGISTRY = {
     default: 'Hello! I have a question about your chocolates.',
     isPublic: true,
   },
+  // The shop people can visit (D-87). With an address and a city set, the
+  // footer shows it and search engines are told about it (LocalBusiness).
+  'store.streetAddress': {
+    type: 'text',
+    label: 'Shop street address',
+    description:
+      'House, road and area of the shop customers can visit. Leave empty if there is none.',
+    maxLength: 160,
+    default: '',
+    isPublic: true,
+  },
+  'store.city': {
+    type: 'text',
+    label: 'Shop city',
+    description: 'For example Dhaka.',
+    maxLength: 60,
+    default: '',
+    isPublic: true,
+  },
+  'store.postalCode': {
+    type: 'text',
+    label: 'Shop postcode',
+    description: 'For example 1212.',
+    maxLength: 10,
+    default: '',
+    isPublic: true,
+  },
+  'store.openingHours': {
+    type: 'text',
+    label: 'Shop opening hours',
+    description:
+      'Days and 24-hour times, groups separated by commas: Sa-Th 10:00-21:00, Fr 15:00-21:00. Days are Mo Tu We Th Fr Sa Su.',
+    maxLength: 200,
+    default: '',
+    format: 'hours',
+    isPublic: true,
+  },
+  'store.mapUrl': {
+    type: 'text',
+    label: 'Shop map link',
+    description: 'The https:// address of the shop on Google Maps.',
+    maxLength: 300,
+    default: '',
+    format: 'url',
+    isPublic: true,
+  },
   // Social profiles (D-77): each one set shows its icon in the footer and on
   // the contact pages. Leave empty to hide it.
   'social.facebook': {
@@ -327,7 +501,27 @@ export const SETTING_REGISTRY = {
     type: 'boolean',
     label: 'Require two-factor for the team',
     description:
-      'Team members must turn on two-factor sign-in before using the console.',
+      'Everyone with console access, the owner included, must turn on two-factor sign-in before the console opens for them. Turn it on for yourself first.',
+    default: false,
+    isPublic: false,
+  },
+  'auth.textedCodesPerIpPerDay': {
+    type: 'number',
+    label: 'Texted codes per connection per day',
+    description:
+      "At most this many one-time codes (sign-in, password reset, order confirmation, sign-up) are texted from one internet connection in 24 hours. Stops someone running up the SMS bill by typing other people's numbers. Mobile networks put many customers behind one connection, so keep it well above what one household needs.",
+    unit: 'codes',
+    integer: true,
+    min: 1,
+    max: 1000,
+    default: 50,
+    isPublic: false,
+  },
+  'auth.verifyPhoneAtSignUp': {
+    type: 'boolean',
+    label: 'Text a code before creating an account',
+    description:
+      'A new account is made only after the customer types the code texted to their number. Sign-up then no longer tells a stranger whether a number already has an account, and every account starts with a verified phone. Needs a working SMS provider.',
     default: false,
     isPublic: false,
   },
@@ -413,6 +607,10 @@ export function validateSettingValue(
           return `${def.label} must be 8–15 digits, in international format`;
         if (def.format === 'url' && !isHttps(value))
           return `${def.label} must be a full https:// address`;
+        if (def.format === 'hours') {
+          const problem = openingHoursProblem(value);
+          if (problem) return `${def.label}: ${problem}`;
+        }
       }
       return null;
   }

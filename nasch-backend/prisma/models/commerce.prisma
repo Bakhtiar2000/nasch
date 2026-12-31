@@ -13,27 +13,41 @@ model Coupon {
   usedCount        Int        @default(0)
   perCustomerLimit Int?
   isActive         Boolean    @default(true)
+  // M-73 (D-105): a customer's referral code. Its terms (percent, cap) come
+  // from the referral.* settings, not from this row; only a first order may
+  // use it, and never its owner.
+  referrerId       String?    @unique
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
-  redemptions CouponRedemption[]
+  redemptions    CouponRedemption[]
+  referrer       User?           @relation("ReferralCode", fields: [referrerId], references: [id], onDelete: SetNull)
+  referralReward ReferralReward? @relation("RewardCoupon")
 
   @@map("coupons")
 }
 
 model CouponRedemption {
-  id        String   @id @default(uuid())
-  couponId  String
-  orderId   String   @unique
-  userId    String?
+  id         String   @id @default(uuid())
+  couponId   String
+  orderId    String   @unique
+  userId     String?
   // Guests are counted by normalised phone (and email when given).
-  guestKey  String?
-  createdAt DateTime @default(now())
+  guestKey   String?
+  // D-94: a per-customer limit counts every redemption by the same account,
+  // phone, delivery address or browser. Phone and address are hashed here.
+  phoneKey   String?
+  addressKey String?
+  visitorKey String?
+  createdAt  DateTime @default(now())
 
   coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
 
   @@index([couponId, userId])
   @@index([couponId, guestKey])
+  @@index([couponId, phoneKey])
+  @@index([couponId, addressKey])
+  @@index([couponId, visitorKey])
   @@map("coupon_redemptions")
 }
 
@@ -130,11 +144,20 @@ model Order {
   // Dhaka calendar day, when the basket has made-to-order items.
   deliveryDate    DateTime?     @db.Date
   idempotencyKey  String        @unique
+  // M-67 (D-99): a gift. The recipient is the delivery address; the message
+  // and "from" name go on a printed card; the invoice stays out of the box.
+  isGift          Boolean       @default(false)
+  giftMessage     String?
+  giftFrom        String?
   // Hold (D-10, D-57): a flag, not a status. All three set or none (check).
   // A held order may be confirmed, cancelled or rejected, never made up or sent.
   holdReason      String?
   heldAt          DateTime?
   heldById        String?
+  // M-58 (D-91): risk score 0–100 for a cash-on-delivery order and the
+  // reasons that make it up ([{points, text}]); null when not scored.
+  riskScore       Int?
+  riskReasons     Json?
   placedAt        DateTime      @default(now())
   // M-42: where the customer came from — {first, last} touches, normalised
   // by the server — and the last touch's source/medium/campaign for filters.
@@ -152,6 +175,8 @@ model Order {
   refunds          Refund[]
   batchAllocations BatchAllocation[]
   lead             Lead?
+  quote            Quote?
+  referralReward   ReferralReward?
 
   @@index([userId, placedAt])
   @@index([status, placedAt])
@@ -159,6 +184,7 @@ model Order {
   @@index([trafficSource, placedAt])
   @@index([paymentStatus, placedAt])
   @@index([placedAt])
+  @@index([riskScore, placedAt])
   @@map("orders")
 }
 
@@ -200,6 +226,8 @@ model OrderItem {
   @@index([orderId])
   @@index([variantId])
   @@index([campaignId])
+  // "Often bought together" starts from a product's order lines (D-104).
+  @@index([productId])
   @@map("order_items")
 }
 
@@ -238,4 +266,25 @@ model Payment {
   @@index([orderId])
   @@index([status, createdAt])
   @@map("payments")
+}
+
+// M-59 (D-92): contacts that may not place a cash-on-delivery order. `key`
+// is normalised the way checkout compares it: the E.164 phone, the address
+// key (thana + street, case and punctuation ignored, D-61) or the analytics
+// visitor key of a browser. `label` is what staff read; a browser's key is
+// never shown.
+model BlockedContact {
+  id          String    @id @default(uuid())
+  kind        BlockKind
+  key         String
+  label       String
+  reason      String
+  // The order it was blocked from, when it was.
+  orderId     String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([kind, key])
+  @@index([createdAt])
+  @@map("blocked_contacts")
 }

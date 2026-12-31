@@ -22,6 +22,7 @@ import {
   REFRESH_THROTTLE,
 } from 'src/common/throttle';
 import { AuthGuard } from 'src/guard/auth.guard';
+import { BotCheckGuard } from 'src/main/bot-check/bot-check.guard';
 import sendResponse from 'src/utils/sendResponse';
 import {
   ChangePasswordDto,
@@ -83,6 +84,7 @@ export class AuthController {
 
   @Post('register')
   @Throttle({ default: AUTH_THROTTLE })
+  @UseGuards(BotCheckGuard)
   async register(
     @Body() dto: RegisterDto,
     @Req() req: Request,
@@ -120,6 +122,7 @@ export class AuthController {
 
   @Post('otp/request')
   @Throttle({ default: OTP_THROTTLE })
+  @UseGuards(BotCheckGuard)
   async requestOtp(
     @Body() dto: RequestOtpDto,
     @Req() req: Request,
@@ -214,6 +217,7 @@ export class AuthController {
 
   @Post('forgot-password')
   @Throttle({ default: MAIL_THROTTLE })
+  @UseGuards(BotCheckGuard)
   async forgotPassword(
     @Body() dto: ForgotPasswordDto,
     @Req() req: Request,
@@ -242,6 +246,9 @@ export class AuthController {
 
   @Post('change-password')
   @UseGuards(AuthGuard)
+  // It checks the current password: a stolen access token must not get the
+  // global 300 guesses a minute at it.
+  @Throttle({ default: AUTH_THROTTLE })
   async changePassword(
     @Body() dto: ChangePasswordDto,
     @Req() req: Request,
@@ -327,6 +334,7 @@ export class AuthController {
 
   @Post('2fa/begin')
   @UseGuards(AuthGuard)
+  @Throttle({ default: AUTH_THROTTLE })
   async beginTotp(@Req() req: Request, @Res() res: Response) {
     sendResponse(res, {
       statusCode: HttpStatus.OK,
@@ -344,12 +352,42 @@ export class AuthController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    await this.auth.confirmTotp(req.user.id, dto.code);
     sendResponse(res, {
       statusCode: HttpStatus.OK,
       success: true,
-      message: 'Two-factor sign-in is on',
-      data: null,
+      message: 'Two-factor sign-in is on. Save your recovery codes now',
+      data: await this.auth.confirmTotp(req.user.id, dto.code),
+    });
+  }
+
+  @Get('2fa')
+  @UseGuards(AuthGuard)
+  async twoFactorStatus(@Req() req: Request, @Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Two-factor status fetched',
+      data: await this.auth.twoFactorStatus(req.user.id),
+    });
+  }
+
+  @Post('2fa/recovery-codes')
+  @UseGuards(AuthGuard)
+  @Throttle({ default: AUTH_THROTTLE })
+  async regenerateRecoveryCodes(
+    @Body() dto: TotpDisableDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'New recovery codes made; the old ones no longer work',
+      data: await this.auth.regenerateRecoveryCodes(
+        req.user.id,
+        dto.password,
+        dto.code,
+      ),
     });
   }
 

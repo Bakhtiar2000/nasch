@@ -1,0 +1,35 @@
+// M-73 (D-105): the referral programme. A referral code is a coupon
+// (Coupon.referrerId); this table records what each referred order earned,
+// once, when it has been delivered and kept for a few days. It is written
+// by the reward sweep only.
+enum ReferralOutcome {
+  REWARDED
+  // The referrer already earned the month's maximum.
+  CAP_REACHED
+  // This customer (phone) already earned someone a reward.
+  ALREADY_REFERRED
+  // The order was the referrer's own (same account or phone).
+  SELF_REFERRAL
+  // The referrer closed their account before the reward was due.
+  ACCOUNT_CLOSED
+}
+
+model ReferralReward {
+  id         String          @id @default(uuid())
+  orderId    String          @unique
+  referrerId String
+  // customerKey(E.164 phone) of the referred customer.
+  refereeKey String
+  outcome    ReferralOutcome
+  couponId   String?         @unique
+  amount     Decimal?        @db.Decimal(12, 2)
+  createdAt  DateTime        @default(now())
+
+  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  referrer User    @relation(fields: [referrerId], references: [id], onDelete: Cascade)
+  coupon   Coupon? @relation("RewardCoupon", fields: [couponId], references: [id], onDelete: Restrict)
+
+  @@index([referrerId, createdAt])
+  @@index([refereeKey])
+  @@map("referral_rewards")
+}

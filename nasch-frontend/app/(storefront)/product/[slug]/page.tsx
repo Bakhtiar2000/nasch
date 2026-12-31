@@ -3,11 +3,25 @@ import { Suspense } from "react";
 import { redirectOrNotFound } from "@/lib/content/redirect";
 import type { Metadata } from "next";
 import { ProductPurchase } from "@/components/catalogue/product-purchase";
+import { ProductQuestions } from "@/components/catalogue/product-questions";
 import { ProductReviews } from "@/components/catalogue/product-reviews";
 import { RecentlyViewed } from "@/components/catalogue/recently-viewed";
-import { getProduct } from "@/lib/catalogue/server";
+import { BoughtTogether } from "@/components/catalogue/bought-together";
+import {
+  getDeliverySummary,
+  getProduct,
+  getReviews,
+} from "@/lib/catalogue/server";
+import { getReturnsWindowDays } from "@/lib/settings/server";
+import type { ProductDetail } from "@/lib/catalogue/types";
 import { siteConfig } from "@/site.config";
-import { jsonLdScript, canonical, ogImages } from "@/lib/seo";
+import {
+  jsonLdScript,
+  canonical,
+  noindexRobots,
+  ogImages,
+  productJsonLd,
+} from "@/lib/seo";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ProductBadges } from "@/components/catalogue/product-badges";
 import { t } from "@/lib/messages";
@@ -22,6 +36,7 @@ export async function generateMetadata({
     title: p.metaTitle ?? p.name,
     description: p.metaDescription ?? undefined,
     alternates: canonical(`/product/${slug}`),
+    ...noindexRobots(p.noindex),
     openGraph: {
       title: p.name,
       description: p.metaDescription ?? undefined,
@@ -30,40 +45,37 @@ export async function generateMetadata({
   };
 }
 
+/**
+ * The product's structured data. Reviews, delivery and returns enrich it; it
+ * streams after the page (never holding back the photo), and any of them
+ * failing only leaves its part out.
+ */
+async function ProductJsonLd({ product: p }: { product: ProductDetail }) {
+  const [reviews, delivery, returnsWindowDays] = await Promise.all([
+    getReviews(p.slug).catch(() => null),
+    getDeliverySummary(),
+    getReturnsWindowDays(),
+  ]);
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{
+        __html: jsonLdScript(
+          productJsonLd(p, {
+            reviews: reviews?.reviews ?? [],
+            delivery,
+            returnsWindowDays,
+          }),
+        ),
+      }}
+    />
+  );
+}
+
 async function Content({ params }: PageProps<"/product/[slug]">) {
   const { slug } = await params;
   const p = await getProduct(slug);
   if (!p) return redirectOrNotFound(`/product/${slug}`);
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: p.name,
-    description: p.metaDescription ?? p.shortDescription ?? undefined,
-    image: p.images.map((i) => i.url),
-    sku: p.variants[0]?.sku,
-    offers: p.variants.map((v) => ({
-      "@type": "Offer",
-      sku: v.sku,
-      price: v.price,
-      priceCurrency: "BDT",
-      availability: v.inStock
-        ? "https://schema.org/InStock"
-        : "https://schema.org/OutOfStock",
-    })),
-    // Only approved reviews count, and only when there are some.
-    ...(p.rating?.count && p.rating.average
-      ? {
-          aggregateRating: {
-            "@type": "AggregateRating",
-            ratingValue: p.rating.average,
-            reviewCount: p.rating.count,
-            bestRating: 5,
-            worstRating: 1,
-          },
-        }
-      : {}),
-  };
 
   // One category at launch (site.config.ts): the trail is just the shop.
   const trail = siteConfig.catalogue.categories ? p.breadcrumb : [];
@@ -142,15 +154,14 @@ async function Content({ params }: PageProps<"/product/[slug]">) {
         </section>
       </div>
 
+      <BoughtTogether slug={p.slug} />
       <ProductReviews slug={slug} />
+      <ProductQuestions slug={slug} />
       <RecentlyViewed current={p.slug} />
 
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: jsonLdScript(jsonLd),
-        }}
-      />
+      <Suspense fallback={null}>
+        <ProductJsonLd product={p} />
+      </Suspense>
     </main>
   );
 }

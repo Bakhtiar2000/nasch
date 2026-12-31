@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Field } from "@/components/ui/field";
 import {
   normalisePhone,
@@ -16,14 +17,19 @@ import {
 import { useAppDispatch } from "@/lib/store/hooks";
 import { useRegisterMutation } from "@/lib/store/auth-api";
 import { signedIn } from "@/lib/store/auth-slice";
-import { apiMessage } from "@/lib/store/base-api";
+import { apiMessage, apiStatus } from "@/lib/store/base-api";
 import { t } from "@/lib/messages";
+import { useBotCheck } from "@/components/bot-check/use-bot-check";
 
 export function RegisterForm() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const [registerUser, { isLoading }] = useRegisterMutation();
   const [formError, setFormError] = useState<string>();
+  // When sign-up asks for the texted code first (428), the API's own words,
+  // which are the same whether or not the number already has an account.
+  const [codeAsked, setCodeAsked] = useState<string>();
+  const bot = useBotCheck();
   const {
     register,
     handleSubmit,
@@ -35,17 +41,25 @@ export function RegisterForm() {
 
   const onSubmit = handleSubmit(async (v) => {
     setFormError(undefined);
+    if (bot.blocker) {
+      setFormError(bot.blocker);
+      return;
+    }
     try {
       const res = await registerUser({
         fullName: v.fullName,
         phone: normalisePhone(v.phone) ?? v.phone,
         email: v.email || undefined,
         password: v.password,
+        phoneCode: codeAsked ? v.phoneCode || undefined : undefined,
+        botCheck: bot.token,
       }).unwrap();
       dispatch(signedIn(res));
       router.replace("/");
     } catch (e) {
-      setFormError(apiMessage(e, t.errors.generic));
+      if (apiStatus(e) === 428) setCodeAsked(apiMessage(e, t.errors.generic));
+      else setFormError(apiMessage(e, t.errors.generic));
+      bot.reset();
     }
   });
 
@@ -94,14 +108,37 @@ export function RegisterForm() {
         label={t.register.password}
         error={msg(errors.password?.message)}
       >
-        <Input
+        <PasswordInput
           id="password"
-          type="password"
           autoComplete="new-password"
           aria-invalid={!!errors.password}
           {...register("password")}
         />
       </Field>
+      {codeAsked ? (
+        <>
+          <p role="status" className="text-sm">
+            {codeAsked}
+          </p>
+          <Field
+            id="phoneCode"
+            label={t.register.phoneCode}
+            hint={t.register.phoneCodeHint}
+            error={msg(errors.phoneCode?.message)}
+          >
+            <Input
+              id="phoneCode"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              autoFocus
+              aria-invalid={!!errors.phoneCode}
+              {...register("phoneCode")}
+            />
+          </Field>
+        </>
+      ) : null}
+      {bot.element}
       {formError ? (
         <p role="alert" className="text-sm text-burgundy">
           {formError}

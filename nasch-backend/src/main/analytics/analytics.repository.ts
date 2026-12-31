@@ -6,6 +6,18 @@ import { PrismaService } from 'src/prisma/prisma.service';
 export class AnalyticsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  insertVitals(rows: Prisma.WebVitalCreateManyInput[]) {
+    return this.prisma.webVital.createMany({ data: rows });
+  }
+
+  /** Page-speed samples older than `before` (D-86: kept 90 days). */
+  async deleteVitalsBefore(before: Date): Promise<number> {
+    const r = await this.prisma.webVital.deleteMany({
+      where: { createdAt: { lt: before } },
+    });
+    return r.count;
+  }
+
   insert(rows: Prisma.AnalyticsEventCreateManyInput[]) {
     return this.prisma.analyticsEvent.createMany({ data: rows });
   }

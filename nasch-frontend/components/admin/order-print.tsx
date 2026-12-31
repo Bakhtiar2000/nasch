@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
+import { BRAND_ART } from "@/lib/brand";
 import { formatMoney } from "@/lib/format";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAdminOrderQuery } from "@/lib/store/ops-api";
@@ -49,6 +51,7 @@ export function OrderPrint({ id }: { id: string }) {
       <div className="flex items-center justify-between print:hidden">
         <h1 className="font-display text-3xl font-semibold">
           {o.orderNumber}: invoice &amp; packing slip
+          {o.isGift ? " & gift card" : ""}
         </h1>
         <Button type="button" onClick={() => window.print()}>
           Print
@@ -56,9 +59,23 @@ export function OrderPrint({ id }: { id: string }) {
       </div>
 
       <article className="space-y-6 rounded-lg border border-biscuit bg-white p-8 text-sm text-black print:rounded-none print:border-0 print:p-0">
+        {o.isGift ? (
+          <p className="border-2 border-black p-2 text-center font-semibold">
+            GIFT: keep this invoice out of the parcel. File it, or give it to
+            the customer, {o.customerName}.
+          </p>
+        ) : null}
         <header className="flex justify-between gap-6">
           <div>
-            <p className="font-display text-2xl font-semibold">{shop}</p>
+            <Image
+              src={BRAND_ART.logo.src}
+              width={BRAND_ART.logo.width}
+              height={BRAND_ART.logo.height}
+              alt={shop}
+              unoptimized
+              loading="eager"
+              className="mb-2 h-20 w-auto"
+            />
             {contact ? <p>{contact}</p> : null}
           </div>
           <div className="text-end">
@@ -191,7 +208,25 @@ export function OrderPrint({ id }: { id: string }) {
             ))}
           </tbody>
         </table>
+        {o.isGift ? (
+          <p className="font-semibold">
+            Gift: put the card in the box, no invoice.
+          </p>
+        ) : null}
       </article>
+
+      {o.isGift ? (
+        <article className="mx-auto max-w-md rounded-lg border border-biscuit bg-white p-10 text-center text-black print:break-before-page print:border-black">
+          <p className="font-display text-xl">For {a.recipientName}</p>
+          {o.giftMessage ? (
+            <p className="mt-6 whitespace-pre-line font-display text-lg leading-relaxed">
+              {o.giftMessage}
+            </p>
+          ) : null}
+          <p className="mt-6">With love from {o.giftFrom || o.customerName}</p>
+          <p className="mt-8 text-xs">{shop}</p>
+        </article>
+      ) : null}
     </div>
   );
 }

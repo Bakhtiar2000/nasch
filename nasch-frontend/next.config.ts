@@ -66,16 +66,21 @@ const vendors = {
   ],
 };
 const extra = (list: string[]) => (list.length ? ` ${list.join(" ")}` : "");
+// Cloudflare Turnstile (M-60, D-93): the owner switches it on at run time in
+// Settings → Integrations, so its origin is always allowed; the script itself
+// loads only on a form page while the check is on.
+const TURNSTILE = "https://challenges.cloudflare.com";
 
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${extra(vendors.script)}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${TURNSTILE}${extra(vendors.script)}`,
   `style-src 'self' 'unsafe-inline'`,
   `img-src 'self' blob: data: ${media?.origin ?? ""}${extra(vendors.img)}`
     .replace(/\s+/g, " ")
     .trim(),
   "font-src 'self'",
   `connect-src 'self'${isDev ? " ws:" : ""}${extra(vendors.connect)}`,
+  `frame-src ${TURNSTILE}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

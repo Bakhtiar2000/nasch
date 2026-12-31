@@ -48,7 +48,10 @@ export function assertPasswordAcceptable(
 
 @Injectable()
 export class PasswordService {
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly config: ConfigService) {
+    // Made at boot, so the first unknown-account sign-in is not the slow one.
+    void this.dummyHash();
+  }
 
   private rounds() {
     return Number(this.config.get('BCRYPT_SALT_ROUNDS') ?? 12);
@@ -58,11 +61,17 @@ export class PasswordService {
     return bcrypt.hash(password, this.rounds());
   }
 
-  compare(password: string, hash: string | null | undefined) {
+  async compare(password: string, hash: string | null | undefined) {
     // Compare against a real-looking hash when the account has none, so a
-    // missing password costs the same time as a wrong one.
-    return bcrypt.compare(password, hash ?? DUMMY_HASH);
+    // missing password costs the same time as a wrong one. The dummy must use
+    // the cost real hashes use: at a lower cost an unknown account answered
+    // about four times faster, which told anyone timing the sign-in that an
+    // account exists (SECURITY_REVIEW 2026-12-29).
+    return bcrypt.compare(password, hash ?? (await this.dummyHash()));
+  }
+
+  private dummy: Promise<string> | null = null;
+  private dummyHash() {
+    return (this.dummy ??= bcrypt.hash('nasch-timing-dummy', this.rounds()));
   }
 }
-
-const DUMMY_HASH = bcrypt.hashSync('nasch-timing-dummy', 10);

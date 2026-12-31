@@ -32,6 +32,13 @@ import { ReturnsModule } from './main/returns/returns.module';
 import { PurchasingModule } from './main/purchasing/purchasing.module';
 import { StockTakeModule } from './main/stock-take/stock-take.module';
 import { ReviewModule } from './main/review/review.module';
+import { QuestionModule } from './main/question/question.module';
+import { OccasionModule } from './main/occasion/occasion.module';
+import { ReferralModule } from './main/referral/referral.module';
+import { DeliveryPromiseModule } from './main/delivery-promise/delivery-promise.module';
+import { QuoteModule } from './main/quote/quote.module';
+import { BlocklistModule } from './main/blocklist/blocklist.module';
+import { BotCheckModule } from './main/bot-check/bot-check.module';
 import { StockAlertModule } from './main/stock-alert/stock-alert.module';
 import { WishlistModule } from './main/wishlist/wishlist.module';
 import { LeadModule } from './main/lead/lead.module';
@@ -40,6 +47,7 @@ import { AbandonedCartModule } from './main/abandoned-cart/abandoned-cart.module
 import { CustomerModule } from './main/customer/customer.module';
 import { CampaignModule } from './main/campaign/campaign.module';
 import { AnalyticsModule } from './main/analytics/analytics.module';
+import { IndexNowModule } from './main/indexnow/indexnow.module';
 import { ReportModule } from './main/report/report.module';
 import { ContentModule } from './main/content/content.module';
 import { PopupModule } from './main/popup/popup.module';
@@ -87,6 +95,13 @@ import { PrismaModule } from './prisma/prisma.module';
     PurchasingModule,
     StockTakeModule,
     ReviewModule,
+    QuestionModule,
+    OccasionModule,
+    ReferralModule,
+    DeliveryPromiseModule,
+    QuoteModule,
+    BlocklistModule,
+    BotCheckModule,
     WishlistModule,
     StockAlertModule,
     LeadModule,
@@ -95,6 +110,7 @@ import { PrismaModule } from './prisma/prisma.module';
     CustomerModule,
     CampaignModule,
     AnalyticsModule,
+    IndexNowModule,
     ReportModule,
     ContentModule,
     PopupModule,

@@ -15,6 +15,7 @@ import {
 } from "@/lib/store/engagement-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import { t } from "@/lib/messages";
+import { useBotCheck } from "@/components/bot-check/use-bot-check";
 import { cn } from "@/lib/utils";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -26,6 +27,7 @@ function Signup() {
   const [state, setState] = useState<"idle" | "sent">("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const [subscribe, s] = useSubscribeMutation();
+  const bot = useBotCheck();
   if (state === "sent")
     return (
       <p role="status" className="text-sm">
@@ -42,15 +44,21 @@ function Signup() {
           setProblem(t.errors.email);
           return;
         }
+        if (bot.blocker) {
+          setProblem(bot.blocker);
+          return;
+        }
         setProblem(null);
         try {
           await subscribe({
             email: email.trim(),
             ...(website ? { website } : {}),
+            botCheck: bot.token,
           }).unwrap();
           setState("sent");
         } catch (err) {
           setProblem(apiMessage(err, t.errors.generic));
+          bot.reset();
         }
       }}
     >
@@ -84,6 +92,7 @@ function Signup() {
       <Button type="submit" disabled={s.isLoading}>
         {n.submit}
       </Button>
+      {bot.element ? <div className="w-full">{bot.element}</div> : null}
       {problem ? (
         <p
           id="newsletter-error"

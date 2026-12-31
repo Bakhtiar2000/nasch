@@ -23,6 +23,7 @@ import {
   hrefProblem,
   normalizePath,
   redirectProblem,
+  renamePlan,
   isReservedSlug,
   type Block,
 } from './content-rules';
@@ -80,6 +81,7 @@ export class ContentService {
       state: contentState(r, now),
       publishAt: r.publishAt,
       showInFooter: r.showInFooter,
+      noindex: r.noindex,
       titleBn: r.titleBn,
       titleEn: r.titleEn,
       summaryBn: r.summaryBn,
@@ -115,6 +117,7 @@ export class ContentService {
           : Locale.en
         : locale,
       coverUrl: r.coverUrl,
+      noindex: r.noindex,
       publishedAt: r.publishAt,
       updatedAt: r.updatedAt,
     };
@@ -196,6 +199,7 @@ export class ContentService {
         blocksEn: this.blocks(dto.blocksEn, 'English'),
         coverUrl: dto.coverUrl ?? null,
         showInFooter: dto.kind === ContentKind.PAGE && !!dto.showInFooter,
+        noindex: !!dto.noindex,
         createdBy: userId,
         updatedBy: userId,
       });
@@ -225,12 +229,17 @@ export class ContentService {
       data.blocksEn = this.blocks(dto.blocksEn, 'English');
     if (dto.showInFooter !== undefined)
       data.showInFooter = current.kind === ContentKind.PAGE && dto.showInFooter;
+    if (dto.noindex !== undefined) data.noindex = dto.noindex;
     try {
       const r = await this.repo.update(id, data);
       if (
         current.slug !== r.slug &&
         contentState(current, new Date()) === 'LIVE'
-      )
+      ) {
+        const path = (slug: string) =>
+          r.kind === ContentKind.POST ? `/blog/${slug}` : `/${slug}`;
+        // Links and search results to the old address keep working.
+        await this.followRename(path(current.slug), path(r.slug), userId);
         await this.audit.record({
           entityType: 'ContentPage',
           entityId: id,
@@ -239,6 +248,7 @@ export class ContentService {
           oldValues: { slug: current.slug },
           newValues: { slug: r.slug },
         });
+      }
       return this.fullView(r, new Date());
     } catch (e) {
       if (isUnique(e))
@@ -641,6 +651,16 @@ export class ContentService {
         throw new ConflictException('That address is already redirected');
       throw e;
     }
+  }
+
+  /**
+   * A published page changed address: the old one redirects to the new one
+   * for good (links, bookmarks and search results keep working). Called by
+   * the catalogue when a product or collection slug changes.
+   */
+  async followRename(oldPath: string, newPath: string, userId: string | null) {
+    const plan = renamePlan(oldPath, newPath, await this.repo.redirects());
+    await this.repo.applyRename(plan, userId);
   }
 
   async removeRedirect(id: string) {

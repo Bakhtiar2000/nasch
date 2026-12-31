@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ContentArticle } from "@/components/content/article";
 import { redirectOrNotFound } from "@/lib/content/redirect";
 import { getPost } from "@/lib/content/server";
-import { canonical, ogImages } from "@/lib/seo";
+import { canonical, noindexRobots, ogImages } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -15,6 +15,7 @@ export async function generateMetadata({
     title: p.title,
     description: p.summary ?? undefined,
     alternates: canonical(`/blog/${p.slug}`),
+    ...noindexRobots(p.noindex),
     openGraph: {
       type: "article",
       title: p.title,

@@ -16,6 +16,6 @@ import { TotpService } from './totp.service';
   imports: [JwtModule.register({})],
   controllers: [AuthController],
   providers: [AuthService, AuthRepository, OtpService, TotpService, AuthGuard],
-  exports: [JwtModule, AuthGuard, AuthService],
+  exports: [JwtModule, AuthGuard, AuthService, OtpService],
 })
 export class AuthModule {}

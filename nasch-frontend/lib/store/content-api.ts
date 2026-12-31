@@ -12,6 +12,8 @@ export interface ContentItem {
   state: ContentState;
   publishAt: string | null;
   showInFooter: boolean;
+  /** Kept out of search engines (D-84). */
+  noindex: boolean;
   titleEn: string;
   summaryEn: string | null;
   coverUrl: string | null;

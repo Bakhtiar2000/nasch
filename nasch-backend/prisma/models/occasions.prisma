@@ -1,0 +1,20 @@
+// M-68 (D-100): occasions a customer asked to be reminded of. Creating one is
+// the opt-in for that reminder (`consentedAt`); deleting it stops it.
+model OccasionReminder {
+  id           String   @id @default(uuid())
+  userId       String
+  label        String
+  month        Int
+  day          Int
+  daysBefore   Int      @default(5)
+  // The occasion year last reminded of: one reminder per occasion per year.
+  lastSentYear Int?
+  consentedAt  DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("occasion_reminders")
+}

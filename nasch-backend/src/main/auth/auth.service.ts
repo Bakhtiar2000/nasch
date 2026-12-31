@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
@@ -9,11 +9,16 @@ import {
   assertPasswordAcceptable,
 } from 'src/lib/password.service';
 import { AuditService } from 'src/main/audit/audit.service';
+import { SettingService } from 'src/main/setting/setting.service';
 import { isConsoleUser } from 'src/main/team/access';
 import { accessTokenTtl } from './access-token-ttl';
 import {
-  LOGIN_FAILURE_LIMIT,
   LOGIN_FAILURE_WINDOW_MS,
+  RECOVERY_CODE_COUNT,
+  generateRecoveryCode,
+  hashRecoveryCode,
+  loginLocked,
+  normaliseRecoveryCode,
   parseIdentifier,
   refreshVerdict,
 } from './auth-rules';
@@ -42,9 +47,17 @@ const unauthorized = (message: string) =>
 /** Same words for "no such account" and "wrong password": never an oracle. */
 const BAD_CREDENTIALS = 'Incorrect phone/email or password';
 const BAD_CODE = 'That code is incorrect or has expired';
+/**
+ * Code-first sign-up (`auth.verifyPhoneAtSignUp`): the same words whether or
+ * not the number already has an account, which is the point.
+ */
+export const SIGN_UP_CODE_MESSAGE =
+  'Enter the 6-digit code we texted to your phone to finish creating your account. No code after a minute? This number may already have an account: sign in or reset your password instead.';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly repository: AuthRepository,
     private readonly jwt: JwtService,
@@ -53,11 +66,14 @@ export class AuthService {
     private readonly otp: OtpService,
     private readonly totp: TotpService,
     private readonly audit: AuditService,
+    private readonly settings: SettingService,
   ) {}
 
   // ---------------------------------------------------------------- register
   async register(dto: RegisterDto, meta: RequestMeta) {
     assertPasswordAcceptable(dto.password, [dto.phone, dto.email ?? '']);
+    if (await this.settings.get<boolean>('auth.verifyPhoneAtSignUp'))
+      return this.registerWithCode(dto, meta);
     if (await this.repository.findUserByPhone(dto.phone)) {
       throw new HttpException(
         'An account with this phone number already exists. Try signing in.',
@@ -87,13 +103,69 @@ export class AuthService {
     return this.start(user, meta);
   }
 
+  /**
+   * Sign-up that proves the number first (SECURITY_REVIEW 2026-12-29). The
+   * first submit answers 428 for a new number and a taken one alike; only a
+   * new number is texted a code, sent in the background so the answer takes
+   * the same time. The second submit carries the code. Only someone who
+   * proved a number is told that an email is taken.
+   */
+  private async registerWithCode(dto: RegisterDto, meta: RequestMeta) {
+    const phone = { type: 'phone', value: dto.phone } as const;
+    if (!dto.phoneCode) {
+      void this.repository
+        .findUserByPhone(dto.phone)
+        .then((taken) =>
+          taken
+            ? undefined
+            : this.otp.issue(phone, OtpPurpose.VERIFY_PHONE, meta.ip, {
+                quiet: true,
+              }),
+        )
+        .catch(() => this.logger.error('A sign-up code could not be issued'));
+      throw new HttpException(
+        SIGN_UP_CODE_MESSAGE,
+        HttpStatus.PRECONDITION_REQUIRED,
+      );
+    }
+    if (!(await this.otp.verify(phone, OtpPurpose.VERIFY_PHONE, dto.phoneCode)))
+      throw new HttpException(BAD_CODE, HttpStatus.UNPROCESSABLE_ENTITY);
+    if (await this.repository.findUserByPhone(dto.phone))
+      throw new HttpException(
+        'An account with this phone number already exists. Try signing in.',
+        HttpStatus.CONFLICT,
+      );
+    if (dto.email && (await this.repository.findUserByEmail(dto.email)))
+      throw new HttpException(
+        'An account with this email already exists. Leave the email out, or sign in.',
+        HttpStatus.CONFLICT,
+      );
+    const user = await this.repository.createCustomer({
+      fullName: dto.fullName,
+      phone: dto.phone,
+      email: dto.email,
+      locale: dto.locale,
+      passwordHash: await this.passwords.hash(dto.password),
+      phoneVerifiedAt: new Date(),
+    });
+    await this.audit.record({
+      action: AuditAction.CREATE,
+      entityType: 'User',
+      entityId: user.id,
+      userId: user.id,
+      summary: 'Customer account registered (phone verified by code)',
+    });
+    return this.start(user, meta);
+  }
+
   // ------------------------------------------------------------------- login
   async login(dto: LoginDto, meta: RequestMeta) {
     const id = parseIdentifier(dto.identifier);
     const since = new Date(Date.now() - LOGIN_FAILURE_WINDOW_MS);
     if (
-      (await this.repository.countRecentFailures(id.value, since)) >=
-      LOGIN_FAILURE_LIMIT
+      loginLocked(
+        await this.repository.countRecentFailures(id.value, meta.ip, since),
+      )
     ) {
       throw new HttpException(
         'Too many failed sign-in attempts. Please wait 15 minutes or reset your password.',
@@ -122,14 +194,27 @@ export class AuthService {
     assertAccountUsable(user.status);
 
     if (user.totpEnabledAt) {
-      if (!dto.totpCode) {
+      if (!dto.totpCode && !dto.recoveryCode) {
         // 422, not 401: a 401 makes the browser think the session expired.
         throw new HttpException(
           'Two-factor code required',
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
-      if (!(await this.totp.check(user.totpSecretSealed, dto.totpCode))) {
+      if (dto.recoveryCode) {
+        if (!(await this.useRecoveryCode(user.id, dto.recoveryCode))) {
+          await this.failed(id.value, user.id, 'bad recovery code', meta, true);
+          throw unauthorized('That recovery code is incorrect or already used');
+        }
+        const left = await this.repository.countRecoveryCodesLeft(user.id);
+        await this.audit.record({
+          action: AuditAction.LOGIN,
+          entityType: 'User',
+          entityId: user.id,
+          userId: user.id,
+          summary: `Signed in with a two-factor recovery code (${left} left)`,
+        });
+      } else if (!(await this.totp.check(user, dto.totpCode!))) {
         await this.failed(id.value, user.id, 'bad two-factor code', meta, true);
         throw unauthorized('That two-factor code is incorrect');
       }
@@ -196,7 +281,8 @@ export class AuthService {
         ? await this.repository.findUserByPhone(id.value)
         : await this.repository.findUserByEmail(id.value);
     if (user && user.status === 'ACTIVE' && !isConsoleUser(user.role)) {
-      await this.otp.issue(id, OtpPurpose.LOGIN, meta.ip);
+      // Quiet: a per-number refusal or a slow gateway would reveal the account.
+      await this.otp.issue(id, OtpPurpose.LOGIN, meta.ip, { quiet: true });
     }
     return null;
   }
@@ -302,7 +388,9 @@ export class AuthService {
         ? await this.repository.findUserByPhone(id.value)
         : await this.repository.findUserByEmail(id.value);
     if (user && user.passwordHash && user.status === 'ACTIVE') {
-      await this.otp.issue(id, OtpPurpose.RESET_PASSWORD, meta.ip);
+      await this.otp.issue(id, OtpPurpose.RESET_PASSWORD, meta.ip, {
+        quiet: true,
+      });
     }
     return null;
   }
@@ -487,22 +575,95 @@ export class AuthService {
 
   async confirmTotp(userId: string, code: string) {
     const user = await this.mustFind(userId);
-    if (
-      user.totpEnabledAt ||
-      !(await this.totp.check(user.totpSecretSealed, code))
-    ) {
+    if (user.totpEnabledAt || !(await this.totp.check(user, code))) {
       throw new HttpException('That code is incorrect', HttpStatus.BAD_REQUEST);
     }
     await this.repository.updateUser(user.id, { totpEnabledAt: new Date() });
+    const recoveryCodes = await this.newRecoveryCodes(user.id);
     await this.audit.record({
       action: AuditAction.UPDATE,
       entityType: 'User',
       entityId: user.id,
       summary: 'Two-factor sign-in turned on',
     });
-    return null;
+    return { recoveryCodes };
   }
 
+  /** Whether two-factor is on, and how many recovery codes are unused. */
+  async twoFactorStatus(userId: string) {
+    const user = await this.mustFind(userId);
+    return {
+      enabled: Boolean(user.totpEnabledAt),
+      recoveryCodesLeft: user.totpEnabledAt
+        ? await this.repository.countRecoveryCodesLeft(user.id)
+        : 0,
+    };
+  }
+
+  /** A fresh set of recovery codes; every earlier one stops working. */
+  async regenerateRecoveryCodes(
+    userId: string,
+    password: string,
+    code: string,
+  ) {
+    const user = await this.mustFind(userId);
+    if (!user.totpEnabledAt)
+      throw new HttpException(
+        'Two-factor sign-in is not on',
+        HttpStatus.CONFLICT,
+      );
+    if (
+      !(await this.passwords.compare(password, user.passwordHash)) ||
+      !(await this.secondFactorOk(user, code))
+    )
+      throw new HttpException(
+        'Password or code is incorrect',
+        HttpStatus.BAD_REQUEST,
+      );
+    const recoveryCodes = await this.newRecoveryCodes(user.id);
+    await this.audit.record({
+      action: AuditAction.UPDATE,
+      entityType: 'User',
+      entityId: user.id,
+      summary:
+        'New two-factor recovery codes made; the old ones stopped working',
+    });
+    return { recoveryCodes };
+  }
+
+  /** Shown once: only their hashes are kept (D-98). */
+  private async newRecoveryCodes(userId: string) {
+    const codes = Array.from({ length: RECOVERY_CODE_COUNT }, () =>
+      generateRecoveryCode(),
+    );
+    await this.repository.replaceRecoveryCodes(
+      userId,
+      codes.map((c) => hashRecoveryCode(normaliseRecoveryCode(c)!)),
+    );
+    return codes;
+  }
+
+  private async useRecoveryCode(userId: string, typed: string) {
+    const code = normaliseRecoveryCode(typed);
+    return Boolean(
+      code &&
+      (await this.repository.useRecoveryCode(userId, hashRecoveryCode(code))),
+    );
+  }
+
+  /** A code from the app, or (for someone who lost it) an unused recovery code. */
+  private async secondFactorOk(user: Account, code: string) {
+    return /^\d{6}$/.test(code)
+      ? this.totp.check(user, code)
+      : this.useRecoveryCode(user.id, code);
+  }
+
+  /**
+   * Off with the password and a code from the app or a recovery code, so a
+   * lost phone is fixed by turning it off and setting it up again. Under
+   * `auth.requireStaffTwoFactor` that is allowed too: the console stays shut
+   * (AuthGuard → TWO_FACTOR_REQUIRED) until a new authenticator is set up.
+   */
   async disableTotp(userId: string, password: string, code: string) {
     const user = await this.mustFind(userId);
     if (!user.totpEnabledAt)
@@ -512,22 +673,24 @@ export class AuthService {
       );
     if (
       !(await this.passwords.compare(password, user.passwordHash)) ||
-      !(await this.totp.check(user.totpSecretSealed, code))
+      !(await this.secondFactorOk(user, code))
     ) {
       throw new HttpException(
         'Password or code is incorrect',
         HttpStatus.BAD_REQUEST,
       );
     }
-    await this.repository.updateUser(user.id, {
-      totpEnabledAt: null,
-      totpSecretSealed: null,
-    });
+    await this.repository.clearTwoFactor(user.id);
+    const required =
+      isConsoleUser(user.role) &&
+      (await this.settings.get<boolean>('auth.requireStaffTwoFactor'));
     await this.audit.record({
       action: AuditAction.UPDATE,
       entityType: 'User',
       entityId: user.id,
-      summary: 'Two-factor sign-in turned off',
+      summary: required
+        ? 'Two-factor sign-in turned off; the console is closed until it is set up again'
+        : 'Two-factor sign-in turned off',
     });
     return null;
   }

@@ -36,6 +36,30 @@ export class TeamRepository {
       },
     });
   }
+  /**
+   * A member lost their authenticator: two-factor off (they set it up again at
+   * their next sign-in) and every session ended, access tokens included, in
+   * case the phone is in someone else's hands.
+   */
+  async resetTwoFactor(id: string) {
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id },
+        data: {
+          totpEnabledAt: null,
+          totpSecretSealed: null,
+          totpLastStep: null,
+          sessionsRevokedAt: now,
+        },
+      }),
+      this.prisma.twoFactorRecoveryCode.deleteMany({ where: { userId: id } }),
+      this.prisma.refreshSession.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: now },
+      }),
+    ]);
+  }
   updateMember(id: string, data: Prisma.UserUncheckedUpdateInput) {
     return this.prisma.user.update({
       where: { id },

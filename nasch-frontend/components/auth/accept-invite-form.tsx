@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Field } from "@/components/ui/field";
 import { acceptInviteSchema, type AcceptInviteInput } from "@/lib/auth.schema";
 import { useAcceptInviteMutation } from "@/lib/store/auth-api";
@@ -61,9 +61,8 @@ export function AcceptInviteForm() {
         label={t.invite.password}
         error={msg(errors.password?.message)}
       >
-        <Input
+        <PasswordInput
           id="password"
-          type="password"
           autoComplete="new-password"
           {...register("password")}
         />
@@ -73,9 +72,8 @@ export function AcceptInviteForm() {
         label={t.invite.confirm}
         error={msg(errors.confirm?.message)}
       >
-        <Input
+        <PasswordInput
           id="confirm"
-          type="password"
           autoComplete="new-password"
           {...register("confirm")}
         />

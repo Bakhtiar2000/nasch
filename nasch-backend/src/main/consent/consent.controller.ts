@@ -14,7 +14,9 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { resolveLocale } from 'src/common/translation';
 import { AuthGuard } from 'src/guard/auth.guard';
+import { BotCheckGuard } from 'src/main/bot-check/bot-check.guard';
 import { Can } from 'src/guard/permission.guard';
+import { requestOrigin } from 'src/main/audit/audit.interceptor';
 import sendResponse, { type ResponseMeta } from 'src/utils/sendResponse';
 import {
   ConfirmDto,
@@ -40,6 +42,7 @@ export class ConsentController {
   /** Public: always the same answer, so nobody can learn who subscribed. */
   @Post('newsletter/subscribe')
   @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  @UseGuards(BotCheckGuard)
   async subscribe(
     @Body() dto: SubscribeDto,
     @Req() req: Request,
@@ -105,8 +108,8 @@ export class ConsentController {
   /** The sending list: personal data, so it needs export rights too. */
   @Get('admin/newsletter/export')
   @UseGuards(AuthGuard, Can('marketing.manage', 'customers.export'))
-  async export(@Res() res: Response) {
-    const csv = await this.consent.exportCsv();
+  async export(@Req() req: Request, @Res() res: Response) {
+    const csv = await this.consent.exportCsv(requestOrigin(req));
     res
       .status(HttpStatus.OK)
       .setHeader('Content-Type', 'text/csv; charset=utf-8')

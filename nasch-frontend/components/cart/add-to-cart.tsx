@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +7,9 @@ import { Select } from "@/components/ui/select";
 import { WithStore } from "@/components/store-provider";
 import { truffleHop } from "@/components/delight/truffle-hop";
 import { apiMessage } from "@/lib/store/base-api";
+import { useAppDispatch } from "@/lib/store/hooks";
 import { useAddToCartMutation } from "@/lib/store/shop-api";
+import { basketOpened } from "@/lib/store/ui-slice";
 import { t } from "@/lib/messages";
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
 function Inner({ variantId, available, max, name, price }: Props) {
   const [qty, setQty] = useState(1);
   const [add, { isLoading }] = useAddToCartMutation();
+  const dispatch = useAppDispatch();
   const button = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
   const row = useRef<HTMLDivElement>(null);
@@ -111,9 +113,14 @@ function Inner({ variantId, available, max, name, price }: Props) {
         >
           {message.text}{" "}
           {message.ok ? (
-            <Link href="/cart" className="font-medium text-burgundy underline">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => dispatch(basketOpened())}
+              className="font-medium text-burgundy underline"
+            >
               {t.cart.viewBasket}
-            </Link>
+            </button>
           ) : null}
         </p>
       ) : null}
@@ -122,13 +129,15 @@ function Inner({ variantId, available, max, name, price }: Props) {
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               {message?.ok ? (
-                <Link
-                  href="/cart"
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => dispatch(basketOpened())}
                   className="flex items-center gap-1.5 text-sm font-medium text-burgundy"
                 >
                   <Check aria-hidden className="size-4" />
                   {t.cart.viewBasket}
-                </Link>
+                </button>
               ) : (
                 <>
                   <p className="truncate text-sm text-cocoa/75">{name}</p>

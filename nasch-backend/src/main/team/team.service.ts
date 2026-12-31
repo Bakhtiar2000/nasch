@@ -192,6 +192,35 @@ export class TeamService {
     return updated;
   }
 
+  /**
+   * For a member who lost their authenticator: the same rules as any other
+   * change to a member (never yourself, never the owner, never someone who
+   * holds more than you). Without it a lost phone locks a member out for good
+   * once the team must use two-factor. The owner's own is a runbook step.
+   */
+  async resetTwoFactor(actor: Caller, id: string) {
+    const member = await this.repository.findMember(id);
+    if (!member) throw notFound('Member');
+    assertCanManageMember(actor, {
+      id: member.id,
+      role: member.role,
+      rolePermissions: member.teamRole?.permissions,
+    });
+    if (!member.totpEnabledAt)
+      throw new HttpException(
+        'This member has not turned on two-factor sign-in',
+        HttpStatus.CONFLICT,
+      );
+    await this.repository.resetTwoFactor(id);
+    await this.audit.record({
+      action: AuditAction.UPDATE,
+      entityType: 'User',
+      entityId: id,
+      summary: `Two-factor sign-in reset for ${member.fullName}; every session signed out`,
+    });
+    return this.repository.findMember(id);
+  }
+
   // -------------------------------------------------------------------- roles
   async roles() {
     const roles = await this.repository.listRoles();

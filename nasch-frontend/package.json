@@ -11,7 +11,8 @@
     "test:ui": "playwright test",
     "test:vitals": "playwright test -c playwright.vitals.config.ts",
     "typecheck": "tsc --noEmit",
-    "demo:data": "node --experimental-strip-types scripts/demo-data.mjs"
+    "demo:data": "node --experimental-strip-types scripts/demo-data.mjs",
+    "brand:build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/brand/build.mjs"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-bengali": "^5.3.1",
@@ -32,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource/fredoka": "6.0.0",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@testing-library/jest-dom": "^8.0.0",
@@ -42,6 +44,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "fontkit": "2.0.4",
     "jsdom": "^29.1.1",
     "prettier": "^3.10.3",
     "sharp": "^0.35.6",

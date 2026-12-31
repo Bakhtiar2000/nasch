@@ -1,4 +1,6 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { AuditAction } from 'src/generated/prisma';
+import { AuditService, type AuditOrigin } from 'src/main/audit/audit.service';
 import { ConsentService } from 'src/main/consent/consent.service';
 import { SettingService } from 'src/main/setting/setting.service';
 import { toCsv } from 'src/utils/csv';
@@ -27,6 +29,7 @@ export class CustomerService {
     private readonly repo: CustomerRepository,
     private readonly settings: SettingService,
     private readonly consent: ConsentService,
+    private readonly audit: AuditService,
   ) {}
 
   private async cutoffs() {
@@ -145,13 +148,23 @@ export class CustomerService {
     };
   }
 
-  async exportCsv(q: CustomerQueryDto) {
+  async exportCsv(q: CustomerQueryDto, origin: AuditOrigin) {
     const rows = await this.repo.all(
       await this.cutoffs(),
       this.filter(q),
       EXPORT_LIMIT,
     );
     const tags = await this.tagMap(rows.map((r) => r.id));
+    // Personal data leaving the console is always on the record (SECURITY.md §6).
+    await this.audit.record(
+      {
+        action: AuditAction.READ,
+        entityType: 'Customer',
+        summary: `Exported ${rows.length} customers to CSV`,
+        newValues: { filters: { ...q } },
+      },
+      { origin },
+    );
     return toCsv(
       [
         'name',

@@ -8,6 +8,7 @@ import {
   parseSearchParams,
   SORTS,
   toApiQuery,
+  filterKey,
   toggleFilter,
   toUrlQuery,
   type ListParams,
@@ -70,11 +71,15 @@ export async function Listing({
         ]
       : []),
     ...Object.entries(params.filters).flatMap(([key, values]) => {
-      const facet = facets?.attributes.find((a) => a.key === key);
-      return values.map((v) => ({
-        label: facet?.options.find((o) => o.value === v)?.label ?? v,
-        href: href(toggleFilter(params, key, v)),
-      }));
+      const facet = facets?.attributes.find((a) => filterKey(a) === key);
+      const free = key.startsWith("!");
+      return values.map((v) => {
+        const name = facet?.options.find((o) => o.value === v)?.label ?? v;
+        return {
+          label: free ? t.shop.freeFromChip.replace("{name}", name) : name,
+          href: href(toggleFilter(params, key, v)),
+        };
+      });
     }),
   ];
 
@@ -123,18 +128,19 @@ export async function Listing({
           ))}
         </Dropdown>
         {facets?.attributes.map((a) => {
-          const picked = params.filters[a.key]?.length ?? 0;
+          const key = filterKey(a);
+          const picked = params.filters[key]?.length ?? 0;
           return (
             <Dropdown
-              key={a.key}
-              label={a.name}
+              key={key}
+              label={a.mode === "exclude" ? t.shop.freeFrom : a.name}
               count={picked ? n(picked) : undefined}
             >
               {a.options.map((o) => (
                 <Choice
                   key={o.value}
-                  href={href(toggleFilter(params, a.key, o.value))}
-                  on={params.filters[a.key]?.includes(o.value) ?? false}
+                  href={href(toggleFilter(params, key, o.value))}
+                  on={params.filters[key]?.includes(o.value) ?? false}
                   label={o.label}
                   count={n(o.count)}
                   multi

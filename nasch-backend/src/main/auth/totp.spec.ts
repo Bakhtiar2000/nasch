@@ -4,6 +4,7 @@ import {
   generateTotpSecret,
   otpauthUri,
   totpCode,
+  totpStep,
   verifyTotp,
 } from './totp';
 
@@ -33,6 +34,18 @@ describe('TOTP (RFC 6238)', () => {
     expect(verifyTotp(secret, code, now)).toBe(true);
     expect(verifyTotp(secret, code, now + 30)).toBe(true);
     expect(verifyTotp(secret, code, now + 90)).toBe(false);
+  });
+
+  it('names the step a code belongs to, so a used step can be refused', () => {
+    const secret = generateTotpSecret();
+    const now = 1_700_000_025;
+    const step = Math.floor(now / 30);
+    expect(totpStep(secret, totpCode(secret, now), now)).toBe(step);
+    // One step of drift either side reports that step, not the current one.
+    expect(totpStep(secret, totpCode(secret, now - 30), now)).toBe(step - 1);
+    expect(totpStep(secret, totpCode(secret, now + 30), now)).toBe(step + 1);
+    expect(totpStep(secret, totpCode(secret, now + 90), now)).toBeNull();
+    expect(totpStep(secret, 'abcdef', now)).toBeNull();
   });
 
   it('refuses malformed codes', () => {

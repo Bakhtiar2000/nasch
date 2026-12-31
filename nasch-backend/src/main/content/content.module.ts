@@ -6,5 +6,6 @@ import { ContentService } from './content.service';
 @Module({
   controllers: [ContentController],
   providers: [ContentService, ContentRepository],
+  exports: [ContentService],
 })
 export class ContentModule {}

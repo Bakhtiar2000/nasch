@@ -4,11 +4,26 @@ import {
   PaymentStatus,
   Prisma,
   RefundStatus,
+  ReturnReason,
+  ReturnStatus,
   UserRole,
 } from 'src/generated/prisma';
+import { RISK_LEVELS } from 'src/main/order/order-risk';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 export const UNKNOWN = '(unknown)';
+
+const RISK_HIGH = RISK_LEVELS.find((l) => l.level === 'HIGH')!.from;
+const RISK_MEDIUM = RISK_LEVELS.find((l) => l.level === 'MEDIUM')!.from;
+
+export interface VitalRow {
+  route: string;
+  metric: string;
+  samples: number;
+  p75: number;
+  good: number;
+  poor: number;
+}
 
 export interface ReportFilter {
   source?: string;
@@ -85,6 +100,62 @@ export class ReportRepository {
       WHERE rf."status" = ${RefundStatus.COMPLETED}::"RefundStatus"
         AND rf."completedAt" >= ${start} AND rf."completedAt" < ${end} ${orderFilter(f)}
       GROUP BY 1`;
+  }
+
+  /**
+   * Delivery outcomes (M-62, D-95) of the orders that left in the range,
+   * grouped by district, risk band, first/repeat customer, payment method and
+   * outcome. "Left" = the first move to shipped, out for delivery or
+   * delivered; failed = a failed-delivery return that was not rejected.
+   */
+  deliveryOutcomes(start: Date, end: Date, f: ReportFilter) {
+    const LEFT = Prisma.sql`(${OrderStatus.SHIPPED}::"OrderStatus", ${OrderStatus.OUT_FOR_DELIVERY}::"OrderStatus", ${OrderStatus.DELIVERED}::"OrderStatus")`;
+    return this.prisma.$queryRaw<
+      {
+        district: string;
+        risk: 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
+        repeat: boolean;
+        method: string;
+        outcome: 'DELIVERED' | 'FAILED' | 'OPEN';
+        orders: bigint;
+        value: Dec;
+      }[]
+    >`
+      SELECT di."name" AS district,
+             CASE WHEN o."riskScore" IS NULL THEN 'NONE'
+                  WHEN o."riskScore" >= ${RISK_HIGH} THEN 'HIGH'
+                  WHEN o."riskScore" >= ${RISK_MEDIUM} THEN 'MEDIUM'
+                  ELSE 'LOW' END AS risk,
+             EXISTS (
+               SELECT 1 FROM "orders" p
+               WHERE p."customerPhone" = o."customerPhone" AND p."placedAt" < o."placedAt"
+             ) AS repeat,
+             o."paymentMethod"::text AS method,
+             CASE WHEN EXISTS (
+                    SELECT 1 FROM "return_requests" rr
+                    WHERE rr."orderId" = o."id"
+                      AND rr."reason" = ${ReturnReason.DELIVERY_FAILED}::"ReturnReason"
+                      AND rr."status" <> ${ReturnStatus.REJECTED}::"ReturnStatus"
+                  ) THEN 'FAILED'
+                  WHEN EXISTS (
+                    SELECT 1 FROM "order_events" de
+                    WHERE de."orderId" = o."id"
+                      AND de."toStatus" = ${OrderStatus.DELIVERED}::"OrderStatus"
+                  ) THEN 'DELIVERED'
+                  ELSE 'OPEN' END AS outcome,
+             count(*) AS orders,
+             sum(o."total") AS value
+      FROM (
+        SELECT ev."orderId", min(ev."createdAt") AS at
+        FROM "order_events" ev
+        WHERE ev."toStatus" IN ${LEFT}
+        GROUP BY ev."orderId"
+      ) d
+      JOIN "orders" o ON o."id" = d."orderId"
+      JOIN "thanas" t ON t."id" = o."thanaId"
+      JOIN "districts" di ON di."id" = t."districtId"
+      WHERE d.at >= ${start} AND d.at < ${end} ${orderFilter(f)}
+      GROUP BY 1, 2, 3, 4, 5`;
   }
 
   /** Orders whose first "delivered" falls in the range, per Dhaka day. */
@@ -227,5 +298,41 @@ export class ReportRepository {
       sources: rows.filter((r) => r.kind === 'source').map((r) => r.value),
       campaigns: rows.filter((r) => r.kind === 'campaign').map((r) => r.value),
     };
+  }
+
+  /**
+   * Page speed per kind of page and measure since `since` (D-86): the 75th
+   * percentile (what Google judges a site by) and the share rated good and
+   * poor. `route = null` asks for the whole shop at once.
+   */
+  async webVitals(
+    since: Date,
+    device: 'MOBILE' | 'DESKTOP' | undefined,
+    byRoute: boolean,
+  ): Promise<VitalRow[]> {
+    const deviceSql = device
+      ? Prisma.sql`AND device = ${device}::"WebVitalDevice"`
+      : Prisma.empty;
+    const route = byRoute ? Prisma.sql`route` : Prisma.sql`'*'`;
+    const rows = await this.prisma.$queryRaw<
+      {
+        route: string;
+        metric: string;
+        samples: number;
+        p75: number;
+        good: number;
+        poor: number;
+      }[]
+    >`
+      SELECT ${route} AS route, metric::text AS metric,
+        count(*)::int AS samples,
+        percentile_cont(0.75) WITHIN GROUP (ORDER BY value)::float AS p75,
+        avg((rating = 'GOOD')::int)::float AS good,
+        avg((rating = 'POOR')::int)::float AS poor
+      FROM web_vitals
+      WHERE "createdAt" >= ${since} ${deviceSql}
+      GROUP BY 1, 2
+      ORDER BY 1, 2`;
+    return rows;
   }
 }

@@ -7,9 +7,11 @@ import type {
   Page,
   ProductCard,
   ProductDetail,
+  PublicQuestion,
   PublicReview,
   ReviewSummary,
 } from "./types";
+import type { DeliverySummary } from "../seo";
 
 /** Server-to-API base. The browser never sees this; it uses the /backend proxy. */
 const API = (process.env.API_ORIGIN ?? "http://localhost:5000") + "/api/v1";
@@ -108,7 +110,7 @@ export async function getCollection(
 }
 
 export interface SitemapFeed {
-  products: { slug: string; updatedAt: string }[];
+  products: { slug: string; updatedAt: string; images: string[] }[];
   categories: { slug: string; updatedAt: string }[];
   collections: { slug: string; updatedAt: string }[];
 }
@@ -121,7 +123,86 @@ export async function getSitemapFeed(): Promise<SitemapFeed | null> {
   return (await get<SitemapFeed>("/catalogue/sitemap"))?.data ?? null;
 }
 
+/** The shop's general delivery fee; a shipping-rate change invalidates "settings". */
+export async function getDeliverySummary(): Promise<DeliverySummary | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("settings");
+  try {
+    return (
+      (await get<DeliverySummary | null>("/shipping/summary"))?.data ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** One live variant in the shopping feed, priced now by the API. */
+export interface FeedVariant {
+  id: string;
+  sku: string;
+  label: string;
+  price: string;
+  compareAtPrice: string | null;
+  onSale: boolean;
+  saleEndsAt: string | null;
+  inStock: boolean;
+  weightGrams: number;
+}
+
+export interface FeedProduct {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  category: string;
+  fulfilmentMode: "STOCKED" | "MADE_TO_ORDER";
+  shelfLifeDays: number | null;
+  leadTimeHours: number;
+  updatedAt: string;
+  images: { url: string; variantId: string | null }[];
+  variants: FeedVariant[];
+}
+
+export interface ProductFeed {
+  generatedAt: string;
+  products: FeedProduct[];
+}
+
+/**
+ * Every published product for the shopping feeds. Cached briefly (campaign
+ * prices start and end on the minute) and dropped on any catalogue change.
+ */
+export async function getProductFeed(): Promise<ProductFeed | null> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("catalogue");
+  return (await get<ProductFeed>("/catalogue/feed"))?.data ?? null;
+}
+
 /** The first page of approved reviews with the star summary; moderation invalidates "reviews". */
+/** Answered questions about a product (D-90), cached with reviews. */
+export async function getQuestions(slug: string) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("reviews");
+  const r = await get<PublicQuestion[]>(
+    `/products/${encodeURIComponent(slug)}/questions`,
+  );
+  return r?.data ?? null;
+}
+
+/** "Often bought together" (M-72, D-104): changes with orders, not with edits, so hours. */
+export async function getBoughtTogether(slug: string): Promise<ProductCard[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("catalogue");
+  const r = await get<ProductCard[]>(
+    `/products/${encodeURIComponent(slug)}/together`,
+  );
+  return r?.data ?? [];
+}
+
 export async function getReviews(slug: string) {
   "use cache";
   cacheLife("minutes");

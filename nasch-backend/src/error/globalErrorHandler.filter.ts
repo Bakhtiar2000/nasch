@@ -185,7 +185,10 @@ export class GlobalErrorHandlerFilter implements ExceptionFilter {
       message,
       statusCode: status,
       errorDetails,
-      path: request?.originalUrl || request?.url || 'unknown',
+      // Redacted like the logs: error bodies get captured by browser error
+      // reporting and proxies, and the query may carry a phone or the
+      // tracking link's token.
+      path: redactUrl(request?.originalUrl || request?.url || 'unknown'),
       method: request?.method || 'unknown',
     });
 

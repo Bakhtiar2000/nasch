@@ -57,6 +57,13 @@ export const teamApi = baseApi.injectEndpoints({
         method: "POST",
       }),
     }),
+    resetMemberTwoFactor: b.mutation<unknown, string>({
+      query: (id) => ({
+        url: `/team/members/${id}/reset-two-factor`,
+        method: "POST",
+      }),
+      invalidatesTags: ["TeamMembers"],
+    }),
     updateMember: b.mutation<
       unknown,
       { id: string; roleId?: string; status?: "ACTIVE" | "INACTIVE" }
@@ -114,6 +121,7 @@ export const {
   useMembersQuery,
   useInviteMemberMutation,
   useResendInviteMutation,
+  useResetMemberTwoFactorMutation,
   useUpdateMemberMutation,
   useRolesQuery,
   useSaveRoleMutation,

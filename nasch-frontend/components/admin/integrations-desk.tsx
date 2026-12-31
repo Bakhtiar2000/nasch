@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { integrationValues, missingRequired } from "@/lib/admin/team";
 import { apiMessage } from "@/lib/store/base-api";
 import {
@@ -64,7 +65,10 @@ function IntegrationCard({ item }: { item: Integration }) {
         e.preventDefault();
         setMsg(null);
         if (enabled && missing.length) {
-          setMsg({ ok: false, text: `Fill in ${missing.join(", ")} to switch it on` });
+          setMsg({
+            ok: false,
+            text: `Fill in ${missing.join(", ")} to switch it on`,
+          });
           return;
         }
         try {
@@ -87,12 +91,18 @@ function IntegrationCard({ item }: { item: Integration }) {
         const id = `${item.key}-${f.key}`;
         if (!f.secret)
           return (
-            <Field key={f.key} id={id} label={`${f.label}${f.required ? "" : " (optional)"}`}>
+            <Field
+              key={f.key}
+              id={id}
+              label={`${f.label}${f.required ? "" : " (optional)"}`}
+            >
               <Input
                 id={id}
                 autoComplete="off"
                 value={typed[f.key] ?? ""}
-                onChange={(e) => setTyped({ ...typed, [f.key]: e.target.value })}
+                onChange={(e) =>
+                  setTyped({ ...typed, [f.key]: e.target.value })
+                }
               />
             </Field>
           );
@@ -111,13 +121,14 @@ function IntegrationCard({ item }: { item: Integration }) {
             }
           >
             <div className="flex gap-2">
-              <Input
+              <PasswordInput
                 id={id}
-                type="password"
                 autoComplete="new-password"
                 disabled={isCleared}
                 value={typed[f.key] ?? ""}
-                onChange={(e) => setTyped({ ...typed, [f.key]: e.target.value })}
+                onChange={(e) =>
+                  setTyped({ ...typed, [f.key]: e.target.value })
+                }
               />
               {f.isSet ? (
                 <Button

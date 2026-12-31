@@ -2,12 +2,14 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { linkKeys } from 'src/common/link-secrets';
 import {
+  AuditAction,
   ConsentChannel,
   ConsentSource,
   ConsentStatus,
   SubscriberStatus,
   type Locale,
 } from 'src/generated/prisma';
+import { AuditService, type AuditOrigin } from 'src/main/audit/audit.service';
 import { AnalyticsService } from 'src/main/analytics/analytics.service';
 import { NotificationService } from 'src/main/notification/notification.service';
 import { NEWSLETTER_CONFIRM } from 'src/main/notification/notification-templates';
@@ -43,6 +45,7 @@ export class ConsentService {
     private readonly notifications: NotificationService,
     private readonly config: ConfigService,
     private readonly analytics: AnalyticsService,
+    private readonly audit: AuditService,
   ) {}
 
   private get links() {
@@ -237,7 +240,7 @@ export class ConsentService {
   }
 
   /** Confirmed addresses whose latest consent still grants: the sending list. */
-  async exportCsv() {
+  async exportCsv(origin: AuditOrigin) {
     const rows = await this.repo.confirmedEmails();
     const ok = new Set(
       await this.filterSendable(
@@ -245,16 +248,24 @@ export class ConsentService {
         rows.map((r) => r.email),
       ),
     );
+    const sendable = rows.filter((r) => ok.has(r.email));
+    // Personal data leaving the console is always on the record (SECURITY.md §6).
+    await this.audit.record(
+      {
+        action: AuditAction.READ,
+        entityType: 'Subscriber',
+        summary: `Exported ${sendable.length} newsletter subscribers to CSV`,
+      },
+      { origin },
+    );
     return toCsv(
       ['email', 'language', 'confirmed_at', 'unsubscribe_link'],
-      rows
-        .filter((r) => ok.has(r.email))
-        .map((r) => [
-          r.email,
-          r.locale,
-          r.confirmedAt?.toISOString() ?? '',
-          this.unsubscribeLink(r.email),
-        ]),
+      sendable.map((r) => [
+        r.email,
+        r.locale,
+        r.confirmedAt?.toISOString() ?? '',
+        this.unsubscribeLink(r.email),
+      ]),
     );
   }
 }

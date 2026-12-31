@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import type { AdminCollection } from "@/lib/admin/types";
 import { can } from "@/lib/permissions";
 import {
@@ -15,24 +16,32 @@ import {
 } from "@/lib/store/admin-api";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { ImageUpload } from "./image-upload";
+import { SeoPanel } from "./seo-panel";
 
 interface Draft {
   id?: string;
   slug: string;
   kind: "MANUAL" | "SEASONAL";
   nameEn: string;
+  descriptionEn: string;
+  imageUrl: string | null;
   startsAt: string;
   endsAt: string;
   isActive: boolean;
+  noindex: boolean;
   productIds: string[];
 }
 const blank: Draft = {
   slug: "",
   kind: "MANUAL",
   nameEn: "",
+  descriptionEn: "",
+  imageUrl: null,
   startsAt: "",
   endsAt: "",
   isActive: true,
+  noindex: false,
   productIds: [],
 };
 const day = (iso: string | null) => (iso ? iso.slice(0, 16) : "");
@@ -66,8 +75,12 @@ export function CollectionManager() {
       slug: c.slug,
       kind: c.kind,
       isActive: c.isActive,
+      noindex: c.noindex,
       productIds: c.productIds,
       nameEn: c.translations.find((t) => t.locale === "en")?.name ?? "",
+      descriptionEn:
+        c.translations.find((t) => t.locale === "en")?.description ?? "",
+      imageUrl: c.imageUrl,
       startsAt: day(c.startsAt),
       endsAt: day(c.endsAt),
     });
@@ -75,8 +88,14 @@ export function CollectionManager() {
 
   const submit = async () => {
     if (!draft) return;
+    // The picture and description are sent back as they are: the API stores
+    // a missing one as none, so leaving them out used to wipe them.
     const translations = [
-      draft.nameEn.trim() && { locale: "en", name: draft.nameEn.trim() },
+      draft.nameEn.trim() && {
+        locale: "en",
+        name: draft.nameEn.trim(),
+        description: draft.descriptionEn.trim() || undefined,
+      },
     ].filter(Boolean);
     if (!translations.length) return setMessage("Give the collection a name.");
     try {
@@ -86,6 +105,8 @@ export function CollectionManager() {
           slug: draft.slug.trim() || undefined,
           kind: draft.kind,
           isActive: draft.isActive,
+          noindex: draft.noindex,
+          imageUrl: draft.imageUrl,
           startsAt: draft.startsAt
             ? new Date(draft.startsAt).toISOString()
             : null,
@@ -188,6 +209,59 @@ export function CollectionManager() {
               onChange={(e) => setDraft({ ...draft, endsAt: e.target.value })}
             />
           </Field>
+          <div className="sm:col-span-2">
+            <Field
+              id="k-desc"
+              label="Description"
+              hint="Shown on the collection page and in search results."
+            >
+              <Textarea
+                id="k-desc"
+                rows={3}
+                maxLength={2000}
+                value={draft.descriptionEn}
+                onChange={(e) =>
+                  setDraft({ ...draft, descriptionEn: e.target.value })
+                }
+              />
+            </Field>
+          </div>
+          <div className="space-y-2 sm:col-span-2">
+            <p className="text-sm font-medium">Picture</p>
+            {draft.imageUrl ? (
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={draft.imageUrl}
+                  alt=""
+                  className="h-20 w-32 rounded object-cover"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setDraft({ ...draft, imageUrl: null })}
+                >
+                  Remove picture
+                </Button>
+              </div>
+            ) : null}
+            <ImageUpload
+              label={draft.imageUrl ? "Replace picture" : "Upload picture"}
+              onUploaded={(imageUrl) => setDraft({ ...draft, imageUrl })}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <SeoPanel
+              id="collection-seo"
+              title={draft.nameEn}
+              description={draft.descriptionEn}
+              path={draft.id ? `/collection/${draft.slug}` : null}
+              imageUrl={draft.imageUrl}
+              noindex={draft.noindex}
+              onNoindexChange={(noindex) => setDraft({ ...draft, noindex })}
+            />
+          </div>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input
               type="checkbox"

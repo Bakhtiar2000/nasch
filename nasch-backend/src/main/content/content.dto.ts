@@ -65,6 +65,8 @@ export class CreateContentDto {
   @IsOptional() @blankToNull() @IsString() @MaxLength(1000) coverUrl?:
     string | null;
   @IsOptional() @IsBoolean() showInFooter?: boolean;
+  /** Keep out of search engines (D-84). */
+  @IsOptional() @IsBoolean() noindex?: boolean;
 }
 
 export class UpdateContentDto {
@@ -95,6 +97,8 @@ export class UpdateContentDto {
   @IsOptional() @blankToNull() @IsString() @MaxLength(1000) coverUrl?:
     string | null;
   @IsOptional() @IsBoolean() showInFooter?: boolean;
+  /** Keep out of search engines (D-84). */
+  @IsOptional() @IsBoolean() noindex?: boolean;
 }
 
 export class ContentListQueryDto {

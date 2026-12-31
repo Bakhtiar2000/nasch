@@ -4,15 +4,18 @@ import { toCsv } from 'src/utils/csv';
 import { linkKeys } from 'src/common/link-secrets';
 import { tokenMatches, trackingToken, trackingUrl } from './tracking-link';
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { createHash } from 'crypto';
 import { Prisma, AuditAction, type Locale } from 'src/generated/prisma';
 import { AnalyticsService } from 'src/main/analytics/analytics.service';
 import { CartService, type PricedLine } from 'src/main/cart/cart.service';
 import { CouponService } from 'src/main/coupon/coupon.service';
+import {
+  couponCustomer,
+  type CouponCustomer,
+} from 'src/main/coupon/coupon-rules';
 import { NotificationService } from 'src/main/notification/notification.service';
 import { templateForStatus } from 'src/main/notification/notification-templates';
 import { CapacityService } from 'src/main/capacity/capacity.service';
-import { AuditService } from 'src/main/audit/audit.service';
+import { AuditService, type AuditOrigin } from 'src/main/audit/audit.service';
 import { SettingService } from 'src/main/setting/setting.service';
 import { ShippingService } from 'src/main/shipping/shipping.service';
 import { ZERO, add, subtract, sum, type Money } from 'src/utils/money';
@@ -20,6 +23,8 @@ import {
   BulkStatusDto,
   CancelOrderDto,
   CheckoutDto,
+  type OrderChannel,
+  StaffOrderDto,
   ChangeStatusDto,
   ONLINE_METHODS_NOT_YET,
   OrderExportQueryDto,
@@ -40,6 +45,11 @@ import {
   duplicateReason,
   type DuplicateCandidate,
 } from './order-duplicates';
+import { BLOCKED_MESSAGE } from 'src/main/blocklist/blocklist-rules';
+import { BotCheckService } from 'src/main/bot-check/bot-check.service';
+import { OtpService } from 'src/main/auth/otp.service';
+import { BlocklistService } from 'src/main/blocklist/blocklist.service';
+import { assessRisk, riskHoldReason } from './order-risk';
 import {
   filterProblem,
   MAX_QUEUES,
@@ -57,6 +67,11 @@ import {
   customerCanCancel,
 } from './order-status';
 import type { OrderStatus } from 'src/generated/prisma';
+import {
+  quoteMismatch,
+  quoteTotals,
+  type QuotedLine,
+} from 'src/main/quote/quote-rules';
 
 const CURRENCY = 'BDT';
 
@@ -70,11 +85,46 @@ const lineOf = (address: unknown): string => {
 };
 const conflict = (m: string) => new HttpException(m, HttpStatus.CONFLICT);
 
+/**
+ * An order without what is internal (D-57): hold details, the risk score and
+ * its reasons (D-91), and analytics keys. Every customer-facing read uses it.
+ */
+function internalStripped<T extends object>(order: T): T {
+  const {
+    holdReason: _reason,
+    heldAt: _heldAt,
+    heldById: _heldBy,
+    riskScore: _riskScore,
+    riskReasons: _riskReasons,
+    visitorKey: _visitor,
+    attribution: _attribution,
+    ...rest
+  } = order as T & Record<string, unknown>;
+  return rest as T;
+}
+
+/** A phone or chat order entered in the console (M-66, D-97). */
+interface StaffEntry {
+  id: string;
+  channel: OrderChannel;
+  lines: { variantId: string; quantity: number }[];
+  /** M-71 (D-103): the quote this order takes up, priced as it says or refused. */
+  quote?: { id: string; percent: number; lines: QuotedLine[] };
+}
+
 interface Actor {
   userId?: string;
   cartToken?: string;
   locale: Locale;
+  /** The connection, for the per-IP daily cap on texted codes. */
+  ip?: string | null;
 }
+
+/** M-64 (D-96): what the customer reads when a code is needed or wrong. */
+export const PHONE_CHECK_MESSAGE =
+  'To place this cash-on-delivery order, enter the 6-digit code we just texted to your phone.';
+export const PHONE_CODE_WRONG =
+  'That code is not right or has expired. Check the text we sent, or ask for a new code.';
 
 @Injectable()
 export class OrderService {
@@ -91,6 +141,9 @@ export class OrderService {
     private readonly capacity: CapacityService,
     private readonly config: ConfigService,
     private readonly analytics: AnalyticsService,
+    private readonly blocklist: BlocklistService,
+    private readonly botCheck: BotCheckService,
+    private readonly otp: OtpService,
   ) {}
 
   private get links() {
@@ -147,7 +200,9 @@ export class OrderService {
         const r = await this.coupons.evaluate(
           dto.couponCode,
           subtotal,
-          this.who(actor.userId, null),
+          // The early check knows only the account; placing the order
+          // also matches phone, address and browser (D-94).
+          couponCustomer({ userId: actor.userId }),
         );
         discount = r.discount;
         freeDelivery = r.freeDelivery;
@@ -183,23 +238,25 @@ export class OrderService {
     };
   }
 
-  private who(userId: string | undefined, phone: string | null) {
-    return {
-      userId,
-      guestKey:
-        !userId && phone
-          ? createHash('sha256').update(phone).digest('hex').slice(0, 32)
-          : undefined,
-    };
-  }
-
-  async place(dto: CheckoutDto, key: string, actor: Actor) {
+  async place(
+    dto: CheckoutDto,
+    key: string,
+    actor: Actor,
+    botToken?: unknown,
+    staff?: StaffEntry,
+  ) {
     // A retry (double click, dropped connection) returns the order already made.
     const replay = await this.repo.byKey(key);
-    if (replay) return { order: replay, replayed: true };
+    if (replay)
+      return { order: this.ownReplay(replay, dto, actor), replayed: true };
+
+    // D-93: a guest checkout passes the bot check (after the replay lookup,
+    // so a retry with an already-spent token still gets its order back).
+    if (!actor.userId && !staff) await this.botCheck.assert(botToken);
 
     if (
       !actor.userId &&
+      !staff &&
       !(await this.settings.get<boolean>('checkout.guestCheckout'))
     )
       throw new HttpException(
@@ -222,7 +279,13 @@ export class OrderService {
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
 
-    const { cart, lines } = await this.basket(actor);
+    // Staff list the items of a phone or chat order (D-97); others buy their basket.
+    const { cart, lines } = staff
+      ? {
+          cart: null,
+          lines: await this.cart.linesFor(staff.lines, actor.locale),
+        }
+      : await this.basket(actor);
     const bad = lines.find((l) => l.problem !== null);
     if (bad)
       throw conflict(
@@ -271,14 +334,49 @@ export class OrderService {
     const { subtotal, weight } = this.totals(lines);
     let discount: Money = ZERO;
     let freeDelivery = false;
-    let coupon: { id: string; code: string; guestKey: string | null } | null =
-      null;
+    // A console order's source is its channel ("phone", "messenger"…; D-97).
+    const { sessionKey, ...origin } = staff
+      ? {
+          attribution: undefined,
+          trafficSource: staff.channel.toLowerCase(),
+          trafficMedium: 'staff',
+          trafficCampaign: null,
+          visitorKey: null,
+          sessionKey: null,
+        }
+      : this.analytics.orderAttribution(dto.attribution);
+    let coupon: { id: string; code: string; who: CouponCustomer } | null = null;
     if (dto.couponCode) {
-      const who = this.who(actor.userId, dto.customerPhone);
+      // A per-customer limit counts the same account, phone, delivery
+      // address or browser (M-61, D-94).
+      const who = couponCustomer({
+        userId: actor.userId,
+        phone: dto.customerPhone,
+        thanaId: address.thanaId,
+        line1: address.line1,
+        visitorKey: origin.visitorKey,
+      });
       const r = await this.coupons.evaluate(dto.couponCode, subtotal, who);
       discount = r.discount;
       freeDelivery = r.freeDelivery;
-      coupon = { id: r.couponId, code: r.code, guestKey: who.guestKey ?? null };
+      coupon = { id: r.couponId, code: r.code, who };
+    }
+    if (staff?.quote) {
+      // The quote's discount is the only one: it was agreed for these prices.
+      if (dto.couponCode)
+        throw new HttpException(
+          'An order from a quote takes no coupon',
+          HttpStatus.BAD_REQUEST,
+        );
+      const changed = quoteMismatch(staff.quote.lines, lines);
+      if (changed)
+        throw conflict(
+          `The price of ${changed} has changed since the quote was made. Make a new quote.`,
+        );
+      discount = quoteTotals(
+        lines.map((l) => l.lineTotal),
+        staff.quote.percent,
+      ).discount;
     }
     const ship = await this.shipping.quote(
       address.thanaId,
@@ -287,9 +385,34 @@ export class OrderService {
       freeDelivery,
     );
     const total = add(subtract(subtotal, discount), ship.fee);
-    const { sessionKey, ...origin } = this.analytics.orderAttribution(
-      dto.attribution,
-    );
+
+    // Blocked contacts may not order cash on delivery (M-59, D-92). Asked
+    // before stock is claimed; the shopper is not told which detail matched.
+    // Staff may take an order from a blocked contact by phone: that is the
+    // way D-92 leaves open.
+    if (dto.paymentMethod === 'COD' && !staff) {
+      const blocked = await this.blocklist.matches({
+        phone: dto.customerPhone,
+        thanaId: address.thanaId,
+        line1: address.line1,
+        visitorKey: origin.visitorKey ?? null,
+      });
+      if (blocked.length) {
+        this.logger.warn(`Cash order refused: blocked ${blocked.join(', ')}`);
+        throw new HttpException(BLOCKED_MESSAGE, HttpStatus.FORBIDDEN);
+      }
+    }
+
+    // A risky cash order confirms its phone by a texted code first (M-64, D-96).
+    const phoneConfirmed =
+      dto.paymentMethod === 'COD' &&
+      !staff &&
+      (await this.confirmPhoneIfRisky(dto, actor, {
+        total,
+        line1: address.line1,
+        visitorKey: origin.visitorKey ?? null,
+        maxLineQuantity: Math.max(0, ...lines.map((l) => l.quantity)),
+      }));
 
     try {
       const order = await this.repo.place({
@@ -322,11 +445,16 @@ export class OrderService {
         deliveryFee: ship.fee,
         total,
         notes: dto.notes ?? null,
+        gift: dto.gift
+          ? { message: dto.gift.message ?? null, from: dto.gift.from ?? null }
+          : null,
         locale: actor.locale,
         deliveryDate: schedule.date,
         capacity: schedule.claims,
         coupon,
         cartId: cart?.id ?? null,
+        placedBy: staff?.id ?? null,
+        quoteId: staff?.quote?.id ?? null,
         lines: lines.map((l) => ({
           variantId: l.variantId,
           productId: l.productId,
@@ -343,20 +471,24 @@ export class OrderService {
       });
       await this.announce(order, 'ORDER_PLACED', 'placed');
       await this.holdIfDuplicate(order.id, order.customerPhone);
-      // The funnel's "order placed", written by the server (D-23).
-      await this.analytics.record('purchase', {
-        orderId: order.id,
-        value: order.total,
-        currency: order.currency,
-        locale: order.locale,
-        visitorKey: origin.visitorKey,
-        sessionKey,
-        touch: {
-          source: origin.trafficSource ?? '(unknown)',
-          medium: origin.trafficMedium ?? '(unknown)',
-          campaign: origin.trafficCampaign,
-        },
-      });
+      // Staff spoke to the customer: scored for the record, never held for it.
+      await this.scoreRisk(order, phoneConfirmed, !staff);
+      // The funnel's "order placed", written by the server (D-23); a console
+      // order had no web visit, so it stays out of the funnel.
+      if (!staff)
+        await this.analytics.record('purchase', {
+          orderId: order.id,
+          value: order.total,
+          currency: order.currency,
+          locale: order.locale,
+          visitorKey: origin.visitorKey,
+          sessionKey,
+          touch: {
+            source: origin.trafficSource ?? '(unknown)',
+            medium: origin.trafficMedium ?? '(unknown)',
+            campaign: origin.trafficCampaign,
+          },
+        });
       return { order, replayed: false };
     } catch (e) {
       // Two requests with one key raced: the loser returns the winner's order.
@@ -365,10 +497,34 @@ export class OrderService {
         e.code === 'P2002'
       ) {
         const won = await this.repo.byKey(key);
-        if (won) return { order: won, replayed: true };
+        if (won)
+          return { order: this.ownReplay(won, dto, actor), replayed: true };
       }
       throw e;
     }
+  }
+
+  /**
+   * A replayed key returns the order only to whoever placed it: the same
+   * signed-in customer, or a guest who sends the phone it was placed with
+   * (what order tracking asks for). Anyone else holding the key, which
+   * travels in a header and may sit in a proxy log, learns nothing: the
+   * key was global, so it used to hand over a stranger's name, phone and
+   * address (SECURITY_REVIEW 2026-12-29).
+   */
+  private ownReplay<T extends { userId: string | null; customerPhone: string }>(
+    order: T,
+    dto: CheckoutDto,
+    actor: Actor,
+  ): T {
+    const same =
+      order.userId === (actor.userId ?? null) &&
+      (!!actor.userId || order.customerPhone === dto.customerPhone);
+    if (!same)
+      throw conflict(
+        'This Idempotency-Key was already used for another order. Send a new key.',
+      );
+    return order;
   }
 
   /** Queue the customer's message(s) for an order event. Never throws. */
@@ -409,8 +565,9 @@ export class OrderService {
       });
   }
 
-  mine(userId: string) {
-    return this.repo.forUser(userId);
+  /** The customer's orders, without what is internal (see `internalStripped`). */
+  async mine(userId: string) {
+    return (await this.repo.forUser(userId)).map((o) => internalStripped(o));
   }
 
   async getMine(orderNumber: string, userId: string) {
@@ -460,17 +617,8 @@ export class OrderService {
       }[];
     },
   >(order: T) {
-    // Hold details, staff notes and analytics keys are internal (D-57).
-    const {
-      holdReason: _reason,
-      heldAt: _heldAt,
-      heldById: _heldBy,
-      visitorKey: _visitor,
-      attribution: _attribution,
-      ...rest
-    } = order as T & Record<string, unknown>;
     return {
-      ...(rest as T),
+      ...internalStripped(order),
       events: order.events
         .filter((e) => e.type !== 'NOTE' && !e.type.startsWith('HOLD_'))
         .map((e) => ({
@@ -577,6 +725,171 @@ export class OrderService {
     }
   }
 
+  /**
+   * Scores a cash-on-delivery order (M-58, D-91) and holds it for a call at
+   * or above the owner's threshold. Like the duplicate check it never throws:
+   * a failed check costs a missing score, never an order. An order already
+   * held (a duplicate) keeps that hold; its score is still recorded.
+   */
+  private async scoreRisk(
+    order: {
+      id: string;
+      paymentMethod: string;
+      customerPhone: string;
+      customerName: string;
+      total: Money;
+      shippingAddress: unknown;
+      visitorKey: string | null;
+      userId: string | null;
+      items: { quantity: number }[];
+    },
+    phoneConfirmed = false,
+    mayHold = true,
+  ) {
+    if (order.paymentMethod !== 'COD') return;
+    try {
+      const [risk, holdAt] = await Promise.all([
+        this.assessCashOrder({
+          orderId: order.id,
+          phone: order.customerPhone,
+          customerName: order.customerName,
+          total: order.total,
+          line1: lineOf(order.shippingAddress),
+          visitorKey: order.visitorKey,
+          maxLineQuantity: Math.max(0, ...order.items.map((i) => i.quantity)),
+          signedIn: order.userId !== null,
+        }),
+        this.settings.get<number>('order.riskHoldScore'),
+      ]);
+      const reasons = phoneConfirmed
+        ? [
+            ...risk.reasons,
+            { points: 0, text: 'Phone number confirmed with a texted code' },
+          ]
+        : risk.reasons;
+      await this.repo.saveRisk(order.id, risk.score, reasons);
+      if (mayHold && holdAt > 0 && risk.score >= holdAt)
+        await this.repo.placeHold(
+          order.id,
+          'system',
+          riskHoldReason(risk),
+          'SYSTEM',
+        );
+    } catch (e) {
+      this.logger.warn(
+        `Risk check skipped: ${e instanceof Error ? e.message : 'unknown error'}`,
+      );
+    }
+  }
+
+  /** The risk of a cash order, before or after it is saved (D-91). */
+  private async assessCashOrder(o: {
+    orderId: string | null;
+    phone: string;
+    customerName: string;
+    total: Money;
+    line1: string;
+    visitorKey: string | null;
+    maxLineQuantity: number;
+    signedIn: boolean;
+  }) {
+    const now = Date.now();
+    const [history, phones, highValue] = await Promise.all([
+      this.repo.riskHistory(
+        o.phone,
+        o.orderId ?? '',
+        new Date(now - 24 * 3_600_000),
+      ),
+      o.visitorKey
+        ? this.repo.phonesOnDevice(
+            o.visitorKey,
+            new Date(now - 7 * 86_400_000),
+            o.phone,
+          )
+        : Promise.resolve(1),
+      this.settings.get<number>('order.riskHighValue'),
+    ]);
+    return assessRisk(
+      {
+        history,
+        phonesOnDevice: Math.max(1, phones),
+        total: o.total,
+        customerName: o.customerName,
+        line1: o.line1,
+        maxLineQuantity: o.maxLineQuantity,
+        signedIn: o.signedIn,
+      },
+      highValue,
+    );
+  }
+
+  /** An order staff take by phone or chat (M-66, D-97), or from a quote (M-71, D-103). */
+  placeByStaff(
+    dto: StaffOrderDto,
+    key: string,
+    staffId: string,
+    quote?: StaffEntry['quote'],
+  ) {
+    const { channel, lines, ...order } = dto;
+    return this.place(order, key, { locale: 'en' }, undefined, {
+      id: staffId,
+      channel,
+      lines,
+      quote,
+    });
+  }
+
+  /**
+   * M-64 (D-96): at or above `order.phoneCheckScore`, a cash order is placed
+   * only with the code texted to its phone. Without a code the code is sent
+   * and the answer is 428; a wrong or spent code is 422. True when confirmed.
+   * A signed-in customer ordering to their own verified number is not asked.
+   */
+  private async confirmPhoneIfRisky(
+    dto: CheckoutDto,
+    actor: Actor,
+    o: {
+      total: Money;
+      line1: string;
+      visitorKey: string | null;
+      maxLineQuantity: number;
+    },
+  ): Promise<boolean> {
+    const at = await this.settings.get<number>('order.phoneCheckScore');
+    if (!at) return false;
+    if (
+      actor.userId &&
+      (await this.repo.verifiedPhone(actor.userId)) === dto.customerPhone
+    )
+      return false;
+    const risk = await this.assessCashOrder({
+      orderId: null,
+      phone: dto.customerPhone,
+      customerName: dto.customerName,
+      total: o.total,
+      line1: o.line1,
+      visitorKey: o.visitorKey,
+      maxLineQuantity: o.maxLineQuantity,
+      signedIn: !!actor.userId,
+    });
+    if (risk.score < at) return false;
+    const target = { type: 'phone', value: dto.customerPhone } as const;
+    if (!dto.phoneCode) {
+      // Per number (3 in 10 min) and per connection per day: SMS pumping.
+      await this.otp.issue(target, 'CONFIRM_ORDER', actor.ip ?? null);
+      throw new HttpException(
+        PHONE_CHECK_MESSAGE,
+        HttpStatus.PRECONDITION_REQUIRED,
+      );
+    }
+    if (!(await this.otp.verify(target, 'CONFIRM_ORDER', dto.phoneCode)))
+      throw new HttpException(
+        PHONE_CODE_WRONG,
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    return true;
+  }
+
   // ---- saved queues (D-59) -------------------------------------------------
 
   /**
@@ -673,6 +986,8 @@ export class OrderService {
       ...order,
       nextStatuses: this.nextStatuses(order.status, !!order.heldAt),
       canHold: !order.heldAt && canHold(order.status),
+      // Which of its phone, address and browser are blocked (D-92).
+      blocked: await this.blocklist.forOrder(order),
     };
   }
 
@@ -862,7 +1177,7 @@ export class OrderService {
   }
 
   /** Orders placed on Dhaka days `from`..`to` as CSV (UTF-8 with BOM). */
-  async exportCsv(q: OrderExportQueryDto) {
+  async exportCsv(q: OrderExportQueryDto, origin: AuditOrigin) {
     if (!isIsoDate(q.from) || !isIsoDate(q.to) || q.from > q.to)
       throw new HttpException(
         'Choose a valid date range',
@@ -953,6 +1268,15 @@ export class OrderService {
         place?.district.name,
       ];
     });
+    // Personal data leaving the console is always on the record (SECURITY.md §6).
+    await this.audit.record(
+      {
+        action: AuditAction.READ,
+        entityType: 'Order',
+        summary: `Exported ${rows.length} orders (${q.from} to ${q.to}${q.status ? `, ${q.status}` : ''}) to CSV`,
+      },
+      { origin },
+    );
     return {
       filename: `nasch-orders-${q.from}-to-${q.to}.csv`,
       csv: toCsv(header, body),

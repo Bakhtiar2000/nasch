@@ -62,6 +62,20 @@ describe("parseSetting", () => {
       "problem",
     );
   });
+
+  it("tidies opening hours and refuses ones it cannot read (D-87)", () => {
+    const hours = {
+      ...num,
+      type: "text" as const,
+      maxLength: 200,
+      format: "hours" as const,
+    };
+    expect(parseSetting(hours, "Sa-Th  10:00-21:00 ,Fr 15:00-21:00")).toEqual({
+      value: "Sa-Th 10:00-21:00, Fr 15:00-21:00",
+    });
+    expect(parseSetting(hours, "10am to 9pm")).toHaveProperty("problem");
+    expect(parseSetting(hours, "")).toEqual({ value: "" });
+  });
 });
 
 describe("groupSettings", () => {

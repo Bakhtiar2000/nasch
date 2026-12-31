@@ -43,6 +43,8 @@ export interface ProductDetail extends ProductCard {
   leadTimeHours: number;
   metaTitle: string | null;
   metaDescription: string | null;
+  /** Kept out of search engines by staff (D-84). */
+  noindex?: boolean;
   defaultVariantId: string;
   variants: ProductVariantView[];
   images: { url: string; alt: string; variantId: string | null }[];
@@ -65,6 +67,15 @@ export interface ReviewSummary {
 }
 
 /** A published review as anyone sees it: first name and initial only. */
+/** An answered product question (D-90); askedBy is null for the shop's own entries. */
+export interface PublicQuestion {
+  id: string;
+  question: string;
+  answer: string;
+  askedBy: string | null;
+  answeredAt: string;
+}
+
 export interface PublicReview {
   id: string;
   rating: number;
@@ -103,6 +114,8 @@ export interface Facets {
   attributes: {
     key: string;
     name: string;
+    /** "exclude": a "free from" filter (allergens, D-102); counts are what is left. */
+    mode?: "include" | "exclude";
     options: { value: string; label: string; count: number }[];
   }[];
 }
@@ -123,6 +136,8 @@ export interface CollectionView {
   name: string;
   description: string | null;
   imageUrl: string | null;
+  /** Kept out of search engines by staff (D-84). */
+  noindex?: boolean;
   productCount?: number;
   /** The campaign running on it (detail view only). */
   campaign?: {

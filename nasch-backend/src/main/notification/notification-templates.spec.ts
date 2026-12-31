@@ -67,6 +67,65 @@ describe('back-in-stock message', () => {
   });
 });
 
+describe('question answered message (D-90)', () => {
+  it('names the product and links to the answer', () => {
+    const m = renderMessage('QUESTION_ANSWERED', {
+      name: 'Nadia',
+      product: 'Hazelnut Truffles',
+      link: 'https://nasch.example/product/truffles#questions',
+    });
+    expect(m.subject).toBe('Your question about Hazelnut Truffles is answered');
+    expect(m.text).toContain('Nadia');
+    expect(m.text).toContain(
+      'https://nasch.example/product/truffles#questions',
+    );
+  });
+});
+
+describe('occasion reminder message (D-100)', () => {
+  const d = {
+    name: 'Nadia',
+    label: "Amma's birthday",
+    date: 'Saturday 2 January',
+    link: 'https://nasch.example/shop',
+    manage: 'https://nasch.example/account/occasions',
+  };
+  it('says when, links to the shop and to the way to stop it', () => {
+    const m = renderMessage('OCCASION_REMINDER', { ...d, daysLeft: 4 });
+    expect(m.subject).toBe("Amma's birthday is in 4 days");
+    expect(m.text).toContain('Saturday 2 January');
+    expect(m.text).toContain(d.link);
+    expect(m.text).toContain(d.manage);
+  });
+  it('says tomorrow for one day', () => {
+    expect(
+      renderMessage('OCCASION_REMINDER', { ...d, daysLeft: 1 }).subject,
+    ).toBe("Amma's birthday is tomorrow");
+  });
+});
+
+describe('referral reward message (D-105)', () => {
+  const d = {
+    name: 'Rina',
+    amount: '৳200',
+    code: 'RW-ABC234',
+    until: 'Sunday 29 March',
+    minimum: '৳1,000',
+    link: 'https://x/shop',
+  };
+  it('gives the code, its end and its minimum', () => {
+    const m = renderMessage('REFERRAL_REWARD', d);
+    expect(m.subject).toBe('You earned ৳200 off');
+    expect(m.text).toContain('RW-ABC234 by Sunday 29 March');
+    expect(m.text).toContain('of ৳1,000 or more');
+  });
+  it('leaves out a minimum there is not', () => {
+    expect(
+      renderMessage('REFERRAL_REWARD', { ...d, minimum: null }).text,
+    ).not.toContain('or more');
+  });
+});
+
 describe('newsletter confirmation message', () => {
   it('carries the link', () => {
     expect(

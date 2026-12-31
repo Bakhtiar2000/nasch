@@ -14,6 +14,15 @@ export class ReportQueryDto {
   @IsOptional() @trim() @IsString() @MaxLength(200) campaign?: string;
 }
 
+/** Real-visitor page speed (D-86): the last N days, one kind of screen or both. */
+export class WebVitalsQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => Number(value))
+  @IsIn([7, 28, 90])
+  days?: 7 | 28 | 90;
+  @IsOptional() @IsIn(['MOBILE', 'DESKTOP']) device?: 'MOBILE' | 'DESKTOP';
+}
+
 export const REPORT_TYPES = ['sales', 'products', 'sources'] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 

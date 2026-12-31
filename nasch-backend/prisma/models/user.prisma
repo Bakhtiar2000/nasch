@@ -3,38 +3,49 @@
 // ========================================
 
 model User {
-  id               String        @id @default(uuid())
+  id                String        @id @default(uuid())
   // Normalised E.164 (+8801XXXXXXXXX). Null for an email-only account.
-  phone            String?       @unique
+  phone             String?       @unique
   // A guest's synthetic address is `<uuid>@guest.local` (D-20); the API never returns it.
-  email            String?       @unique
-  passwordHash     String?
-  fullName         String
-  role             UserRole      @default(CUSTOMER)
-  status           AccountStatus @default(ACTIVE)
-  isGuest          Boolean       @default(false)
-  locale           Locale        @default(en)
-  emailVerifiedAt  DateTime?
-  phoneVerifiedAt  DateTime?
-  teamRoleId       String?
+  email             String?       @unique
+  passwordHash      String?
+  fullName          String
+  role              UserRole      @default(CUSTOMER)
+  status            AccountStatus @default(ACTIVE)
+  isGuest           Boolean       @default(false)
+  locale            Locale        @default(en)
+  emailVerifiedAt   DateTime?
+  phoneVerifiedAt   DateTime?
+  teamRoleId        String?
   // Staff two-factor. The secret is AES-GCM sealed (lib/secret-box.ts).
-  totpSecretSealed String?
-  totpEnabledAt    DateTime?
-  lastActiveAt     DateTime?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  totpSecretSealed  String?
+  totpEnabledAt     DateTime?
+  // The last 30-second step a two-factor code was accepted for: a code is
+  // good once, never replayed inside its window.
+  totpLastStep      Int?
+  // Access tokens issued before this are refused (a reset, "sign out
+  // everywhere", a stolen refresh token): they no longer live out their 15 min.
+  sessionsRevokedAt DateTime?
+  lastActiveAt      DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
-  teamRole     TeamRole?               @relation(fields: [teamRoleId], references: [id], onDelete: Restrict)
-  sessions     RefreshSession[]
-  loginHistory LoginHistory[]
-  addresses    Address[]
-  reviews      Review[]
-  wishlist     WishlistItem[]
-  stockAlerts  StockAlert[]
-  leads        Lead[]                  @relation("LeadAssignee")
-  customerTags CustomerTagAssignment[]
-  invitesSent  StaffInvite[]           @relation("InviteInviter")
-  auditLogs    AuditLog[]
+  teamRole      TeamRole?               @relation(fields: [teamRoleId], references: [id], onDelete: Restrict)
+  sessions      RefreshSession[]
+  loginHistory  LoginHistory[]
+  recoveryCodes TwoFactorRecoveryCode[]
+  addresses     Address[]
+  reviews       Review[]
+  questions     ProductQuestion[]
+  wishlist      WishlistItem[]
+  stockAlerts   StockAlert[]
+  occasions     OccasionReminder[]
+  referralCode    Coupon?          @relation("ReferralCode")
+  referralRewards ReferralReward[]
+  leads         Lead[]                  @relation("LeadAssignee")
+  customerTags  CustomerTagAssignment[]
+  invitesSent   StaffInvite[]           @relation("InviteInviter")
+  auditLogs     AuditLog[]
 
   @@index([role, status])
   @@index([teamRoleId])
@@ -130,7 +141,24 @@ model OtpChallenge {
   createdAt  DateTime   @default(now())
 
   @@index([target, purpose, createdAt])
+  // The per-IP daily cap on texted codes (SECURITY_REVIEW 2026-12-29).
+  @@index([ip, createdAt])
   @@map("otp_challenges")
+}
+
+// Staff two-factor recovery codes (D-98): shown once, stored as SHA-256 of an
+// 80-bit random code, each good for one sign-in. A new set replaces the old.
+model TwoFactorRecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("two_factor_recovery_codes")
 }
 
 // An address an order used is never edited or deleted (Xecom D-50): an edit

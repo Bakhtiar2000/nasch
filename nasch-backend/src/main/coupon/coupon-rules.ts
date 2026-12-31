@@ -1,4 +1,6 @@
+import { createHash } from 'crypto';
 import type { Prisma } from 'src/generated/prisma';
+import { addressKey } from 'src/main/order/order-duplicates';
 import {
   ZERO,
   clamp,
@@ -83,4 +85,56 @@ export function evaluateCoupon(
   if (coupon.maxDiscount !== null) discount = min(discount, coupon.maxDiscount);
   discount = clamp(discount, 0, subtotal);
   return { ok: true, discount, freeDelivery: false };
+}
+
+/**
+ * Who is redeeming, for a per-customer limit (M-61, D-94): any one of these
+ * matching an earlier redemption counts as the same customer. A new account,
+ * a different phone or a guest checkout does not reset the limit while the
+ * delivery address or the browser is the same.
+ */
+export interface CouponCustomer {
+  userId?: string | null;
+  /** E.164, for a referral code's first-order and own-code checks (D-105). Never stored. */
+  phone?: string | null;
+  /** `customerKey(E.164 phone)`; equals the legacy guest key for guests. */
+  phoneKey?: string | null;
+  /** `customerKey(addressKey(thana, street))`. */
+  addressKey?: string | null;
+  /** The analytics visitor key (already an HMAC, D-53). */
+  visitorKey?: string | null;
+}
+
+/** Phone and address are stored hashed (sha256 hex, first 32 characters). */
+export const customerKey = (value: string) =>
+  createHash('sha256').update(value).digest('hex').slice(0, 32);
+
+export function couponCustomer(c: {
+  userId?: string | null;
+  phone?: string | null;
+  thanaId?: string | null;
+  line1?: string | null;
+  visitorKey?: string | null;
+}): CouponCustomer {
+  return {
+    userId: c.userId ?? null,
+    phone: c.phone ?? null,
+    phoneKey: c.phone ? customerKey(c.phone) : null,
+    addressKey:
+      c.thanaId && c.line1 ? customerKey(addressKey(c.thanaId, c.line1)) : null,
+    visitorKey: c.visitorKey ?? null,
+  };
+}
+
+/** The redemptions that belong to this customer: null when nothing is known. */
+export function sameCustomer(
+  who: CouponCustomer,
+): Prisma.CouponRedemptionWhereInput[] | null {
+  const any: Prisma.CouponRedemptionWhereInput[] = [];
+  if (who.userId) any.push({ userId: who.userId });
+  if (who.phoneKey)
+    any.push({ phoneKey: who.phoneKey }, { guestKey: who.phoneKey });
+  if (who.addressKey) any.push({ addressKey: who.addressKey });
+  if (who.visitorKey) any.push({ visitorKey: who.visitorKey });
+  return any.length ? any : null;
 }

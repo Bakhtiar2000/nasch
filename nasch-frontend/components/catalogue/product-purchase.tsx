@@ -13,6 +13,7 @@ import {
 } from "@/lib/catalogue/variants";
 import { AddToCart } from "@/components/cart/add-to-cart";
 import { BackInStockButton, WishlistButton } from "./save-buttons";
+import { DeliveryPromiseNote } from "./delivery-promise";
 import { ProductImage } from "./product-image";
 import { photoTransitionName } from "./product-card";
 import { t } from "@/lib/messages";
@@ -187,6 +188,7 @@ export function ProductPurchase({
           name={product.name}
           price={formatMoney(variant.price)}
         />
+        <DeliveryPromiseNote slug={product.slug} variantId={variant.id} />
         {product.fulfilmentMode !== "MADE_TO_ORDER" && !variant.inStock ? (
           <BackInStockButton
             key={`alert-${variant.id}`}

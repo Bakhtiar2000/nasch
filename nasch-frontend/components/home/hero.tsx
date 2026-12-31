@@ -2,12 +2,12 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ChocolateDrip, FloatingChocolates } from "@/components/brand/decor";
 import { ProductImage } from "@/components/catalogue/product-image";
-import { Mascot } from "@/components/delight/mascot";
 import { Button } from "@/components/ui/button";
 import { read, type Settings } from "@/lib/content/home";
 import type { PublicBanner } from "@/lib/content/types";
 import { t } from "@/lib/messages";
 import { cn } from "@/lib/utils";
+import { HeroMascot } from "./hero-mascot";
 import { HeroSlider } from "./hero-slider";
 import { backgroundOf, Picture, TONE, TONES, type Tone } from "./parts";
 
@@ -141,29 +141,6 @@ function Words({ c, o }: { c: Copy; o: Opts }) {
           ) : null}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/** Chunk waving from the hero's lower corner. */
-function HeroMascot({ big }: { big?: boolean }) {
-  return (
-    <div
-      className={cn(
-        "pointer-events-none absolute bottom-2 end-4 z-10 sm:bottom-4 sm:end-6 [&_.mascot-art]:h-auto [&>*]:pointer-events-auto",
-        big
-          ? "lg:bottom-auto lg:end-10 lg:top-1/2 lg:-translate-y-1/2 xl:end-20 [&_.mascot-art]:w-[4.75rem] sm:[&_.mascot-art]:w-24 lg:[&_.mascot-art]:w-56 max-lg:[&_.mascot-bubble]:hidden"
-          : "[&_.mascot-art]:w-[4.5rem] sm:[&_.mascot-art]:w-28 [&_.mascot-bubble]:hidden",
-      )}
-    >
-      <Mascot
-        mood="wave"
-        size={224}
-        say={t.delight.mascotHello}
-        sayAt="top"
-        interactive
-        className="mascot-enter"
-      />
     </div>
   );
 }

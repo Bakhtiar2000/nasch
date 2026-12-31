@@ -28,3 +28,30 @@ model Review {
   @@index([status, createdAt])
   @@map("reviews")
 }
+
+// M-57 (D-90): questions about a product (allergens, storage, gifting) and
+// staff answers. A customer's words are never edited: staff answer or hide.
+// Staff may also write an entry themselves (userId null, createdBy set),
+// which is answered from the start.
+model ProductQuestion {
+  id         String         @id @default(uuid())
+  productId  String
+  // The customer who asked; null for an entry staff wrote.
+  userId     String?
+  createdBy  String?
+  question   String
+  answer     String?
+  status     QuestionStatus @default(PENDING)
+  answeredBy String?
+  answeredAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([productId, status, answeredAt])
+  @@index([status, createdAt])
+  @@index([userId, status])
+  @@map("product_questions")
+}

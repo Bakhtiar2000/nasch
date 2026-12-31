@@ -5,6 +5,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ContentBlocks } from "@/components/content/blocks";
 import { ImageUpload } from "@/components/admin/image-upload";
+import { SeoPanel } from "@/components/admin/seo-panel";
 import { RichEditor } from "@/components/rich-text/rich-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -212,6 +213,7 @@ function EditorForm({
       summaryEn: item?.summaryEn ?? "",
       coverUrl: item?.coverUrl ?? "",
       showInFooter: item?.showInFooter ?? false,
+      noindex: item?.noindex ?? false,
     },
   });
   const [blocks, setBlocks] = useState<Block[]>(item?.blocksEn ?? []);
@@ -234,6 +236,10 @@ function EditorForm({
     removing.isLoading;
   const errors = form.formState.errors;
   const slug = useWatch({ control: form.control, name: "slug" });
+  const [title, summary, noindex] = useWatch({
+    control: form.control,
+    name: ["titleEn", "summaryEn", "noindex"],
+  });
 
   /** Saves the form; returns the id, or null when something is wrong. */
   const save = async (): Promise<string | null> => {
@@ -341,6 +347,18 @@ function EditorForm({
             <Textarea id="summaryEn" rows={2} {...form.register("summaryEn")} />
           </Field>
         </div>
+
+        <SeoPanel
+          id="content-seo"
+          title={title}
+          description={summary}
+          path={item ? path(kind, item.slug) : null}
+          imageUrl={cover || null}
+          noindex={noindex}
+          onNoindexChange={(v) =>
+            form.setValue("noindex", v, { shouldDirty: true })
+          }
+        />
 
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="font-medium">Cover image</span>

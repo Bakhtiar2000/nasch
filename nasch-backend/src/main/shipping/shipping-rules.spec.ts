@@ -1,5 +1,10 @@
 import { money } from 'src/utils/money';
-import { deliveryFee, pickRate, type RateFacts } from './shipping-rules';
+import {
+  deliveryFee,
+  deliverySummary,
+  pickRate,
+  type RateFacts,
+} from './shipping-rules';
 
 const rate = (over: Partial<RateFacts>): RateFacts => ({
   scope: 'DEFAULT',
@@ -56,5 +61,38 @@ describe('deliveryFee', () => {
     const r = rate({ freeOverSubtotal: 2000 });
     expect(deliveryFee(r, money(1999.99), 0).toString()).toBe('120');
     expect(deliveryFee(r, money(2000), 0).toString()).toBe('0');
+  });
+});
+
+describe('deliverySummary', () => {
+  it('is null with no live rate', () => {
+    expect(deliverySummary([])).toBeNull();
+    expect(deliverySummary([rate({ isActive: false })])).toBeNull();
+  });
+
+  it('reports the country-wide fee, its free threshold and the live range', () => {
+    expect(
+      deliverySummary([
+        rate({ scope: 'DEFAULT', fee: '120.004', freeOverSubtotal: 3000 }),
+        rate({ scope: 'DISTRICT', districtId: 'd1', fee: 60 }),
+        rate({ scope: 'THANA', thanaId: 't1', fee: 200, isActive: false }),
+      ]),
+    ).toEqual({
+      standardFee: '120.00',
+      freeOverSubtotal: '3000.00',
+      minFee: '60.00',
+      maxFee: '120.00',
+    });
+  });
+
+  it('has no standard fee when only local rates exist', () => {
+    expect(
+      deliverySummary([rate({ scope: 'DISTRICT', districtId: 'd1', fee: 80 })]),
+    ).toEqual({
+      standardFee: null,
+      freeOverSubtotal: null,
+      minFee: '80.00',
+      maxFee: '80.00',
+    });
   });
 });

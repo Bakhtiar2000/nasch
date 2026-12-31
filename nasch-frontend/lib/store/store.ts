@@ -1,10 +1,11 @@
 import { configureStore } from "@reduxjs/toolkit";
 import auth from "./auth-slice";
 import { baseApi } from "./base-api";
+import ui from "./ui-slice";
 
 export const makeStore = () =>
   configureStore({
-    reducer: { auth, [baseApi.reducerPath]: baseApi.reducer },
+    reducer: { auth, ui, [baseApi.reducerPath]: baseApi.reducer },
     middleware: (gdm) => gdm().concat(baseApi.middleware),
   });
 

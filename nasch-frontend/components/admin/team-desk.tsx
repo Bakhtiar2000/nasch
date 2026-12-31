@@ -26,6 +26,7 @@ import {
   useMembersQuery,
   usePermissionCatalogueQuery,
   useResendInviteMutation,
+  useResetMemberTwoFactorMutation,
   useRolesQuery,
   useSaveRoleMutation,
   useUpdateMemberMutation,
@@ -61,6 +62,7 @@ function Members() {
   const roles = useRolesQuery();
   const [update] = useUpdateMemberMutation();
   const [resend] = useResendInviteMutation();
+  const [resetTwoFactor] = useResetMemberTwoFactorMutation();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const act = async (fn: () => Promise<unknown>, done: string) => {
@@ -150,6 +152,26 @@ function Members() {
                       <span className="ml-2 text-xs text-cocoa/70">
                         2-step on
                       </span>
+                    ) : null}
+                    {m.totpEnabledAt && !fixed ? (
+                      <Button
+                        size="sm"
+                        variant="link"
+                        className="ml-2 h-auto px-0 text-xs"
+                        onClick={() => {
+                          if (
+                            confirm(
+                              `Reset two-factor sign-in for ${m.fullName}? Use this when they lost their phone. They are signed out everywhere and set it up again after signing in with their password.`,
+                            )
+                          )
+                            void act(
+                              () => resetTwoFactor(m.id).unwrap(),
+                              `Two-factor sign-in reset for ${m.fullName}`,
+                            );
+                        }}
+                      >
+                        Reset
+                      </Button>
                     ) : null}
                   </td>
                   <td className="py-2 text-cocoa/70">

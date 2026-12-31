@@ -67,12 +67,19 @@ describe('cart and checkout (e2e)', () => {
       .set('x-cart-token', tok)
       .send({ variantId, quantity });
 
+  // Each test orders from its own number: a fixed one collects refusals and
+  // rejections across runs and gets held by the risk check (D-91).
+  let phone = freshPhone();
+  beforeEach(() => {
+    phone = freshPhone();
+  });
+
   const checkoutBody = (extra: object = {}) => ({
     customerName: 'Ayesha Rahman',
-    customerPhone: '01712345678',
+    customerPhone: phone,
     address: {
       recipientName: 'Ayesha',
-      phone: '01712345678',
+      phone,
       thanaId,
       line1: 'House 12, Road 5',
       postalCode: '1212',
@@ -183,7 +190,7 @@ describe('cart and checkout (e2e)', () => {
     // Found by number + phone, not by number alone.
     await api()
       .get(`${API}/orders/track`)
-      .query({ number: order.orderNumber, phone: '01712345678' })
+      .query({ number: order.orderNumber, phone })
       .expect(200);
     await api()
       .get(`${API}/orders/track`)
@@ -199,7 +206,7 @@ describe('cart and checkout (e2e)', () => {
     const byPhone = data(
       await api()
         .get(`${API}/orders/track`)
-        .query({ number: o.orderNumber, phone: '01712345678' })
+        .query({ number: o.orderNumber, phone })
         .expect(200),
     );
     const t = byPhone.trackingToken as string;
@@ -207,13 +214,17 @@ describe('cart and checkout (e2e)', () => {
     // Signed with the link key, never the session secret (R-23); the phone
     // is the stored, normalised one.
     expect(t).toBe(
-      trackingToken(process.env.LINK_SECRET!, o.orderNumber, '+8801712345678'),
+      trackingToken(
+        process.env.LINK_SECRET!,
+        o.orderNumber,
+        `+880${phone.slice(1)}`,
+      ),
     );
     expect(t).not.toBe(
       trackingToken(
         process.env.ACCESS_SECRET!,
         o.orderNumber,
-        '+8801712345678',
+        `+880${phone.slice(1)}`,
       ),
     );
     const byLink = data(
@@ -261,6 +272,27 @@ describe('cart and checkout (e2e)', () => {
       .send(checkoutBody())
       .expect(400);
     await place(tok, checkoutBody()).expect(400);
+  });
+
+  it('replays a key only to whoever placed the order', async () => {
+    const v = await makeVariant(120, 5);
+    const tok = token();
+    await addToCart(v, 1, tok);
+    const k = key();
+    const o = data(await place(tok, checkoutBody(), k).expect(201));
+    const placedBy = phone;
+
+    // A stranger with the key (another guest, another number): no order back.
+    phone = freshPhone();
+    const stranger = await place(token(), checkoutBody(), k).expect(409);
+    expect(JSON.stringify(stranger.body)).not.toContain(o.orderNumber);
+    expect(JSON.stringify(stranger.body)).not.toContain('Ayesha');
+    // A signed-in account replaying a guest's key, even with the right phone.
+    phone = placedBy;
+    await place(token(), checkoutBody(), k, owner).expect(409);
+    // The guest who placed it gets it back.
+    expect(data(await place(tok, checkoutBody(), k).expect(200)).id).toBe(o.id);
+    expect(await stockOf(v)).toBe(4);
   });
 
   it('ignores a price sent by the browser', async () => {
@@ -573,13 +605,22 @@ describe('cart and checkout (e2e)', () => {
       await addToCart(v, 1, b);
       await place(b, checkoutBody({ couponCode: code })).expect(422);
 
-      // A different phone works; then the limit of 2 is reached.
-      const other = (extra: object = {}) =>
-        checkoutBody({
-          customerPhone: freshPhone(),
+      // A different customer (phone and address) works; then the limit of 2
+      // is reached.
+      const other = (extra: object = {}) => {
+        const p = freshPhone();
+        return checkoutBody({
+          customerPhone: p,
+          address: {
+            recipientName: 'Ayesha',
+            phone: p,
+            thanaId,
+            line1: `House ${p.slice(-6)}, Road 9`,
+          },
           couponCode: code,
           ...extra,
         });
+      };
       const c = token();
       await addToCart(v, 1, c);
       await place(c, other()).expect(201);
@@ -598,6 +639,67 @@ describe('cart and checkout (e2e)', () => {
           .usedCount,
       ).toBe(1);
       await place(d, other()).expect(201);
+    });
+
+    it('counts the same address or browser as the same customer (D-94)', async () => {
+      const once = `O${run}`.toUpperCase();
+      await api()
+        .post(`${API}/admin/coupons`)
+        .set(bearer(owner))
+        .send({ code: once, type: 'FIXED', value: 50, perCustomerLimit: 1 })
+        .expect(201);
+      const v = await makeVariant(500, 50);
+      const visitor = randomBytes(16).toString('hex');
+      const order = async (o: { line1: string; visitorId?: string }) => {
+        const p = freshPhone();
+        const tok = token();
+        await addToCart(v, 1, tok);
+        return place(
+          tok,
+          checkoutBody({
+            customerPhone: p,
+            address: {
+              recipientName: 'Rafi',
+              phone: p,
+              thanaId,
+              line1: o.line1,
+            },
+            couponCode: once,
+            ...(o.visitorId
+              ? {
+                  attribution: {
+                    visitorId: o.visitorId,
+                    sessionId: randomBytes(16).toString('hex'),
+                  },
+                }
+              : {}),
+          }),
+        );
+      };
+      const street = `Flat ${run}, Lake Road`;
+      expect((await order({ line1: street, visitorId: visitor })).status).toBe(
+        201,
+      );
+      // New phone, same street typed differently → same household.
+      const again = await order({ line1: `flat ${run} lake road.` });
+      expect(again.status).toBe(422);
+      expect(again.body.message).toMatch(/already used/i);
+      // New phone and street, same browser → same customer.
+      expect(
+        (await order({ line1: `House ${run}, Road 3`, visitorId: visitor }))
+          .status,
+      ).toBe(422);
+      // Nothing shared → a new customer.
+      expect((await order({ line1: `House ${run}, Road 4` })).status).toBe(201);
+      const rows = await prisma.couponRedemption.findMany({
+        where: { coupon: { code: once } },
+      });
+      expect(rows).toHaveLength(2);
+      for (const r of rows) {
+        expect(r.phoneKey).toMatch(/^[0-9a-f]{32}$/);
+        expect(r.addressKey).toMatch(/^[0-9a-f]{32}$/); // hashed, never the street
+      }
+      expect(rows.filter((r) => r.visitorKey)).toHaveLength(1);
     });
 
     it('free-delivery coupons waive only the delivery fee', async () => {
@@ -886,7 +988,7 @@ describe('cart and checkout (e2e)', () => {
       const tracked = data(
         await api()
           .get(`${API}/orders/track`)
-          .query({ number: o.orderNumber, phone: '01712345678' })
+          .query({ number: o.orderNumber, phone })
           .expect(200),
       );
       expect(tracked).not.toHaveProperty('holdReason');
@@ -1070,8 +1172,13 @@ describe('cart and checkout (e2e)', () => {
         ).every((n) => n.status === 'SENT'),
       ).toBe(true);
 
-      // A replay of the same order request queues nothing new.
-      await place(tok, checkoutBody(), k).expect(200);
+      // A replay of the same order request queues nothing new. (The same body:
+      // a key replayed with another customer's phone gets no order back.)
+      await place(
+        tok,
+        checkoutBody({ customerEmail: email, customerPhone: phone }),
+        k,
+      ).expect(200);
       expect(
         await prisma.notification.count({
           where: { dedupeKey: { startsWith: `order:${o.id}:placed` } },
@@ -1186,7 +1293,7 @@ describe('cart and checkout (e2e)', () => {
       const seen = data(
         await api()
           .get(`${API}/orders/track`)
-          .query({ number: o.orderNumber, phone: '01712345678' })
+          .query({ number: o.orderNumber, phone })
           .expect(200),
       );
       expect(seen.events.some((e: any) => e.type === 'NOTE')).toBe(false);

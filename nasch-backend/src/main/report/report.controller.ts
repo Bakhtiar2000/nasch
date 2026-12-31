@@ -11,7 +11,7 @@ import type { Response } from 'express';
 import { AuthGuard } from 'src/guard/auth.guard';
 import { Can } from 'src/guard/permission.guard';
 import sendResponse from 'src/utils/sendResponse';
-import { ReportQueryDto, ReportTypeDto } from './report.dto';
+import { ReportQueryDto, ReportTypeDto, WebVitalsQueryDto } from './report.dto';
 import { ReportService } from './report.service';
 
 @Controller('admin/reports')
@@ -26,6 +26,30 @@ export class ReportController {
       success: true,
       message: 'Report fetched successfully',
       data: await this.reports.overview(q),
+    });
+  }
+
+  /** Real-visitor page speed (D-86); anonymous aggregates. */
+  @Get('web-vitals')
+  @UseGuards(AuthGuard, Can('reports.view'))
+  async webVitals(@Query() q: WebVitalsQueryDto, @Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Page speed fetched successfully',
+      data: await this.reports.webVitals(q),
+    });
+  }
+
+  /** Delivery outcomes (M-62, D-95): aggregates only. */
+  @Get('delivery')
+  @UseGuards(AuthGuard, Can('reports.view'))
+  async delivery(@Query() q: ReportQueryDto, @Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Delivery outcomes fetched successfully',
+      data: await this.reports.delivery(q),
     });
   }
 

@@ -29,7 +29,7 @@ const ATTRIBUTES: {
   },
   {
     key: 'allergens', name: 'Allergens', nameBn: 'অ্যালার্জেন', kind: K.SELECT, role: R.DESCRIPTIVE, isMulti: true,
-    options: [['milk', 'Milk', 'দুধ'], ['nuts', 'Tree nuts', 'বাদাম'], ['peanut', 'Peanuts', 'চিনাবাদাম'], ['gluten', 'Gluten', 'গ্লুটেন'], ['egg', 'Egg', 'ডিম'], ['soy', 'Soy', 'সয়া']],
+    options: [['milk', 'Milk', 'দুধ'], ['nuts', 'Tree nuts', 'বাদাম'], ['peanut', 'Peanuts', 'চিনাবাদাম'], ['gluten', 'Gluten', 'গ্লুটেন'], ['egg', 'Egg', 'ডিম'], ['soy', 'Soy', 'সয়া'], ['none', 'None of these', 'এগুলোর কোনোটিই নয়']],
   },
   {
     key: 'occasion', name: 'Occasion', nameBn: 'উপলক্ষ', kind: K.SELECT, role: R.DESCRIPTIVE, isMulti: true,

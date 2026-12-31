@@ -524,6 +524,41 @@ describe('content: pages, posts, banners, homepage, redirects (e2e)', () => {
     }
   });
 
+  it('moves a live post with a redirect, and keeps a noindex page out of the sitemap (D-84)', async () => {
+    const slug = `news-${tag()}`;
+    const created = data(
+      await post('/admin/content', {
+        kind: 'POST',
+        slug,
+        titleEn: 'Boishakh boxes',
+        blocksEn: [{ type: 'paragraph', text: 'New boxes.' }],
+      }),
+    );
+    expect(created.noindex).toBe(false);
+    await post(`/admin/content/${created.id}/publish`, {}, 200);
+    const moved = `${slug}-2027`;
+    await api()
+      .patch(`${API}/admin/content/${created.id}`)
+      .set(bearer(owner))
+      .send({ slug: moved, noindex: true })
+      .expect(200);
+    const r = data(
+      await api()
+        .get(`${API}/content/redirect`)
+        .query({ path: `/blog/${slug}` })
+        .expect(200),
+    );
+    expect(r).toMatchObject({ toPath: `/blog/${moved}`, permanent: true });
+    const shown = data(
+      await api().get(`${API}/content/posts/${moved}`).expect(200),
+    );
+    expect(shown.noindex).toBe(true);
+    const paths = data(
+      await api().get(`${API}/content/sitemap`).expect(200),
+    ).map((e: any) => e.path);
+    expect(paths).not.toContain(`/blog/${moved}`);
+  });
+
   it('redirects an old address once, without chains, for staff only', async () => {
     const t = tag();
     const r = data(

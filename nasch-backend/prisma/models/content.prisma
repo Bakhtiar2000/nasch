@@ -22,6 +22,9 @@ model ContentPage {
   // Set when published (now, or a future moment for a scheduled one).
   publishAt    DateTime?
   showInFooter Boolean       @default(false)
+  // Hidden from search engines (robots noindex, left out of the sitemap,
+  // D-84); still reachable by its address.
+  noindex      Boolean       @default(false)
   // English only since D-72; the Bengali columns are kept, no longer required.
   titleBn      String?
   titleEn      String

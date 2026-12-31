@@ -59,6 +59,10 @@ Used for address verification, suspected fake orders, awaiting customer reply on
 one itself (D-61) when a new order repeats one the same phone placed within `order.duplicateWindowMinutes`
 (default 30; 0 = off): same delivery address (case, spacing and punctuation ignored) and same basket. The order is
 placed as normal; the hold (`heldById` "system", a `SYSTEM` event) names the earlier order for staff to compare.
+It also places one (D-91) on a cash-on-delivery order whose risk score reaches `order.riskHoldScore` (default 50;
+0 = record the score only); the note names the top reasons. An order already held as a duplicate keeps that hold.
+Staff may enter an order taken by phone or chat (`POST /admin/orders`, D-97): the same placement, without the bot check, texted code, blocklist or risk hold; its source is the channel.
+Before that, at or above `order.phoneCheckScore` (default 0 = off) a cash order is not placed at all until the customer types the code texted to its phone (428 → code sent, nothing claimed; D-96).
 
 Rules enforced by the transition service (`OrderStatusService.change`):
 
@@ -113,7 +117,7 @@ The customer-facing tracking timeline is a filtered projection (customer-safe `t
 3. Price manipulation: client sends variant ids + quantities + choices only; the server prices.
 4. Overselling: conditional claim per variant; FEFO lot trim in the same transaction.
 5. Capacity: made-to-order daily capacity claimed with the same conditional-update pattern per (rule, date).
-6. Coupon: validated and its usage row claimed in the transaction (`usedCount < limit` conditional update; per-customer limit by user or guest email/phone).
+6. Coupon: validated and its usage row claimed in the transaction (`usedCount < limit` conditional update; per-customer limit counts earlier redemptions by the same account, phone, delivery address or browser, D-94).
 7. Delivery availability: thana deliverable + method offered + cut-off/slot valid, resolved before any write.
 8. Online payment methods disabled in settings are refused server-side.
 9. Notification/email failure never rolls back or delays the order.

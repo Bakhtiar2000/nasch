@@ -69,3 +69,40 @@ model AnalyticsDaily {
   @@id([day, name, source, medium, campaign])
   @@map("analytics_daily")
 }
+
+// Real-visitor page speed (M-55, D-86). No visitor, session or address: a
+// sample says which kind of page, which measure, how fast, on what screen.
+enum WebVitalMetric {
+  LCP
+  INP
+  CLS
+  FCP
+  TTFB
+}
+
+enum WebVitalRating {
+  GOOD
+  NEEDS_IMPROVEMENT
+  POOR
+}
+
+enum WebVitalDevice {
+  MOBILE
+  DESKTOP
+}
+
+model WebVital {
+  id        String         @id @default(uuid())
+  metric    WebVitalMetric
+  // Milliseconds; CLS is unitless. Not money, so a float is right here.
+  value     Float
+  // Rated by the server from `value` (web-vitals.ts), never by the browser.
+  rating    WebVitalRating
+  // A route pattern from a fixed list (`/product/[slug]`), never an address.
+  route     String
+  device    WebVitalDevice
+  createdAt DateTime       @default(now())
+
+  @@index([createdAt])
+  @@map("web_vitals")
+}

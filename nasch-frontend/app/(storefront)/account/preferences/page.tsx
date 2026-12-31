@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { MarketingPreferences } from "@/components/newsletter";
+import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { t } from "@/lib/messages";
 
@@ -21,6 +22,14 @@ export default async function Page() {
         pageKey="account"
       />
       <MarketingPreferences />
+      <p className="mt-8 text-sm">
+        <Link className="text-burgundy underline" href="/account/occasions">
+          {t.occasions.title}
+        </Link>
+        <Link className="text-burgundy underline" href="/account/referral">
+          {t.referral.title}
+        </Link>
+      </p>
     </main>
   );
 }

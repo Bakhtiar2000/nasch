@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { get } from "../catalogue/server";
 import type { StoreContact } from "../seo";
+import { shopLocation, type ShopLocation } from "../shop-location";
 import {
   socialLinks,
   whatsApp,
@@ -36,6 +37,11 @@ export async function getStoreContact(): Promise<StoreContact> {
   };
 }
 
+/** The shop customers can visit (D-87), or null until its address is set. */
+export async function getShopLocation(): Promise<ShopLocation | null> {
+  return shopLocation(await publicSettings());
+}
+
 /** Social profiles staff set (D-77), in display order. */
 export async function getSocialLinks(): Promise<SocialLink[]> {
   return socialLinks(await publicSettings());
@@ -44,4 +50,10 @@ export async function getSocialLinks(): Promise<SocialLink[]> {
 /** The WhatsApp chat, when a number is set. */
 export async function getWhatsApp(): Promise<WhatsApp | null> {
   return whatsApp(await publicSettings());
+}
+
+/** `returns.windowDays` (days after delivery), or null when it cannot be read. */
+export async function getReturnsWindowDays(): Promise<number | null> {
+  const v = (await publicSettings())["returns.windowDays"];
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
 }

@@ -1,20 +1,26 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ShoppingBag } from "lucide-react";
+import { BasketDrawer } from "@/components/cart/basket-drawer";
 import { formatNumber } from "@/lib/format";
-import { useAppSelector } from "@/lib/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import { useCartQuery } from "@/lib/store/shop-api";
+import { basketOpened } from "@/lib/store/ui-slice";
 import { t } from "@/lib/messages";
 
 const reduced = () =>
   typeof matchMedia === "function" &&
   matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Header basket link with a live count. The bag gives a little hop when the count goes up. */
+/**
+ * Header basket button with a live count; opens the basket drawer. The bag
+ * gives a little hop when the count goes up.
+ */
 export function CartLink() {
   const { user, status } = useAppSelector((s) => s.auth);
+  const open = useAppSelector((s) => s.ui.basketOpen);
+  const dispatch = useAppDispatch();
   const { data } = useCartQuery(
     { who: user?.id ?? "guest" },
     { skip: status === "loading" },
@@ -41,22 +47,28 @@ export function CartLink() {
   }, [data, count]);
 
   return (
-    <Link
-      href="/cart"
-      className="relative inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-cocoa transition-colors hover:bg-biscuit/35 focus-visible:outline-2 focus-visible:outline-burgundy"
-    >
-      <span ref={bag} data-basket-icon className="relative inline-flex">
-        <ShoppingBag aria-hidden className="size-[1.15rem]" />
-        {count > 0 ? (
-          <span
-            className="absolute -end-2 -top-1.5 inline-flex min-w-[1.1rem] justify-center rounded-full bg-burgundy px-1 text-[0.65rem] font-semibold leading-[1.1rem] text-ivory"
-            aria-label={`${count} ${count === 1 ? t.cart.item : t.cart.items}`}
-          >
-            {formatNumber(count)}
-          </span>
-        ) : null}
-      </span>
-      <span className="ms-1 max-sm:sr-only">{t.nav.cart}</span>
-    </Link>
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => dispatch(basketOpened())}
+        className="relative inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-cocoa transition-colors hover:bg-biscuit/35 focus-visible:outline-2 focus-visible:outline-burgundy"
+      >
+        <span ref={bag} data-basket-icon className="relative inline-flex">
+          <ShoppingBag aria-hidden className="size-[1.15rem]" />
+          {count > 0 ? (
+            <span
+              className="absolute -end-2 -top-1.5 inline-flex min-w-[1.1rem] justify-center rounded-full bg-burgundy px-1 text-[0.65rem] font-semibold leading-[1.1rem] text-ivory"
+              aria-label={`${count} ${count === 1 ? t.cart.item : t.cart.items}`}
+            >
+              {formatNumber(count)}
+            </span>
+          ) : null}
+        </span>
+        <span className="ms-1 max-sm:sr-only">{t.nav.cart}</span>
+      </button>
+      <BasketDrawer />
+    </>
   );
 }

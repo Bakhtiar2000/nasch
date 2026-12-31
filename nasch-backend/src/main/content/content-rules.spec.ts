@@ -7,6 +7,7 @@ import {
   hrefProblem,
   normalizePath,
   redirectProblem,
+  renamePlan,
   isReservedSlug,
 } from './content-rules';
 
@@ -225,5 +226,50 @@ describe('navigation menus (D-58)', () => {
     });
     expect(cleanMenu(many.slice(0, MAX_MENU_ITEMS))).toHaveProperty('items');
     expect(cleanMenu([])).toEqual({ items: [] });
+  });
+});
+
+describe('renamePlan (D-84)', () => {
+  const r = (id: string, fromPath: string, toPath: string) => ({
+    id,
+    fromPath,
+    toPath,
+  });
+
+  it('sends the old address to the new one', () => {
+    expect(renamePlan('/product/old', '/product/new', [])).toEqual({
+      remove: [],
+      repoint: [],
+      create: { fromPath: '/product/old', toPath: '/product/new' },
+    });
+  });
+
+  it('collapses chains: earlier redirects to the old address follow it', () => {
+    const plan = renamePlan('/product/b', '/product/c', [
+      r('1', '/product/a', '/product/b'),
+      r('2', '/product/x', '/Product/B/'),
+      r('3', '/product/y', '/shop'),
+    ]);
+    expect(plan.repoint).toEqual(['1', '2']);
+    expect(plan.remove).toEqual([]);
+  });
+
+  it('removes a redirect away from the new address (a rename back)', () => {
+    const plan = renamePlan('/product/b', '/product/a', [
+      r('1', '/product/a', '/product/b'),
+    ]);
+    expect(plan.remove).toEqual(['1']);
+    expect(plan.repoint).toEqual([]);
+    expect(plan.create).toEqual({
+      fromPath: '/product/b',
+      toPath: '/product/a',
+    });
+  });
+
+  it('does nothing for an unchanged, invalid or home address', () => {
+    const none = { remove: [], repoint: [], create: null };
+    expect(renamePlan('/product/a', '/PRODUCT/A', [])).toEqual(none);
+    expect(renamePlan('nope', '/product/a', [])).toEqual(none);
+    expect(renamePlan('/', '/shop', [])).toEqual(none);
   });
 });

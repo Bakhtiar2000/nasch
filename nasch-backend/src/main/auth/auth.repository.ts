@@ -35,6 +35,7 @@ export class AuthRepository {
     email?: string;
     passwordHash: string;
     locale?: 'bn' | 'en';
+    phoneVerifiedAt?: Date;
   }) {
     return this.prisma.user.create({
       data: { ...data, role: UserRole.CUSTOMER },
@@ -73,10 +74,18 @@ export class AuthRepository {
     });
   }
 
-  countRecentFailures(identifier: string, since: Date) {
-    return this.prisma.loginHistory.count({
-      where: { identifier, success: false, createdAt: { gte: since } },
-    });
+  /** Failed sign-ins for an identifier since then: from this connection, and from all. */
+  async countRecentFailures(
+    identifier: string,
+    ip: string | null,
+    since: Date,
+  ) {
+    const where = { identifier, success: false, createdAt: { gte: since } };
+    const [fromIp, total] = await Promise.all([
+      this.prisma.loginHistory.count({ where: { ...where, ip } }),
+      this.prisma.loginHistory.count({ where }),
+    ]);
+    return { fromIp, total };
   }
 
   // ---- Refresh sessions ---------------------------------------------------
@@ -114,17 +123,84 @@ export class AuthRepository {
       data: { revokedAt: new Date() },
     });
   }
+  /**
+   * Ends every refresh session (but `exceptId`) and refuses access tokens
+   * issued until now, so a stolen one stops working at once rather than at
+   * its expiry. The kept session's browser refreshes once, transparently.
+   */
   async revokeSessionsForUser(userId: string, exceptId?: string) {
-    const { count } = await this.prisma.refreshSession.updateMany({
-      where: {
-        userId,
-        revokedAt: null,
-        ...(exceptId ? { NOT: { id: exceptId } } : {}),
-      },
-      data: { revokedAt: new Date() },
-    });
+    const now = new Date();
+    const [{ count }] = await this.prisma.$transaction([
+      this.prisma.refreshSession.updateMany({
+        where: {
+          userId,
+          revokedAt: null,
+          ...(exceptId ? { NOT: { id: exceptId } } : {}),
+        },
+        data: { revokedAt: now },
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { sessionsRevokedAt: now },
+      }),
+    ]);
     return count;
   }
+
+  /**
+   * Accepts a two-factor step only if it is later than the last one used:
+   * compare-and-set, so two requests with one code cannot both pass.
+   */
+  async claimTotpStep(userId: string, step: number) {
+    const { count } = await this.prisma.user.updateMany({
+      where: {
+        id: userId,
+        OR: [{ totpLastStep: null }, { totpLastStep: { lt: step } }],
+      },
+      data: { totpLastStep: step },
+    });
+    return count === 1;
+  }
+
+  // ---- Two-factor recovery codes (D-98) -----------------------------------
+
+  /** A new set replaces every old code, used or not. */
+  async replaceRecoveryCodes(userId: string, hashes: string[]) {
+    await this.prisma.$transaction([
+      this.prisma.twoFactorRecoveryCode.deleteMany({ where: { userId } }),
+      this.prisma.twoFactorRecoveryCode.createMany({
+        data: hashes.map((codeHash) => ({ userId, codeHash })),
+      }),
+    ]);
+  }
+  /** Spends a code once: true only for the request that wins (compare-and-set). */
+  async useRecoveryCode(userId: string, codeHash: string) {
+    const { count } = await this.prisma.twoFactorRecoveryCode.updateMany({
+      where: { userId, codeHash, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    return count === 1;
+  }
+  countRecoveryCodesLeft(userId: string) {
+    return this.prisma.twoFactorRecoveryCode.count({
+      where: { userId, usedAt: null },
+    });
+  }
+  /** Two-factor off: the secret, its last step and every recovery code go. */
+  async clearTwoFactor(userId: string) {
+    await this.prisma.$transaction([
+      this.prisma.twoFactorRecoveryCode.deleteMany({ where: { userId } }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          totpEnabledAt: null,
+          totpSecretSealed: null,
+          totpLastStep: null,
+        },
+      }),
+    ]);
+  }
+
   listSessions(userId: string) {
     return this.prisma.refreshSession.findMany({
       where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -145,6 +221,12 @@ export class AuthRepository {
     return this.prisma.otpChallenge.findMany({
       where: { target, purpose, createdAt: { gte: since } },
       select: { createdAt: true },
+    });
+  }
+  /** Codes texted (phone targets only: mail costs nothing) from one connection since then. */
+  countTextedCodesFromIp(ip: string, since: Date) {
+    return this.prisma.otpChallenge.count({
+      where: { ip, createdAt: { gte: since }, target: { startsWith: '+' } },
     });
   }
   createOtp(data: {

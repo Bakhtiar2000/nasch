@@ -104,6 +104,21 @@ export class TeamController {
     });
   }
 
+  @Post('members/:id/reset-two-factor')
+  @UseGuards(AuthGuard, Can('staff.manage'))
+  async resetTwoFactor(
+    @Param() { id }: IdDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Two-factor sign-in reset; the member sets it up again',
+      data: await this.team.resetTwoFactor(actorOf(req), id),
+    });
+  }
+
   @Patch('members/:id')
   @UseGuards(AuthGuard, Can('staff.manage'))
   async updateMember(

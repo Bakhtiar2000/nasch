@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { BRAND_ART } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
 /**
@@ -52,9 +53,17 @@ export function ProductImage({
         <div
           role="img"
           aria-label={alt}
-          className="flex h-full w-full items-center justify-center font-display text-4xl text-caramel/70"
+          className="flex h-full w-full items-center justify-center"
         >
-          N
+          {/* The logo's poured "n" (D-88), quietly. */}
+          <Image
+            src={BRAND_ART.mark.src}
+            width={BRAND_ART.mark.width}
+            height={BRAND_ART.mark.height}
+            alt=""
+            unoptimized
+            className="h-auto w-[45%] max-w-24 opacity-45"
+          />
         </div>
       )}
     </div>
