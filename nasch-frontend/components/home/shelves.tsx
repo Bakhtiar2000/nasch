@@ -159,7 +159,7 @@ export async function CategoriesShelf({
       />
       <ul className="grid grid-cols-2 gap-6 sm:grid-cols-4">
         {categories.map((c) => (
-          <li key={c.slug}>
+          <li key={c.slug} data-chunk-card>
             <Link href={`/category/${c.slug}`} className="group block">
               <div className="overflow-hidden rounded-2xl">
                 <ProductImage
@@ -245,6 +245,7 @@ export function PromosShelf({
           return (
             <li
               key={b.id}
+              data-chunk-card
               className="group overflow-hidden rounded-3xl border border-biscuit/50 bg-ivory shadow-soft transition-[box-shadow,transform] duration-500 ease-soft hover:-translate-y-1 hover:shadow-lift"
             >
               {b.href ? (

@@ -21,6 +21,7 @@ import {
   type FunnelStep,
   type Overview,
 } from "@/lib/store/report-api";
+import { Spinner } from "@/components/ui/spinner";
 
 const taka = (v: string | null) => (v === null ? "—" : formatMoney(v));
 const count = (v: number | null) =>
@@ -70,13 +71,9 @@ export function ReportsDesk() {
 
   return (
     <div className="space-y-8">
-      <div className="space-y-1">
-        <h1 className="font-display text-3xl font-semibold">Reports</h1>
-        <p className="text-sm text-cocoa/70">
-          Days are Bangladesh days. Revenue is money received, not orders
-          placed.
-        </p>
-      </div>
+      <p className="text-sm text-cocoa/70">
+        Days are Bangladesh days. Revenue is money received, not orders placed.
+      </p>
 
       <div
         role="group"
@@ -152,8 +149,8 @@ export function ReportsDesk() {
           ))}
         </Select>
         {isFetching ? (
-          <span role="status" className="pb-2 text-sm text-cocoa/70">
-            Updating…
+          <span className="pb-2.5 text-cocoa/70">
+            <Spinner label="Updating the report" />
           </span>
         ) : null}
       </div>
@@ -380,26 +377,31 @@ function Report({
           {data.topProducts.length === 0 ? (
             <p className="text-cocoa/70">Nothing ordered in this period.</p>
           ) : (
-            <table className="w-full text-left text-sm tabular-nums">
-              <thead className="border-b border-biscuit text-cocoa/70">
-                <tr>
-                  <th className="py-1">Product</th>
-                  <th className="text-end">Units</th>
-                  <th className="text-end">Orders</th>
-                  <th className="text-end">Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.topProducts.map((p) => (
-                  <tr key={p.productId} className="border-b border-biscuit/40">
-                    <td className="py-1">{p.name}</td>
-                    <td className="text-end">{p.units}</td>
-                    <td className="text-end">{p.orders}</td>
-                    <td className="text-end">{taka(p.value)}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm tabular-nums">
+                <thead className="border-b border-biscuit text-cocoa/70">
+                  <tr>
+                    <th className="py-1">Product</th>
+                    <th className="text-end">Units</th>
+                    <th className="text-end">Orders</th>
+                    <th className="text-end">Value</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.topProducts.map((p) => (
+                    <tr
+                      key={p.productId}
+                      className="border-b border-biscuit/40"
+                    >
+                      <td className="py-1">{p.name}</td>
+                      <td className="text-end">{p.units}</td>
+                      <td className="text-end">{p.orders}</td>
+                      <td className="text-end">{taka(p.value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
 
@@ -422,34 +424,36 @@ function Report({
           {data.sources.length === 0 ? (
             <p className="text-cocoa/70">No orders in this period.</p>
           ) : (
-            <table className="w-full text-left text-sm tabular-nums">
-              <thead className="border-b border-biscuit text-cocoa/70">
-                <tr>
-                  <th className="py-1">Source / medium</th>
-                  <th className="text-end">Orders</th>
-                  <th className="text-end">Order value</th>
-                  <th className="text-end">Money received</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.sources.map((s) => (
-                  <tr
-                    key={`${s.source}/${s.medium ?? ""}`}
-                    className="border-b border-biscuit/40"
-                  >
-                    <td className="py-1">
-                      {s.source}
-                      {s.medium ? (
-                        <span className="text-cocoa/70"> / {s.medium}</span>
-                      ) : null}
-                    </td>
-                    <td className="text-end">{s.orders}</td>
-                    <td className="text-end">{taka(s.orderValue)}</td>
-                    <td className="text-end">{taka(s.moneyReceived)}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm tabular-nums">
+                <thead className="border-b border-biscuit text-cocoa/70">
+                  <tr>
+                    <th className="py-1">Source / medium</th>
+                    <th className="text-end">Orders</th>
+                    <th className="text-end">Order value</th>
+                    <th className="text-end">Money received</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.sources.map((s) => (
+                    <tr
+                      key={`${s.source}/${s.medium ?? ""}`}
+                      className="border-b border-biscuit/40"
+                    >
+                      <td className="py-1">
+                        {s.source}
+                        {s.medium ? (
+                          <span className="text-cocoa/70"> / {s.medium}</span>
+                        ) : null}
+                      </td>
+                      <td className="text-end">{s.orders}</td>
+                      <td className="text-end">{taka(s.orderValue)}</td>
+                      <td className="text-end">{taka(s.moneyReceived)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </div>

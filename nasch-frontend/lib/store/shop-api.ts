@@ -1,5 +1,6 @@
 import { attributionForOrder, track } from "../analytics/client";
 import { baseApi, unwrap } from "./base-api";
+import { messageOf } from "./notices";
 import { botCheckHeaders } from "../bot-check";
 import { clearCartToken, ensureCartToken, getCartToken } from "../cart/token";
 import type { Cart, OrderView, Place, Quote, ReturnView } from "../cart/types";
@@ -20,12 +21,20 @@ export const shopApi = baseApi.injectEndpoints({
       transformResponse: (r: unknown) => sync(cast<Cart>()(r)),
       providesTags: ["Cart"],
     }),
-    addToCart: b.mutation<Cart, { variantId: string; quantity: number }>({
+    addToCart: b.mutation<
+      Cart & { message: string | null },
+      { variantId: string; quantity: number }
+    >({
+      // Notices (D-110): The notice offers "View basket" (add-to-cart.tsx).
+      extraOptions: { notify: "errors" },
       query: (body) => {
         ensureCartToken();
         return { url: "/cart/items", method: "POST", body };
       },
-      transformResponse: (r: unknown) => sync(cast<Cart>()(r)),
+      transformResponse: (r: unknown) => ({
+        ...sync(cast<Cart>()(r)),
+        message: messageOf(r),
+      }),
       invalidatesTags: ["Cart"],
       async onQueryStarted({ variantId, quantity }, { queryFulfilled }) {
         const { data } = await queryFulfilled.catch(() => ({ data: null }));
@@ -57,6 +66,8 @@ export const shopApi = baseApi.injectEndpoints({
       },
     ),
     quote: b.mutation<Quote, { thanaId: string; couponCode?: string }>({
+      // Notices (D-110): A price check while typing, not a change.
+      extraOptions: { notify: "none" },
       query: (body) => ({
         url: "/checkout/quote",
         method: "POST",
@@ -69,6 +80,8 @@ export const shopApi = baseApi.injectEndpoints({
       { body: Record<string, unknown>; key: string; botCheck?: string | null }
     >({
       // Where the customer came from goes with the order (M-42, D-23).
+      // Notices (D-110): Checkout lists stock and coupon problems itself.
+      extraOptions: { notify: "success" },
       query: ({ body, key, botCheck }) => ({
         url: "/orders",
         method: "POST",

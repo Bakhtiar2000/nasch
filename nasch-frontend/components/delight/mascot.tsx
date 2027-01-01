@@ -4,14 +4,19 @@ import { useEffect, useId, useState } from "react";
 import { siteConfig } from "@/site.config";
 import { cn } from "@/lib/utils";
 
-/** Cheer every mascot on the page: `cheerMascot()` (the rain does this). */
+/** Make every mascot on the page happy for a while (a tap does this). */
 export const MASCOT_EVENT = "nasch:mascot";
 
 export function cheerMascot(ms = 3200) {
   window.dispatchEvent(new CustomEvent(MASCOT_EVENT, { detail: { ms } }));
 }
 
-export type MascotMood = "idle" | "wave" | "happy" | "curious";
+/**
+ * `sit` swings his feet and looks down, `point` points down-left at what he
+ * stands on, `run` and `jump` are for travelling (D-107).
+ */
+export type MascotMood =
+  "idle" | "wave" | "happy" | "curious" | "sit" | "point" | "run" | "jump";
 
 const C = siteConfig.brand.colors;
 
@@ -50,10 +55,10 @@ export function Mascot({
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const on = (e: Event) => {
-      const ms = (e as CustomEvent<{ ms?: number }>).detail?.ms ?? 3200;
+      const d = (e as CustomEvent<{ ms?: number }>).detail;
       setCheer(true);
       clearTimeout(timer);
-      timer = setTimeout(() => setCheer(false), ms);
+      timer = setTimeout(() => setCheer(false), d?.ms ?? 3200);
     };
     window.addEventListener(MASCOT_EVENT, on);
     return () => {
@@ -65,6 +70,8 @@ export function Mascot({
   if (!siteConfig.delight.mascot) return null;
   const shown: MascotMood = cheer ? "happy" : mood;
   const happy = shown === "happy";
+  const sit = shown === "sit";
+  const point = shown === "point";
   const bar = `chunk-bar-${uid}`;
   const foil = `chunk-foil-${uid}`;
   const bite = `chunk-bite-${uid}`;
@@ -122,10 +129,66 @@ export function Mascot({
       />
 
       <g className="mascot-body">
-        <g className="mascot-arm-left">{arm(19, 28)}</g>
+        {point ? (
+          // One arm out, down and to the left, at what he stands on.
+          <g className="mascot-point">
+            <ellipse
+              cx="15"
+              cy="84"
+              rx="6.5"
+              ry="13"
+              transform="rotate(38 15 84)"
+              fill="#2a1a15"
+              stroke={C.caramel}
+              strokeOpacity="0.55"
+              strokeWidth="1.4"
+            />
+            <path
+              d="M6.5 95l-3.8 4.8"
+              stroke="#2a1a15"
+              strokeWidth="3.4"
+              strokeLinecap="round"
+            />
+            {/* A ripple at the fingertip, so the point is seen (globals.css). */}
+            <circle
+              className="mascot-tap"
+              cx="1.5"
+              cy="101.5"
+              r="4"
+              fill="none"
+              stroke={C.gold}
+              strokeWidth="2.2"
+            />
+          </g>
+        ) : (
+          <g className="mascot-arm-left">{arm(19, 28)}</g>
+        )}
         <g className="mascot-arm-right">{arm(101, -28)}</g>
-        <ellipse cx="46" cy="120" rx="9" ry="5" fill="#2a1a15" />
-        <ellipse cx="74" cy="120" rx="9" ry="5" fill="#2a1a15" />
+        {sit ? (
+          // Sitting on an edge: legs hang over it and swing.
+          [46, 74].map((x, k) => (
+            <g key={x} className={k ? "mascot-leg-right" : "mascot-leg-left"}>
+              <rect
+                x={x - 3.5}
+                y="106"
+                width="7"
+                height="20"
+                rx="3.5"
+                fill="#2a1a15"
+              />
+              <ellipse cx={x} cy="127" rx="6.5" ry="4" fill="#2a1a15" />
+            </g>
+          ))
+        ) : (
+          <>
+            <g className="mascot-foot-left">
+              <ellipse cx="46" cy="120" rx="9" ry="5" fill="#2a1a15" />
+            </g>
+            <g className="mascot-foot-right">
+              <ellipse cx="74" cy="120" rx="9" ry="5" fill="#2a1a15" />
+            </g>
+          </>
+        )}
 
         {/* The square of chocolate: six segments, one bite gone. A thin
             caramel edge keeps him visible on cocoa. */}
@@ -162,9 +225,20 @@ export function Mascot({
         {/* Face */}
         <g transform="translate(60 60) scale(0.95) translate(-60 -60)">
           <g className={cn("mascot-eyes", happy && "hidden")}>
-            <ellipse cx="46" cy="58" rx="8.5" ry="10.5" fill={C.ivory} />
-            <ellipse cx="74" cy="58" rx="8.5" ry="10.5" fill={C.ivory} />
-            <g className={shown === "curious" ? "mascot-look" : undefined}>
+            {[46, 74].map((x) => (
+              <ellipse
+                key={x}
+                cx={x}
+                cy="58"
+                rx="8.5"
+                ry="10.5"
+                fill={C.ivory}
+              />
+            ))}
+            <g
+              className={shown === "curious" ? "mascot-look" : undefined}
+              transform={sit ? "translate(-1 3.6)" : undefined}
+            >
               <circle cx="47.5" cy="60" r="5.2" fill="#1a0f0c" />
               <circle cx="75.5" cy="60" r="5.2" fill="#1a0f0c" />
               <circle cx="49.5" cy="57.5" r="1.8" fill="#fff" />

@@ -64,6 +64,8 @@ export const engagementApi = baseApi.injectEndpoints({
       }),
     }),
     confirmSubscription: b.mutation<unknown, string>({
+      // Notices (D-110): The page itself is the answer.
+      extraOptions: { notify: "none" },
       query: (token) => ({
         url: "/newsletter/confirm",
         method: "POST",
@@ -71,6 +73,8 @@ export const engagementApi = baseApi.injectEndpoints({
       }),
     }),
     unsubscribe: b.mutation<unknown, { email: string; token: string }>({
+      // Notices (D-110): The page itself is the answer.
+      extraOptions: { notify: "none" },
       query: (body) => ({
         url: "/newsletter/unsubscribe",
         method: "POST",

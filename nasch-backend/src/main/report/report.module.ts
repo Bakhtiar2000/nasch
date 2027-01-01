@@ -6,5 +6,6 @@ import { ReportService } from './report.service';
 @Module({
   controllers: [ReportController],
   providers: [ReportService, ReportRepository],
+  exports: [ReportService],
 })
 export class ReportModule {}

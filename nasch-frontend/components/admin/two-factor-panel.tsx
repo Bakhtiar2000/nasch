@@ -18,7 +18,6 @@ import {
   useTwoFactorStatusQuery,
 } from "@/lib/store/auth-api";
 import { userLoaded } from "@/lib/store/auth-slice";
-import { apiMessage } from "@/lib/store/base-api";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import {
   codeDigits,
@@ -30,8 +29,6 @@ import {
   type TwoFactorCodeInput,
   type TwoFactorDisableInput,
 } from "@/lib/two-factor.schema";
-
-type Notice = { ok: boolean; text: string } | null;
 
 const errorText = (k?: string) =>
   k ? (t.errors[k as keyof typeof t.errors] ?? t.errors.generic) : undefined;
@@ -45,17 +42,12 @@ const errorText = (k?: string) =>
 export function TwoFactorPanel() {
   const user = useAppSelector((s) => s.auth.user);
   const dispatch = useAppDispatch();
-  const [notice, setNotice] = useState<Notice>(null);
   // Recovery codes live only here, only until "I have saved them" (D-98).
   const [codes, setCodes] = useState<string[] | null>(null);
   if (!user) return null;
 
   const changed = (on: boolean) => {
     dispatch(userLoaded({ ...user, twoFactorEnabled: on }));
-    setNotice({
-      ok: true,
-      text: on ? t.twoFactor.turnedOn : t.twoFactor.turnedOff,
-    });
   };
   const account = user.email ?? user.fullName;
 
@@ -70,14 +62,6 @@ export function TwoFactorPanel() {
         </Badge>
       </div>
       <p className="text-cocoa/80">{t.twoFactor.intro}</p>
-      {notice ? (
-        <p
-          role={notice.ok ? "status" : "alert"}
-          className={notice.ok ? "text-sm" : "text-sm text-burgundy"}
-        >
-          {notice.text}
-        </p>
-      ) : null}
       {codes ? (
         <RecoveryCodes
           codes={codes}
@@ -86,8 +70,8 @@ export function TwoFactorPanel() {
         />
       ) : user.twoFactorEnabled ? (
         <>
-          <Disable onDone={() => changed(false)} onError={setNotice} />
-          <NewCodes onDone={setCodes} onError={setNotice} />
+          <Disable onDone={() => changed(false)} />
+          <NewCodes onDone={setCodes} />
         </>
       ) : (
         <Enrol
@@ -96,7 +80,6 @@ export function TwoFactorPanel() {
             setCodes(fresh);
             changed(true);
           }}
-          onError={setNotice}
         />
       )}
     </div>
@@ -106,11 +89,9 @@ export function TwoFactorPanel() {
 function Enrol({
   user,
   onDone,
-  onError,
 }: {
   user: SessionUser;
   onDone: (recoveryCodes: string[]) => void;
-  onError: (n: Notice) => void;
 }) {
   const [begin, { isLoading: starting }] = useBeginTwoFactorMutation();
   const [confirm, { isLoading: confirming }] = useConfirmTwoFactorMutation();
@@ -126,23 +107,21 @@ function Enrol({
   });
 
   const start = async () => {
-    onError(null);
     try {
       const r = await begin().unwrap();
       setSetup({ secret: r.secret, url: r.otpauthUrl });
-    } catch (e) {
-      onError({ ok: false, text: apiMessage(e, t.errors.generic) });
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
   const onSubmit = handleSubmit(async ({ code }) => {
-    onError(null);
     try {
       const { recoveryCodes } = await confirm({ code }).unwrap();
       setSetup(null);
       onDone(recoveryCodes);
-    } catch (e) {
-      onError({ ok: false, text: apiMessage(e, t.errors.generic) });
+    } catch {
+      // The notice says why (D-110).
     }
   });
 
@@ -198,13 +177,7 @@ function Enrol({
   );
 }
 
-function Disable({
-  onDone,
-  onError,
-}: {
-  onDone: () => void;
-  onError: (n: Notice) => void;
-}) {
+function Disable({ onDone }: { onDone: () => void }) {
   const [disable, { isLoading }] = useDisableTwoFactorMutation();
   const {
     register,
@@ -216,13 +189,12 @@ function Disable({
   });
 
   const onSubmit = handleSubmit(async (values) => {
-    onError(null);
     try {
       await disable(values).unwrap();
       reset();
       onDone();
-    } catch (e) {
-      onError({ ok: false, text: apiMessage(e, t.errors.generic) });
+    } catch {
+      // The notice says why (D-110).
     }
   });
 
@@ -362,13 +334,7 @@ function RecoveryCodes({
   );
 }
 
-function NewCodes({
-  onDone,
-  onError,
-}: {
-  onDone: (codes: string[]) => void;
-  onError: (n: Notice) => void;
-}) {
+function NewCodes({ onDone }: { onDone: (codes: string[]) => void }) {
   const [regenerate, { isLoading }] = useRegenerateRecoveryCodesMutation();
   const {
     register,
@@ -380,13 +346,12 @@ function NewCodes({
   });
 
   const onSubmit = handleSubmit(async (values) => {
-    onError(null);
     try {
       const { recoveryCodes } = await regenerate(values).unwrap();
       reset();
       onDone(recoveryCodes);
-    } catch (e) {
-      onError({ ok: false, text: apiMessage(e, t.errors.generic) });
+    } catch {
+      // The notice says why (D-110).
     }
   });
 

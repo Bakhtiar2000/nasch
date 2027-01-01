@@ -13,6 +13,7 @@ import {
   useAdminProductsQuery,
   useProductTypesQuery,
 } from "@/lib/store/admin-api";
+import { shownByNotice } from "@/lib/store/notices";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
@@ -23,6 +24,7 @@ import {
   useSaveCapacityRuleMutation,
   type CapacityRule,
 } from "@/lib/store/ops-api";
+import { Loading } from "@/components/ui/loading";
 
 type Scope = CapacityRule["scope"];
 interface Draft {
@@ -59,7 +61,6 @@ export function ProductionScreen() {
   const [removeBlackout] = useRemoveBlackoutMutation();
   const [d, setD] = useState<Draft | null>(null);
   const [closed, setClosed] = useState({ date: "", reason: "" });
-  const [msg, setMsg] = useState<string | null>(null);
 
   const targets: Record<Scope, { id: string; label: string }[]> = {
     PRODUCT:
@@ -93,9 +94,8 @@ export function ProductionScreen() {
         },
       }).unwrap();
       setD(null);
-      setMsg(null);
-    } catch (e) {
-      setMsg(apiMessage(e, "Could not save the rule"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -111,14 +111,6 @@ export function ProductionScreen() {
           and two customers can never take the last slot.
         </p>
       </div>
-      {msg ? (
-        <p
-          role="alert"
-          className="rounded-md border border-burgundy bg-burgundy/10 p-3 text-sm text-burgundy"
-        >
-          {msg}
-        </p>
-      ) : null}
 
       <section className="space-y-4" aria-labelledby="rules">
         <div className="flex items-center justify-between">
@@ -129,7 +121,6 @@ export function ProductionScreen() {
             <Button
               onClick={() => {
                 setD(blank);
-                setMsg(null);
               }}
             >
               New limit
@@ -199,8 +190,8 @@ export function ProductionScreen() {
               Switched on
             </label>
             <div className="flex gap-2 sm:col-span-4">
-              <Button type="submit" disabled={saving}>
-                {saving ? "Saving…" : "Save"}
+              <Button type="submit" disabled={saving} loading={saving}>
+                {"Save"}
               </Button>
               <Button type="button" variant="ghost" onClick={() => setD(null)}>
                 Cancel
@@ -208,52 +199,59 @@ export function ProductionScreen() {
             </div>
           </form>
         ) : null}
-        {rules.isLoading ? <p role="status">Loading…</p> : null}
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-biscuit text-cocoa/70">
-            <tr>
-              <th className="py-2">Name</th>
-              <th>Applies to</th>
-              <th>Per day</th>
-              <th>State</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rules.data?.map((r) => (
-              <tr key={r.id} className="border-b border-biscuit/60">
-                <td className="py-2">{r.name}</td>
-                <td>
-                  {SCOPE_LABEL[r.scope]}: {labelOf(r)}
-                </td>
-                <td>{r.dailyMax}</td>
-                <td>
-                  <Badge>{r.isActive ? "On" : "Off"}</Badge>
-                </td>
-                <td className="text-end">
-                  {may ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setD({
-                          id: r.id,
-                          name: r.name,
-                          scope: r.scope,
-                          target: targetOf(r),
-                          dailyMax: String(r.dailyMax),
-                          isActive: r.isActive,
-                        })
-                      }
-                    >
-                      Edit
-                    </Button>
-                  ) : null}
-                </td>
+        {rules.isLoading ? <Loading /> : null}
+        {rules.isError ? (
+          <p role="alert" className="text-burgundy">
+            {apiMessage(rules.error, "Could not load the capacity rules")}
+          </p>
+        ) : null}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-biscuit text-cocoa/70">
+              <tr>
+                <th className="py-2">Name</th>
+                <th>Applies to</th>
+                <th>Per day</th>
+                <th>State</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rules.data?.map((r) => (
+                <tr key={r.id} className="border-b border-biscuit/60">
+                  <td className="py-2">{r.name}</td>
+                  <td>
+                    {SCOPE_LABEL[r.scope]}: {labelOf(r)}
+                  </td>
+                  <td>{r.dailyMax}</td>
+                  <td>
+                    <Badge>{r.isActive ? "On" : "Off"}</Badge>
+                  </td>
+                  <td className="text-end">
+                    {may ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setD({
+                            id: r.id,
+                            name: r.name,
+                            scope: r.scope,
+                            target: targetOf(r),
+                            dailyMax: String(r.dailyMax),
+                            isActive: r.isActive,
+                          })
+                        }
+                      >
+                        Edit
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {rules.data?.length === 0 ? (
           <p className="text-sm">
             No limits yet: made-to-order items can be ordered for any open day.
@@ -274,11 +272,8 @@ export function ProductionScreen() {
                 .unwrap()
                 .then(() => {
                   setClosed({ date: "", reason: "" });
-                  setMsg(null);
                 })
-                .catch((err) =>
-                  setMsg(apiMessage(err, "Could not close the day")),
-                );
+                .catch(shownByNotice);
             }}
           >
             <Field id="bd" label="Date">
@@ -303,6 +298,12 @@ export function ProductionScreen() {
               Close this day
             </Button>
           </form>
+        ) : null}
+        {blackouts.isLoading ? <Loading rows={2} /> : null}
+        {blackouts.isError ? (
+          <p role="alert" className="text-sm text-burgundy">
+            {apiMessage(blackouts.error, "Could not load the closed days")}
+          </p>
         ) : null}
         <ul className="space-y-2 text-sm">
           {blackouts.data?.map((b) => (

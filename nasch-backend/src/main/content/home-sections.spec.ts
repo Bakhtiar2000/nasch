@@ -63,7 +63,7 @@ describe('homepage section types (D-81)', () => {
       problem: expect.stringMatching(/whole number/),
     });
     expect(clean('hero', { showMascot: 'yes' })).toEqual({
-      problem: 'Show Chunk waving: must be on or off',
+      problem: 'Show Chunk guiding the home page: must be on or off',
     });
     expect(clean('split', { title: 'x'.repeat(121) })).toEqual({
       problem: 'Title: at most 120 characters',

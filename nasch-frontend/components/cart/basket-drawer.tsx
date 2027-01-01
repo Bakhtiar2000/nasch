@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { CartLine } from "@/components/cart/cart-line";
 import { Mascot } from "@/components/delight/mascot";
@@ -18,6 +18,7 @@ import {
   useSetQuantityMutation,
 } from "@/lib/store/shop-api";
 import { basketClosed } from "@/lib/store/ui-slice";
+import { Loading } from "@/components/ui/loading";
 
 /**
  * The basket as a panel from the right (D-89), opened by the header's basket
@@ -91,14 +92,12 @@ function BasketContents({ onClose }: { onClose: () => void }) {
   );
   const [setQty] = useSetQuantityMutation();
   const [remove] = useRemoveFromCartMutation();
-  const [message, setMessage] = useState<string | null>(null);
 
   const update = async (variantId: string, quantity: number) => {
-    setMessage(null);
     try {
       await setQty({ variantId, quantity }).unwrap();
-    } catch (e) {
-      setMessage(apiMessage(e, t.errors.generic));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -129,9 +128,7 @@ function BasketContents({ onClose }: { onClose: () => void }) {
       </header>
 
       {isLoading || status === "loading" ? (
-        <p role="status" className="px-5 py-8">
-          {t.common.loading}
-        </p>
+        <Loading className="px-5 py-8" />
       ) : isError ? (
         <p role="alert" className="px-5 py-8 text-burgundy">
           {apiMessage(error, t.errors.generic)}
@@ -176,11 +173,6 @@ function BasketContents({ onClose }: { onClose: () => void }) {
               <span>{formatMoney(cart.subtotal)}</span>
             </p>
             <p className="text-sm text-cocoa/70">{t.cart.deliveryAtCheckout}</p>
-            {message ? (
-              <p role="alert" className="text-sm text-burgundy">
-                {message}
-              </p>
-            ) : null}
             {cart.canCheckout ? (
               <Button asChild size="lg" className="w-full">
                 <Link href="/checkout">{t.cart.checkout}</Link>

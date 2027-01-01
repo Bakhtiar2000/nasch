@@ -16,7 +16,6 @@ import {
   reviewSchema,
   type ReviewValues,
 } from "@/lib/reviews.schema";
-import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
   useMyReviewQuery,
@@ -24,6 +23,7 @@ import {
   useWriteReviewMutation,
 } from "@/lib/store/review-api";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
 
 /**
  * The visitor's own review of this product: a sign-in link, their review and
@@ -37,7 +37,6 @@ export function ReviewForm({ slug }: { slug: string }) {
   const { user, status } = useAppSelector((s) => s.auth);
   const mine = useMyReviewQuery(slug, { skip: !user });
   const [write, state] = useWriteReviewMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
 
   const form = useForm<ReviewValues>({
@@ -88,11 +87,10 @@ export function ReviewForm({ slug }: { slug: string }) {
     );
 
   const submit = form.handleSubmit(async (values) => {
-    setProblem(null);
     try {
       await write({ slug, body: reviewPayload(values) }).unwrap();
-    } catch (e) {
-      setProblem(apiMessage(e, t.errors.generic));
+    } catch {
+      // The notice says why (D-110).
     }
   });
 
@@ -162,11 +160,6 @@ export function ReviewForm({ slug }: { slug: string }) {
           {...form.register("body")}
         />
       </Field>
-      {problem ? (
-        <p role="alert" className="text-sm text-burgundy">
-          {problem}
-        </p>
-      ) : null}
       <Button type="submit" disabled={state.isLoading}>
         {r.submit}
       </Button>
@@ -204,7 +197,7 @@ export function MoreReviews({
 
 function ReviewPage({ slug, page }: { slug: string; page: number }) {
   const { data, isLoading, isError } = useProductReviewsQuery({ slug, page });
-  if (isLoading) return <p role="status">{t.common.loading}</p>;
+  if (isLoading) return <Loading />;
   if (isError || !data) return <p role="alert">{t.errors.generic}</p>;
   return (
     <ul className="divide-y divide-biscuit/60 border-t border-biscuit/60">

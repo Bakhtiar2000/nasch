@@ -67,6 +67,7 @@ import {
   customerCanCancel,
 } from './order-status';
 import type { OrderStatus } from 'src/generated/prisma';
+import { eachId } from 'src/utils/bulk';
 import {
   quoteMismatch,
   quoteTotals,
@@ -667,6 +668,7 @@ export class OrderService {
     if (problem) throw new HttpException(problem, HttpStatus.BAD_REQUEST);
     const { rows, total } = await this.repo.list({
       ...(filter as OrderListFilter),
+      sort: q.sort,
       take,
       skip: (page - 1) * take,
     });
@@ -1152,28 +1154,9 @@ export class OrderService {
     dto: BulkStatusDto,
     user: { id: string; permissions?: readonly string[] },
   ) {
-    const results: { id: string; ok: boolean; message?: string }[] = [];
-    for (const id of [...new Set(dto.ids)]) {
-      try {
-        await this.changeStatus(
-          id,
-          { status: dto.status, note: dto.note },
-          user,
-        );
-        results.push({ id, ok: true });
-      } catch (e) {
-        results.push({
-          id,
-          ok: false,
-          message: e instanceof HttpException ? e.message : 'Could not update',
-        });
-      }
-    }
-    return {
-      updated: results.filter((r) => r.ok).length,
-      failed: results.filter((r) => !r.ok).length,
-      results,
-    };
+    return eachId(dto.ids, (id) =>
+      this.changeStatus(id, { status: dto.status, note: dto.note }, user),
+    );
   }
 
   /** Orders placed on Dhaka days `from`..`to` as CSV (UTF-8 with BOM). */

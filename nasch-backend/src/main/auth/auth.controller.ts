@@ -300,7 +300,10 @@ export class AuthController {
     sendResponse(res, {
       statusCode: HttpStatus.OK,
       success: true,
-      message: 'Verified',
+      message:
+        dto.channel === 'email'
+          ? 'Email address verified'
+          : 'Phone number verified',
       data: user,
     });
   }

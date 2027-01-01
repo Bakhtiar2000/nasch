@@ -10,6 +10,7 @@ import {
 } from "@/lib/store/engagement-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
 
 /** The signed-in customer's saved products that are still on sale. */
 export function MyWishlist() {
@@ -19,8 +20,7 @@ export function MyWishlist() {
   });
   const [setSaved, state] = useSetSavedMutation();
 
-  if (status === "loading" || isLoading)
-    return <p role="status">{t.common.loading}</p>;
+  if (status === "loading" || isLoading) return <Loading />;
   if (!user)
     return (
       <Button asChild>

@@ -8,6 +8,7 @@ import {
   type VitalFigure,
   type VitalName,
 } from "@/lib/store/report-api";
+import { Loading } from "@/components/ui/loading";
 
 const MEASURES: { key: VitalName; label: string; what: string }[] = [
   {
@@ -145,7 +146,7 @@ export function WebVitalsReport() {
           {apiMessage(error, "Could not load page speed")}
         </p>
       ) : !data ? (
-        <p role="status">Loading…</p>
+        <Loading />
       ) : !data.routes.length ? (
         <p className="rounded-lg border border-biscuit bg-ivory p-5 text-sm text-cocoa/80">
           No visits measured in this period yet. Figures appear as shoppers

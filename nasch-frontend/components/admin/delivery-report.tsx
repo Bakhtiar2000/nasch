@@ -10,6 +10,7 @@ import {
   type OutcomeFigures,
   type OutcomeGroup,
 } from "@/lib/store/report-api";
+import { Loading } from "@/components/ui/loading";
 
 const rate = (r: number | null) => (r === null ? "—" : `${r}%`);
 
@@ -143,7 +144,7 @@ export function DeliveryReport() {
           {apiMessage(error, "Could not load delivery outcomes")}
         </p>
       ) : !data ? (
-        <p role="status">Loading…</p>
+        <Loading />
       ) : !data.totals.dispatched ? (
         <p className="rounded-lg border border-biscuit bg-ivory p-5 text-sm text-cocoa/80">
           Nothing was sent out in this period.

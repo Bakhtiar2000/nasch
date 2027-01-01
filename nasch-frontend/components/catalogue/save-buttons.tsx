@@ -1,11 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { WithStore } from "@/components/store-provider";
 import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics/client";
-import { apiMessage } from "@/lib/store/base-api";
 import {
   useSetSavedMutation,
   useSetStockAlertMutation,
@@ -23,7 +21,6 @@ function Wishlist({ productId, slug }: { productId: string; slug: string }) {
   const { user, status } = useAppSelector((s) => s.auth);
   const ids = useWishlistIdsQuery(undefined, { skip: !user });
   const [setSaved, state] = useSetSavedMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   const signIn = useSignInHref(slug);
   if (status === "loading") return null;
   if (!user)
@@ -42,12 +39,11 @@ function Wishlist({ productId, slug }: { productId: string; slug: string }) {
         aria-pressed={saved}
         disabled={ids.isLoading || state.isLoading}
         onClick={async () => {
-          setProblem(null);
           try {
             await setSaved({ productId, saved: !saved }).unwrap();
             if (!saved) track("add_to_wishlist", { productId });
-          } catch (e) {
-            setProblem(apiMessage(e, t.errors.generic));
+          } catch {
+            // The notice says why (D-110).
           }
         }}
       >
@@ -56,11 +52,6 @@ function Wishlist({ productId, slug }: { productId: string; slug: string }) {
         </span>
         {saved ? t.saved.saved : t.saved.save}
       </Button>
-      {problem ? (
-        <p role="alert" className="mt-1 text-sm text-burgundy">
-          {problem}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -78,7 +69,6 @@ function Notify({ variantId, slug }: { variantId: string; slug: string }) {
   const { user, status } = useAppSelector((s) => s.auth);
   const waiting = useStockAlertsQuery(undefined, { skip: !user });
   const [setAlert, state] = useSetStockAlertMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   const signIn = useSignInHref(slug);
   if (status === "loading") return null;
   if (!user)
@@ -101,21 +91,15 @@ function Notify({ variantId, slug }: { variantId: string; slug: string }) {
         size="sm"
         disabled={waiting.isLoading || state.isLoading}
         onClick={async () => {
-          setProblem(null);
           try {
             await setAlert({ variantId, on: !on }).unwrap();
-          } catch (e) {
-            setProblem(apiMessage(e, t.errors.generic));
+          } catch {
+            // The notice says why (D-110).
           }
         }}
       >
         {on ? t.saved.stopNotify : t.saved.notify}
       </Button>
-      {problem ? (
-        <p role="alert" className="text-sm text-burgundy">
-          {problem}
-        </p>
-      ) : null}
     </div>
   );
 }

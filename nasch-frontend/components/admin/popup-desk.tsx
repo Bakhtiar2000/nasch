@@ -33,6 +33,9 @@ import {
   usePopupsQuery,
   useSavePopupMutation,
 } from "@/lib/store/popup-api";
+import { Loading } from "@/components/ui/loading";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
+import { confirmAction } from "@/lib/confirm";
 
 const STATE: Record<AdminPopup["state"], string> = {
   LIVE: "Showing",
@@ -90,7 +93,7 @@ export function PopupDesk() {
       ) : null}
 
       {q.isLoading ? (
-        <p>Loading…</p>
+        <Loading />
       ) : q.isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(q.error, "Could not load the pop-ups")}
@@ -100,65 +103,73 @@ export function PopupDesk() {
           No pop-ups yet. Visitors see none until you add one and switch it on.
         </p>
       ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-biscuit text-left">
-              <th className="py-2 font-medium">Pop-up</th>
-              <th className="py-2 font-medium">Shows</th>
-              <th className="py-2 font-medium">When</th>
-              <th className="py-2 font-medium">State</th>
-              <th className="py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {q.data.map((p) => (
-              <tr key={p.id} className="border-b border-biscuit/60 align-top">
-                <td className="py-2">
-                  <span className="block font-medium">{p.name}</span>
-                  <span className="text-cocoa/70">{p.title}</span>
-                </td>
-                <td className="py-2 text-cocoa/80">
-                  {p.pages === "HOME" ? "Home page" : "Every page"} ·{" "}
-                  {FREQUENCY_LABEL[p.frequency].toLowerCase()} · #{p.priority}
-                </td>
-                <td className="py-2 text-cocoa/80">
-                  {p.startsAt ? formatDhakaDateTime(p.startsAt) : "Now"}
-                  {" → "}
-                  {p.endsAt ? formatDhakaDateTime(p.endsAt) : "no end"}
-                </td>
-                <td className="py-2">
-                  <Badge>{STATE[p.state]}</Badge>
-                </td>
-                <td className="whitespace-nowrap py-2 text-right">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setEditing(p)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      if (!confirm(`Delete the pop-up "${p.name}"?`)) return;
-                      setProblem(null);
-                      try {
-                        await remove(p.id).unwrap();
-                        if (editing !== "new" && editing?.id === p.id)
-                          setEditing(null);
-                      } catch (e) {
-                        setProblem(apiMessage(e, "Could not delete"));
-                      }
-                    }}
-                  >
-                    Delete
-                  </Button>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-biscuit text-left">
+                <th className="py-2 font-medium">Pop-up</th>
+                <th className="py-2 font-medium">Shows</th>
+                <th className="py-2 font-medium">When</th>
+                <th className="py-2 font-medium">State</th>
+                <th className="py-2" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {q.data.map((p) => (
+                <tr key={p.id} className="border-b border-biscuit/60 align-top">
+                  <td className="py-2">
+                    <span className="block font-medium">{p.name}</span>
+                    <span className="text-cocoa/70">{p.title}</span>
+                  </td>
+                  <td className="py-2 text-cocoa/80">
+                    {p.pages === "HOME" ? "Home page" : "Every page"} ·{" "}
+                    {FREQUENCY_LABEL[p.frequency].toLowerCase()} · #{p.priority}
+                  </td>
+                  <td className="py-2 text-cocoa/80">
+                    {p.startsAt ? formatDhakaDateTime(p.startsAt) : "Now"}
+                    {" → "}
+                    {p.endsAt ? formatDhakaDateTime(p.endsAt) : "no end"}
+                  </td>
+                  <td className="py-2">
+                    <Badge>{STATE[p.state]}</Badge>
+                  </td>
+                  <td className="whitespace-nowrap py-2 text-right">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setEditing(p)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: `Delete the pop-up "${p.name}"?`,
+                          body: "If it is live, shoppers stop seeing it at once.",
+                          confirmLabel: "Delete pop-up",
+                          tone: "danger",
+                        });
+                        if (!ok) return;
+                        setProblem(null);
+                        try {
+                          await remove(p.id).unwrap();
+                          if (editing !== "new" && editing?.id === p.id)
+                            setEditing(null);
+                        } catch {
+                          // The notice says why (D-110).
+                        }
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -177,6 +188,12 @@ function PopupForm({
   });
   const [body, setBody] = useState<RichDoc>(popup?.body ?? []);
   const [image, setImage] = useState(popup?.imageUrl ?? "");
+  const [initialBody] = useState(body);
+  useLeaveGuard(
+    form.formState.isDirty ||
+      body !== initialBody ||
+      image !== (popup?.imageUrl ?? ""),
+  );
   const [save, saving] = useSavePopupMutation();
   const [problem, setProblem] = useState<string | null>(null);
   const e = form.formState.errors;
@@ -211,8 +228,8 @@ function PopupForm({
             ),
           }).unwrap();
           onDone();
-        } catch (err) {
-          setProblem(apiMessage(err, "Could not save the pop-up"));
+        } catch {
+          // The notice says why (D-110).
         }
       })}
     >
@@ -383,8 +400,12 @@ function PopupForm({
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Button type="submit" disabled={saving.isLoading}>
-            {saving.isLoading ? "Saving…" : "Save pop-up"}
+          <Button
+            type="submit"
+            disabled={saving.isLoading}
+            loading={saving.isLoading}
+          >
+            {"Save pop-up"}
           </Button>
           <Button type="button" variant="ghost" onClick={onDone}>
             Cancel

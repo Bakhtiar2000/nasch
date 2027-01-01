@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { WithStore } from "@/components/store-provider";
 import { truffleHop } from "@/components/delight/truffle-hop";
-import { apiMessage } from "@/lib/store/base-api";
 import { useAppDispatch } from "@/lib/store/hooks";
 import { useAddToCartMutation } from "@/lib/store/shop-api";
 import { basketOpened } from "@/lib/store/ui-slice";
 import { t } from "@/lib/messages";
+import { toast } from "@/lib/toast";
 
 interface Props {
   variantId: string;
@@ -52,24 +52,25 @@ function Inner({ variantId, available, max, name, price }: Props) {
       cancelAnimationFrame(frame);
     };
   }, []);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
+  // Set once something went in: the phone bar then offers the basket.
+  const [added, setAdded] = useState(false);
 
   const submit = async (from: HTMLElement | null) => {
-    setMessage(null);
     try {
       const cart = await add({
         variantId,
         quantity: qty,
       }).unwrap();
-      setMessage({
-        ok: true,
-        text: cart.adjusted ? t.cart.adjusted : t.cart.added,
-      });
+      // The API says whether all of it went in (D-110).
+      toast(
+        cart.message ?? (cart.adjusted ? t.cart.adjusted : t.cart.added),
+        "success",
+        { label: t.cart.viewBasket, run: () => dispatch(basketOpened()) },
+      );
+      setAdded(true);
       truffleHop(from);
-    } catch (e) {
-      setMessage({ ok: false, text: apiMessage(e, t.errors.generic) });
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -98,37 +99,16 @@ function Inner({ variantId, available, max, name, price }: Props) {
           onClick={() => submit(button.current)}
           disabled={!available || isLoading}
           className="flex-1"
+          loading={isLoading}
         >
-          {isLoading ? t.cart.adding : t.cart.add}
+          {t.cart.add}
         </Button>
       </div>
-      {message ? (
-        <p
-          role={message.ok ? "status" : "alert"}
-          className={
-            message.ok
-              ? "animate-pop-in text-sm"
-              : "animate-pop-in text-sm text-burgundy"
-          }
-        >
-          {message.text}{" "}
-          {message.ok ? (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => dispatch(basketOpened())}
-              className="font-medium text-burgundy underline"
-            >
-              {t.cart.viewBasket}
-            </button>
-          ) : null}
-        </p>
-      ) : null}
       {past && available ? (
         <div className="sticky-buy fixed inset-x-0 bottom-0 z-30 animate-rise border-t border-biscuit/60 bg-ivory/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-20px_rgb(57_37_31/0.5)] backdrop-blur-xl md:hidden">
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
-              {message?.ok ? (
+              {added ? (
                 <button
                   type="button"
                   aria-haspopup="dialog"
@@ -159,8 +139,9 @@ function Inner({ variantId, available, max, name, price }: Props) {
               onClick={() => submit(bar.current)}
               disabled={isLoading}
               className="shrink-0 px-6"
+              loading={isLoading}
             >
-              {isLoading ? t.cart.adding : t.cart.add}
+              {t.cart.add}
             </Button>
           </div>
         </div>

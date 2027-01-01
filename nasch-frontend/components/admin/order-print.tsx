@@ -9,6 +9,7 @@ import { useAdminOrderQuery } from "@/lib/store/ops-api";
 import { usePublicSettingsQuery } from "@/lib/store/shop-api";
 import { methodLabel } from "@/lib/payment-labels";
 import { siteConfig } from "@/site.config";
+import { Loading } from "@/components/ui/loading";
 
 const label = (s: string) =>
   s
@@ -29,7 +30,7 @@ const day = (iso: string) =>
 export function OrderPrint({ id }: { id: string }) {
   const { data: o, isLoading, isError, error } = useAdminOrderQuery(id);
   const { data: settings } = usePublicSettingsQuery();
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   if (isError || !o)
     return (
       <p role="alert" className="text-burgundy">

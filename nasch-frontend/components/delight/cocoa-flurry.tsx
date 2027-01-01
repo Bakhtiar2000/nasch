@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { siteConfig } from "@/site.config";
 import { t } from "@/lib/messages";
-import { cheerMascot } from "./mascot";
 import type { FlurryHandle } from "./flurry-engine";
 
 /** Start (with a strength 0..1) or stop from anywhere: see startFlurry / stopFlurry. */
@@ -71,7 +70,7 @@ export function CocoaFlurry() {
     setRunning(false);
   }, []);
 
-  // Requests from the rope (or anywhere else). Each rain cheers the mascot.
+  // Requests from the rope (or anywhere else). Chunk takes no notice (D-107).
   useEffect(() => {
     if (!siteConfig.delight.cocoaFlurry) return;
     const on = (e: Event) => {
@@ -79,7 +78,6 @@ export function CocoaFlurry() {
       if (req.action === "stop") return finish();
       // Asking for it means they like it: let it greet later visits again.
       store.set(localStorage, OFF_KEY, null);
-      cheerMascot(4200);
       // Still falling: it simply gets heavier. Otherwise a fresh shower.
       if (handle.current?.boost(req.intensity)) return;
       handle.current?.stop();
@@ -106,7 +104,6 @@ export function CocoaFlurry() {
       return;
     const timer = setTimeout(() => {
       store.set(sessionStorage, SEEN_KEY, "1");
-      cheerMascot(4200);
       intensity.current = 0.5;
       setRunning(true);
     }, 2800);

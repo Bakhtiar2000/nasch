@@ -19,9 +19,20 @@ import {
   useAddFaqMutation,
   useAdminQuestionsQuery,
   useAnswerQuestionMutation,
+  useBulkHideQuestionsMutation,
   useHideQuestionMutation,
   type AdminQuestion,
 } from "@/lib/store/question-api";
+import { Loading } from "@/components/ui/loading";
+import {
+  bulkNotice,
+  count,
+  stillPicked,
+  toggleAll,
+  toggleId,
+} from "@/lib/admin/bulk";
+import { pageOf } from "@/lib/admin/order-filters";
+import { useUrlState } from "@/lib/use-url-state";
 
 const STATUSES = ["PENDING", "ANSWERED", "HIDDEN"] as const;
 const STATUS_LABEL: Record<string, string> = {
@@ -104,13 +115,31 @@ function Pager({
  * time only); hiding keeps it off the page. What the customer wrote is never
  * edited.
  */
+const URL_DEFAULTS = { status: "PENDING", page: "1" };
+
 export function QuestionsDesk() {
-  const [status, setStatus] = useState<string>("PENDING");
-  const [page, setPage] = useState(1);
+  // Status and page in the address (D-109): the console home links here.
+  const [url, setUrl] = useUrlState(URL_DEFAULTS);
+  const status = url.status;
+  const page = pageOf(url.page);
+  const setPage = (n: number) => setUrl({ page: String(n) });
   const { data, isLoading, isError, error } = useAdminQuestionsQuery({
     status,
     page,
   });
+  const rows = data?.data ?? [];
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulkHide, bulkState] = useBulkHideQuestionsMutation();
+  const pageIds = rows.map((q) => q.id);
+  const hidePicked = async () => {
+    try {
+      const r = await bulkHide(picked).unwrap();
+      bulkNotice(r);
+      setPicked(stillPicked(r));
+    } catch {
+      // The notice says why (D-110).
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -124,8 +153,8 @@ export function QuestionsDesk() {
           className="w-48"
           value={status}
           onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
+            setUrl({ status: e.target.value, page: "1" });
+            setPicked([]);
           }}
         >
           {STATUSES.map((s) => (
@@ -140,7 +169,7 @@ export function QuestionsDesk() {
         To add the shop&apos;s own answers (allergens, storage, gifting), open
         the product and use its Questions and answers panel.
       </p>
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load questions")}
@@ -149,10 +178,41 @@ export function QuestionsDesk() {
       {data && data.data.length === 0 ? (
         <p className="text-cocoa/70">No questions here.</p>
       ) : null}
-      {data && data.data.length > 0 ? (
+      {rows.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-biscuit bg-ivory p-3 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4"
+              checked={pageIds.every((id) => picked.includes(id))}
+              onChange={() => setPicked(toggleAll(picked, pageIds))}
+            />
+            {picked.length
+              ? `${count(picked.length, "question")} selected`
+              : "Select all on this page"}
+          </label>
+          {picked.length ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={bulkState.isLoading}
+              onClick={() => void hidePicked()}
+            >
+              Hide selected
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {rows.length > 0 ? (
         <ul className="space-y-3">
-          {data.data.map((q) => (
-            <QuestionCard key={q.id} question={q} showProduct />
+          {rows.map((q) => (
+            <QuestionCard
+              key={q.id}
+              question={q}
+              showProduct
+              picked={picked.includes(q.id)}
+              onPick={() => setPicked(toggleId(picked, q.id))}
+            />
           ))}
         </ul>
       ) : null}
@@ -168,9 +228,14 @@ export function QuestionsDesk() {
 function QuestionCard({
   question: q,
   showProduct = false,
+  picked,
+  onPick,
 }: {
   question: AdminQuestion;
   showProduct?: boolean;
+  /** With `onPick`, the card can be chosen for a bulk action. */
+  picked?: boolean;
+  onPick?: () => void;
 }) {
   const [answer, answerState] = useAnswerQuestionMutation();
   const [hide, hideState] = useHideQuestionMutation();
@@ -190,22 +255,31 @@ function QuestionCard({
     try {
       await answer({ id: q.id, answer: parsed.data }).unwrap();
       setEditing(false);
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not save the answer"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
   const hideIt = async () => {
     setProblem(null);
     try {
       await hide(q.id).unwrap();
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not hide the question"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
   return (
     <li className="space-y-2 rounded-lg border border-biscuit bg-ivory p-4 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {onPick ? (
+          <input
+            type="checkbox"
+            className="size-4"
+            aria-label={`Select the question: ${q.question.slice(0, 60)}`}
+            checked={!!picked}
+            onChange={onPick}
+          />
+        ) : null}
         {showProduct ? (
           <Link
             className="font-medium underline"
@@ -304,8 +378,8 @@ export function ProductQuestionsPanel({ productId }: { productId: string }) {
       await add({ productId, ...parsed.data }).unwrap();
       setQuestion("");
       setAnswer("");
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not add the entry"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -357,7 +431,7 @@ export function ProductQuestionsPanel({ productId }: { productId: string }) {
       >
         Add to the product page
       </Button>
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load questions")}

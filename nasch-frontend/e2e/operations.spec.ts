@@ -178,7 +178,10 @@ test("18 · 19 · the customer asks for a return; the console approves, receives
     .getByRole("combobox", { name: new RegExp(ITEM.name) })
     .selectOption("1");
   await main.getByRole("button", { name: "Request a return" }).click();
-  await expect(main.getByText("We have your return request")).toBeVisible();
+  // The API's notice confirms it (D-110); the order then shows the return.
+  await expect(
+    shop.getByRole("status").filter({ hasText: "We have your return request" }),
+  ).toBeVisible();
 
   await console_.goto("/admin/returns");
   await console_

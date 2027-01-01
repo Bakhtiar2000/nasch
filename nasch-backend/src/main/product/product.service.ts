@@ -21,8 +21,11 @@ import { CategoryService } from 'src/main/category/category.service';
 import { PricingService } from 'src/main/pricing/pricing.service';
 import { canSeeCosts } from 'src/main/team/access';
 import type { TUser as AuthUser } from 'src/interface/token.type';
+import { eachId } from 'src/utils/bulk';
 import {
   AdminProductQueryDto,
+  type AdminProductSort,
+  BulkProductStatusDto,
   PublicProductQueryDto,
   SaveProductDto,
 } from './product.dto';
@@ -351,7 +354,7 @@ export class ProductService {
     const size = q.pageSize ?? 20;
     const { rows, total } = await this.repo.adminList({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: productOrderBy(q.sortBy),
       skip: (page - 1) * size,
       take: size,
     });
@@ -406,6 +409,37 @@ export class ProductService {
       newValues: { status: ProductStatus.ARCHIVED },
       userId: user.id,
     });
+  }
+
+  /**
+   * One product's status on its own (the console's bulk action). Archiving
+   * goes through `archive`; publishing keeps the first publish date.
+   */
+  async changeStatus(id: string, status: ProductStatus, user: AuthUser) {
+    const p = await this.repo.findDetail(id, false);
+    if (!p) throw new NotFoundException('Product not found');
+    if (p.status === status) return;
+    if (status === ProductStatus.ARCHIVED) return this.archive(id, user);
+    const live = status === ProductStatus.ACTIVE;
+    await this.repo.setStatus(
+      id,
+      status,
+      live ? (p.publishedAt ?? new Date()) : undefined,
+    );
+    await this.audit.record({
+      entityType: 'Product',
+      entityId: id,
+      action: AuditAction.UPDATE,
+      summary: `Product "${p.slug}" ${live ? 'published' : 'moved to draft'}`,
+      oldValues: { status: p.status },
+      newValues: { status },
+      userId: user.id,
+    });
+  }
+
+  /** Several products, each through `changeStatus`. */
+  bulkStatus(dto: BulkProductStatusDto, user: AuthUser) {
+    return eachId(dto.ids, (id) => this.changeStatus(id, dto.status, user));
   }
 
   // =====================================================================
@@ -954,5 +988,25 @@ export class ProductService {
 
   zeroResults(days = 30) {
     return this.repo.zeroResults(new Date(Date.now() - days * 86_400_000), 50);
+  }
+}
+
+/**
+ * The ORDER BY for the console's product list. "name" sorts by the slug: the
+ * name lives in per-locale translations, which SQL cannot sort a product by
+ * here, and the slug is made from the English name. The id breaks ties.
+ */
+export function productOrderBy(
+  sort: AdminProductSort | undefined,
+): Prisma.ProductOrderByWithRelationInput[] {
+  switch (sort) {
+    case 'oldest':
+      return [{ createdAt: 'asc' }, { id: 'asc' }];
+    case 'updated':
+      return [{ updatedAt: 'desc' }, { id: 'asc' }];
+    case 'name':
+      return [{ slug: 'asc' }, { id: 'asc' }];
+    default:
+      return [{ createdAt: 'desc' }, { id: 'asc' }];
   }
 }

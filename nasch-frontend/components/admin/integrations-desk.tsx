@@ -13,6 +13,7 @@ import {
   useSaveIntegrationMutation,
   type Integration,
 } from "@/lib/store/team-api";
+import { Loading } from "@/components/ui/loading";
 
 /**
  * Provider credentials (email, SMS, payment gateways). Owner only. Secrets
@@ -29,7 +30,7 @@ export function IntegrationsDesk() {
         never shown again, not even here; type a new one to replace it.
       </p>
       {q.isLoading ? (
-        <p>Loading…</p>
+        <Loading />
       ) : q.isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(q.error, "Could not load integrations")}
@@ -77,9 +78,9 @@ function IntegrationCard({ item }: { item: Integration }) {
             values: integrationValues(item.fields, typed, cleared),
             enabled,
           }).unwrap();
-          setMsg({ ok: true, text: "Saved" });
-        } catch (err) {
-          setMsg({ ok: false, text: apiMessage(err, "Could not save") });
+          setMsg(null);
+        } catch {
+          // The notice says why (D-110).
         }
       }}
     >
@@ -166,8 +167,12 @@ function IntegrationCard({ item }: { item: Integration }) {
           {msg.text}
         </p>
       ) : null}
-      <Button type="submit" disabled={saving.isLoading}>
-        {saving.isLoading ? "Saving…" : "Save"}
+      <Button
+        type="submit"
+        disabled={saving.isLoading}
+        loading={saving.isLoading}
+      >
+        {"Save"}
       </Button>
     </form>
   );

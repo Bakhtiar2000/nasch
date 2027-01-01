@@ -58,16 +58,20 @@ export class CartController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    const cart = await this.cart.add(
+      req.user?.id,
+      cartToken(req),
+      dto.variantId,
+      dto.quantity,
+      resolveLocale(req),
+    );
+    // The shop says "basket"; a short shelf is said, not hidden (D-110).
     ok(
       res,
-      'Added to cart',
-      await this.cart.add(
-        req.user?.id,
-        cartToken(req),
-        dto.variantId,
-        dto.quantity,
-        resolveLocale(req),
-      ),
+      cart.adjusted
+        ? 'We added what we have in stock to your basket'
+        : 'Added to your basket',
+      cart,
       HttpStatus.CREATED,
     );
   }
@@ -81,7 +85,7 @@ export class CartController {
   ) {
     ok(
       res,
-      'Cart updated',
+      'Basket updated',
       await this.cart.setQuantity(
         req.user?.id,
         cartToken(req),
@@ -100,7 +104,7 @@ export class CartController {
   ) {
     ok(
       res,
-      'Removed from cart',
+      'Removed from your basket',
       await this.cart.remove(
         req.user?.id,
         cartToken(req),

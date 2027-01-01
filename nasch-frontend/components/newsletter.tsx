@@ -17,6 +17,7 @@ import { useAppSelector } from "@/lib/store/hooks";
 import { t } from "@/lib/messages";
 import { useBotCheck } from "@/components/bot-check/use-bot-check";
 import { cn } from "@/lib/utils";
+import { Loading } from "@/components/ui/loading";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,16 +25,9 @@ function Signup() {
   const n = t.newsletter;
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState("");
-  const [state, setState] = useState<"idle" | "sent">("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const [subscribe, s] = useSubscribeMutation();
   const bot = useBotCheck();
-  if (state === "sent")
-    return (
-      <p role="status" className="text-sm">
-        {n.sent}
-      </p>
-    );
   return (
     <form
       noValidate
@@ -55,10 +49,9 @@ function Signup() {
             ...(website ? { website } : {}),
             botCheck: bot.token,
           }).unwrap();
-          setState("sent");
-        } catch (err) {
-          setProblem(apiMessage(err, t.errors.generic));
-          bot.reset();
+          setEmail("");
+        } catch {
+          bot.reset(); // the notice says why (D-110)
         }
       }}
     >
@@ -171,6 +164,7 @@ function Confirm({ token }: { token: string | null }) {
             await confirm(token).unwrap();
             setDone(true);
           } catch (e) {
+            // This page stays quiet (D-110): the answer is shown here.
             setProblem(apiMessage(e, t.errors.generic));
           }
         }}
@@ -219,6 +213,7 @@ function Unsub({
             await unsubscribe({ email, token }).unwrap();
             setDone(true);
           } catch (e) {
+            // This page stays quiet (D-110): the answer is shown here.
             setProblem(apiMessage(e, t.errors.generic));
           }
         }}
@@ -248,13 +243,13 @@ export function UnsubscribePanel(props: {
 function Prefs() {
   const n = t.newsletter;
   const { user, status } = useAppSelector((s) => s.auth);
-  const { data, isLoading } = useMarketingPrefsQuery(undefined, {
-    skip: !user,
-  });
+  const { data, isLoading, isError, error } = useMarketingPrefsQuery(
+    undefined,
+    { skip: !user },
+  );
   const [save, s] = useSetMarketingPrefsMutation();
   const [problem, setProblem] = useState<string | null>(null);
-  if (status === "loading" || isLoading)
-    return <p role="status">{t.common.loading}</p>;
+  if (status === "loading" || isLoading) return <Loading />;
   if (!user)
     return (
       <Button asChild>
@@ -264,6 +259,12 @@ function Prefs() {
           {t.nav.signIn}
         </Link>
       </Button>
+    );
+  if (isError)
+    return (
+      <p role="alert" className="text-burgundy">
+        {apiMessage(error, t.errors.generic)}
+      </p>
     );
   if (!data) return null;
   const row = (
@@ -289,8 +290,8 @@ function Prefs() {
             setProblem(null);
             try {
               await save({ [key]: e.target.checked }).unwrap();
-            } catch (err) {
-              setProblem(apiMessage(err, t.errors.generic));
+            } catch {
+              // The notice says why (D-110).
             }
           }}
         />

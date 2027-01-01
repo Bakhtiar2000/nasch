@@ -1,4 +1,5 @@
-import { baseApi, unwrap } from "./base-api";
+import { baseApi, unwrap, withMessage } from "./base-api";
+import type { BulkResult } from "../admin/bulk";
 import type {
   AdminCategory,
   AdminCollection,
@@ -19,15 +20,16 @@ export const adminApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     adminProducts: b.query<
       { data: AdminProductRow[]; meta: Meta },
-      { page: number; q?: string; status?: string }
+      { page: number; q?: string; status?: string; sort?: string }
     >({
-      query: ({ page, q, status }) => {
+      query: ({ page, q, status, sort }) => {
         const p = new URLSearchParams({
           pageNumber: String(page),
           pageSize: "20",
         });
         if (q) p.set("searchTerm", q);
         if (status) p.set("status", status);
+        if (sort && sort !== "newest") p.set("sortBy", sort);
         return `/admin/products?${p}`;
       },
       transformResponse: (r: { data: AdminProductRow[]; meta: Meta }) => ({
@@ -50,8 +52,26 @@ export const adminApi = baseApi.injectEndpoints({
       transformResponse: cast<{ id: string }>(),
       invalidatesTags: ["Products"],
     }),
-    archiveProduct: b.mutation<void, string>({
+    archiveProduct: b.mutation<{ message: string | null }, string>({
+      // Notices (D-110): The list's notice offers Undo.
+      extraOptions: { notify: "errors" },
       query: (id) => ({ url: `/admin/products/${id}`, method: "DELETE" }),
+      transformResponse: withMessage<object>(),
+      invalidatesTags: ["Products"],
+    }),
+    /** Publish, unpublish or archive several (D-109); each is checked on its own. */
+    bulkProductStatus: b.mutation<
+      BulkResult & { message: string | null },
+      { ids: string[]; status: "ACTIVE" | "DRAFT" | "ARCHIVED" }
+    >({
+      // Notices (D-110): The list's notice offers Undo.
+      extraOptions: { notify: "errors" },
+      query: (body) => ({
+        url: "/admin/products/bulk-status",
+        method: "POST",
+        body,
+      }),
+      transformResponse: withMessage<BulkResult>(),
       invalidatesTags: ["Products"],
     }),
 
@@ -138,6 +158,7 @@ export const {
   useAdminProductQuery,
   useSaveProductMutation,
   useArchiveProductMutation,
+  useBulkProductStatusMutation,
   useAdminCategoriesQuery,
   useSaveCategoryMutation,
   useDeleteCategoryMutation,

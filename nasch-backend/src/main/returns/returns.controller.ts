@@ -47,7 +47,7 @@ export class ReturnsController {
   ) {
     ok(
       res,
-      'Return requested',
+      'We have your return request and will be in touch.',
       await this.returns.openByCustomer(n, req.user.id, dto),
       HttpStatus.CREATED,
     );
@@ -89,7 +89,7 @@ export class ReturnsController {
   ) {
     ok(
       res,
-      'Return opened',
+      'Return opened. Continue it under Returns.',
       await this.returns.openByStaff(id, dto, req.user),
       HttpStatus.CREATED,
     );

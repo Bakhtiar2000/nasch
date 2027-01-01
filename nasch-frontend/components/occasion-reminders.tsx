@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { WithStore } from "@/components/store-provider";
@@ -29,6 +28,7 @@ import {
   type Occasion,
 } from "@/lib/store/occasion-api";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
 
 const o = t.occasions;
 const errors = o.errors as Record<string, string>;
@@ -38,7 +38,6 @@ const before = (n: number) =>
 
 function Row({ item }: { item: Occasion }) {
   const [remove, state] = useRemoveOccasionMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div>
@@ -48,11 +47,6 @@ function Row({ item }: { item: Occasion }) {
             .replace("{date}", `${item.day} ${monthName(item.month)}`)
             .replace("{n}", `${item.daysBefore}`)}
         </p>
-        {problem ? (
-          <p role="alert" className="text-sm text-burgundy">
-            {problem}
-          </p>
-        ) : null}
       </div>
       <Button
         type="button"
@@ -60,11 +54,10 @@ function Row({ item }: { item: Occasion }) {
         disabled={state.isLoading}
         aria-label={o.removeLabel.replace("{label}", item.label)}
         onClick={async () => {
-          setProblem(null);
           try {
             await remove(item.id).unwrap();
-          } catch (e) {
-            setProblem(apiMessage(e, t.errors.generic));
+          } catch {
+            // The notice says why (D-110).
           }
         }}
       >
@@ -76,8 +69,6 @@ function Row({ item }: { item: Occasion }) {
 
 function AddForm() {
   const [add, state] = useAddOccasionMutation();
-  const [problem, setProblem] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const form = useForm<OccasionInput, unknown, OccasionValues>({
     resolver: zodResolver(occasionSchema),
     defaultValues: EMPTY_OCCASION,
@@ -86,14 +77,11 @@ function AddForm() {
   const e = form.formState.errors;
 
   const submit = form.handleSubmit(async (values) => {
-    setProblem(null);
-    setSaved(false);
     try {
       await add(values).unwrap();
       form.reset(EMPTY_OCCASION);
-      setSaved(true);
-    } catch (err) {
-      setProblem(apiMessage(err, t.errors.generic));
+    } catch {
+      // The notice says why (D-110).
     }
   });
 
@@ -181,18 +169,12 @@ function AddForm() {
           </p>
         ) : null}
       </div>
-      {problem ? (
-        <p role="alert" className="text-sm text-burgundy">
-          {problem}
-        </p>
-      ) : null}
-      {saved ? (
-        <p role="status" className="text-sm text-sage">
-          {o.saved}
-        </p>
-      ) : null}
-      <Button type="submit" disabled={state.isLoading}>
-        {state.isLoading ? o.adding : o.add}
+      <Button
+        type="submit"
+        disabled={state.isLoading}
+        loading={state.isLoading}
+      >
+        {o.add}
       </Button>
     </form>
   );
@@ -201,8 +183,7 @@ function AddForm() {
 function Reminders() {
   const { user, status } = useAppSelector((s) => s.auth);
   const list = useOccasionsQuery(undefined, { skip: !user });
-  if (status === "loading" || list.isLoading)
-    return <p role="status">{t.common.loading}</p>;
+  if (status === "loading" || list.isLoading) return <Loading />;
   if (!user)
     return (
       <Button asChild>

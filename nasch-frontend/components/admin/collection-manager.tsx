@@ -15,9 +15,11 @@ import {
   useSaveCollectionMutation,
 } from "@/lib/store/admin-api";
 import { apiMessage } from "@/lib/store/base-api";
+import { shownByNotice } from "@/lib/store/notices";
 import { useAppSelector } from "@/lib/store/hooks";
 import { ImageUpload } from "./image-upload";
 import { SeoPanel } from "./seo-panel";
+import { Loading } from "@/components/ui/loading";
 
 interface Draft {
   id?: string;
@@ -60,7 +62,7 @@ export function CollectionManager() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  if (list.isLoading) return <p role="status">Loading…</p>;
+  if (list.isLoading) return <Loading />;
   if (list.isError)
     return (
       <p role="alert" className="text-burgundy">
@@ -117,8 +119,8 @@ export function CollectionManager() {
       }).unwrap();
       setDraft(null);
       setMessage(null);
-    } catch (e) {
-      setMessage(apiMessage(e, "Could not save the collection"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -291,8 +293,8 @@ export function CollectionManager() {
             </div>
           </fieldset>
           <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
+            <Button type="submit" disabled={saving} loading={saving}>
+              {"Save"}
             </Button>
             <Button
               type="button"
@@ -305,53 +307,55 @@ export function CollectionManager() {
         </form>
       ) : null}
 
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-biscuit text-cocoa/70">
-          <tr>
-            <th className="py-2">Name</th>
-            <th>Kind</th>
-            <th>Products</th>
-            <th>Now</th>
-            <th>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.data?.map((c) => (
-            <tr key={c.id} className="border-b border-biscuit/60">
-              <td className="py-2">{name(c)}</td>
-              <td>{c.kind === "SEASONAL" ? "Seasonal" : "Hand-picked"}</td>
-              <td>{c.productIds.length}</td>
-              <td>
-                {c.live ? "Live" : c.isActive ? "Scheduled / expired" : "Off"}
-              </td>
-              <td className="space-x-2 text-end">
-                {may ? (
-                  <>
-                    <Button size="sm" variant="outline" onClick={() => edit(c)}>
-                      Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        void remove(c.id)
-                          .unwrap()
-                          .catch((e) =>
-                            setMessage(apiMessage(e, "Could not delete")),
-                          )
-                      }
-                    >
-                      Delete
-                    </Button>
-                  </>
-                ) : null}
-              </td>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-biscuit text-cocoa/70">
+            <tr>
+              <th className="py-2">Name</th>
+              <th>Kind</th>
+              <th>Products</th>
+              <th>Now</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {list.data?.map((c) => (
+              <tr key={c.id} className="border-b border-biscuit/60">
+                <td className="py-2">{name(c)}</td>
+                <td>{c.kind === "SEASONAL" ? "Seasonal" : "Hand-picked"}</td>
+                <td>{c.productIds.length}</td>
+                <td>
+                  {c.live ? "Live" : c.isActive ? "Scheduled / expired" : "Off"}
+                </td>
+                <td className="space-x-2 text-end">
+                  {may ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => edit(c)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          void remove(c.id).unwrap().catch(shownByNotice)
+                        }
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

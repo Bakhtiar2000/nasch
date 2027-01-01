@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
+import { shownByNotice } from "@/lib/store/notices";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
   useAdminReturnQuery,
@@ -19,6 +20,8 @@ import {
   type AdminOrder,
 } from "@/lib/store/ops-api";
 import { methodLabel } from "@/lib/payment-labels";
+import { Loading } from "@/components/ui/loading";
+import { useUrlState } from "@/lib/use-url-state";
 
 const RETURN_STATUSES = [
   "REQUESTED",
@@ -48,8 +51,13 @@ const when = (iso: string) =>
     timeZone: "Asia/Dhaka",
   });
 
+const URL_DEFAULTS = { status: "REQUESTED" };
+
 export function ReturnsDesk() {
-  const [status, setStatus] = useState("REQUESTED");
+  // The status is in the address (D-109): the console home links here.
+  const [url, setUrl] = useUrlState(URL_DEFAULTS);
+  const status = url.status;
+  const setStatus = (v: string) => setUrl({ status: v });
   const [open, setOpen] = useState<string | null>(null);
   const { data, isLoading, isError, error } = useReturnsQuery(status);
   return (
@@ -73,7 +81,7 @@ export function ReturnsDesk() {
           ))}
         </Select>
       </div>
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load returns")}
@@ -83,52 +91,54 @@ export function ReturnsDesk() {
         <p className="text-cocoa/70">No returns here.</p>
       ) : null}
       {data && data.length > 0 ? (
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-biscuit text-cocoa/70">
-            <tr>
-              <th className="py-2">Opened</th>
-              <th>Order</th>
-              <th>Customer</th>
-              <th>Reason</th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((r) => (
-              <tr key={r.id} className="border-b border-biscuit/60">
-                <td className="py-2">{when(r.createdAt)}</td>
-                <td>
-                  <Link
-                    className="underline"
-                    href={`/admin/orders/${r.orderId}`}
-                  >
-                    {r.order.orderNumber}
-                  </Link>
-                </td>
-                <td>{r.order.customerName}</td>
-                <td>
-                  {label(r.reason)}
-                  {r.openedByStaff ? " (staff)" : ""}
-                </td>
-                <td>
-                  <Badge>{label(r.status)}</Badge>
-                </td>
-                <td className="text-end">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    aria-expanded={open === r.id}
-                    onClick={() => setOpen(open === r.id ? null : r.id)}
-                  >
-                    {open === r.id ? "Close" : "Open"}
-                  </Button>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-biscuit text-cocoa/70">
+              <tr>
+                <th className="py-2">Opened</th>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.map((r) => (
+                <tr key={r.id} className="border-b border-biscuit/60">
+                  <td className="py-2">{when(r.createdAt)}</td>
+                  <td>
+                    <Link
+                      className="underline"
+                      href={`/admin/orders/${r.orderId}`}
+                    >
+                      {r.order.orderNumber}
+                    </Link>
+                  </td>
+                  <td>{r.order.customerName}</td>
+                  <td>
+                    {label(r.reason)}
+                    {r.openedByStaff ? " (staff)" : ""}
+                  </td>
+                  <td>
+                    <Badge>{label(r.status)}</Badge>
+                  </td>
+                  <td className="text-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-expanded={open === r.id}
+                      onClick={() => setOpen(open === r.id ? null : r.id)}
+                    >
+                      {open === r.id ? "Close" : "Open"}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       {open ? <ReturnDetail key={open} id={open} /> : null}
     </div>
@@ -147,7 +157,7 @@ function ReturnDetail({ id }: { id: string }) {
   const [reference, setReference] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   if (isError || !r)
     return (
       <p role="alert" className="text-burgundy">
@@ -163,8 +173,8 @@ function ReturnDetail({ id }: { id: string }) {
     try {
       await act({ id, action, body }).unwrap();
       setNote("");
-    } catch (e) {
-      setMessage(apiMessage(e, "Could not update the return"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
   const lineOf = (orderItemId: string) =>
@@ -388,9 +398,7 @@ export function StaffReturnForm({ order }: { order: AdminOrder }) {
           },
         })
           .unwrap()
-          .catch((err) =>
-            setMessage(apiMessage(err, "Could not open the return")),
-          );
+          .catch(shownByNotice);
       }}
     >
       <h2 className="font-medium">Open a return</h2>
@@ -437,11 +445,6 @@ export function StaffReturnForm({ order }: { order: AdminOrder }) {
       {message ? (
         <p role="alert" className="text-sm text-burgundy">
           {message}
-        </p>
-      ) : null}
-      {state.isSuccess ? (
-        <p role="status" className="text-sm">
-          Return opened. Continue it under Returns.
         </p>
       ) : null}
       <Button type="submit" size="sm" disabled={state.isLoading}>

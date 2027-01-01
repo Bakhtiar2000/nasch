@@ -17,10 +17,12 @@ import { AuthGuard } from 'src/guard/auth.guard';
 import { Can } from 'src/guard/permission.guard';
 import { Revalidates } from 'src/main/revalidation/revalidation';
 import sendResponse, { type ResponseMeta } from 'src/utils/sendResponse';
+import { bulkMessage } from 'src/utils/bulk';
 import {
   AdminQuestionQueryDto,
   AnswerQuestionDto,
   AskQuestionDto,
+  BulkQuestionsDto,
   CreateFaqDto,
 } from './question.dto';
 import { QuestionService } from './question.service';
@@ -115,6 +117,15 @@ export class QuestionController {
       'Answer saved',
       await this.questions.answer(id, dto.answer, req.user.id),
     );
+  }
+
+  /** Several at once; each goes through the one-question rules (D-109). */
+  @Revalidates('reviews')
+  @Post('admin/questions/bulk-hide')
+  @UseGuards(AuthGuard, Can('reviews.moderate'))
+  async bulkHide(@Body() dto: BulkQuestionsDto, @Res() res: Response) {
+    const r = await this.questions.bulkHide(dto.ids);
+    ok(res, bulkMessage(r, ['question', 'questions'], 'hidden'), r);
   }
 
   @Revalidates('reviews')

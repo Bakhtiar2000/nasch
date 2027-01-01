@@ -15,7 +15,6 @@ import {
   toInquiryBody,
   type InquiryValues,
 } from "@/lib/inquiry.schema";
-import { apiMessage } from "@/lib/store/base-api";
 import { useSendInquiryMutation } from "@/lib/store/engagement-api";
 import { t } from "@/lib/messages";
 import { useBotCheck } from "@/components/bot-check/use-bot-check";
@@ -62,9 +61,8 @@ function Form({ topic }: { topic?: (typeof TOPICS)[number] }) {
       }).unwrap();
       setDone(r.reference ? q.sent.replace("{ref}", r.reference) : q.sentNoRef);
       form.reset();
-    } catch (e) {
-      setProblem(apiMessage(e, t.errors.generic));
-      bot.reset();
+    } catch {
+      bot.reset(); // the notice says why (D-110)
     }
   });
 

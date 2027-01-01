@@ -15,6 +15,7 @@ import {
 } from "@/lib/store/admin-api";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { Loading } from "@/components/ui/loading";
 
 export function AttributeManager() {
   const user = useAppSelector((s) => s.auth.user);
@@ -24,7 +25,6 @@ export function AttributeManager() {
   const [create, { isLoading: creating }] = useCreateAttributeMutation();
   const [addOption] = useAddOptionMutation();
   const [saveType] = useSaveProductTypeMutation();
-  const [message, setMessage] = useState<string | null>(null);
   const [a, setA] = useState({
     key: "",
     name: "",
@@ -35,18 +35,16 @@ export function AttributeManager() {
     Record<string, { value: string; label: string }>
   >({});
 
-  const run = async (p: Promise<unknown>, fallback: string) => {
+  const run = async (p: Promise<unknown>) => {
     try {
       await p;
-      setMessage(null);
       return true;
-    } catch (e) {
-      setMessage(apiMessage(e, fallback));
-      return false;
+    } catch {
+      return false; // the notice says why (D-110)
     }
   };
 
-  if (attrs.isLoading || types.isLoading) return <p role="status">Loading…</p>;
+  if (attrs.isLoading || types.isLoading) return <Loading />;
   if (attrs.isError)
     return (
       <p role="alert" className="text-burgundy">
@@ -59,14 +57,6 @@ export function AttributeManager() {
       <h1 className="font-display text-3xl font-semibold">
         Attributes &amp; product types
       </h1>
-      {message ? (
-        <p
-          role="alert"
-          className="rounded-md border border-burgundy bg-burgundy/10 p-3 text-sm text-burgundy"
-        >
-          {message}
-        </p>
-      ) : null}
 
       <section className="space-y-4" aria-labelledby="attrs">
         <h2 id="attrs" className="text-xl font-medium">
@@ -112,7 +102,6 @@ export function AttributeManager() {
                               label: v.label.trim(),
                             },
                           }).unwrap(),
-                          "Could not add the option",
                         ).then(
                           (ok) =>
                             ok &&
@@ -160,7 +149,6 @@ export function AttributeManager() {
                   kind: a.kind,
                   role: a.role,
                 }).unwrap(),
-                "Could not create the attribute",
               ).then((ok) => ok && setA({ ...a, key: "", name: "" }));
             }}
           >
@@ -245,7 +233,6 @@ export function AttributeManager() {
                             })),
                           },
                         }).unwrap(),
-                        "Could not update the type",
                       )
                     }
                   >

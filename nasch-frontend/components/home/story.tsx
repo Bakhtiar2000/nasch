@@ -318,6 +318,7 @@ export function Tiles({
         {tiles.map((tile) => (
           <li
             key={tile.key}
+            data-chunk-card
             className="group reveal relative isolate overflow-hidden bg-cocoa text-ivory"
           >
             {tile.image ? (
@@ -603,7 +604,7 @@ export function Testimonials({
         )}
       >
         {items.map((q, k) => (
-          <li key={k} className="reveal">
+          <li key={k} data-chunk-card className="reveal">
             <figure className="flex h-full flex-col border border-biscuit/60 bg-ivory p-8">
               <Quote
                 aria-hidden

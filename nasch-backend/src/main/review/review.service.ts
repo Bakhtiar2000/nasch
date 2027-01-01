@@ -9,9 +9,11 @@ import {
 } from './review-rules';
 import {
   AdminReviewQueryDto,
+  BulkModerateReviewDto,
   CreateReviewDto,
   ModerateReviewDto,
 } from './review.dto';
+import { eachId } from 'src/utils/bulk';
 import { ReviewExists, ReviewRepository } from './review.repository';
 
 const PAGE = 10;
@@ -189,5 +191,12 @@ export class ReviewService {
       newValues: { status: dto.status },
     });
     return { id, status: dto.status };
+  }
+
+  /** Several reviews, each through `moderate` (same rules, audit and notes). */
+  bulkModerate(dto: BulkModerateReviewDto, actorId: string) {
+    return eachId(dto.ids, (id) =>
+      this.moderate(id, { status: dto.status, note: dto.note }, actorId),
+    );
   }
 }

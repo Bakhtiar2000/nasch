@@ -22,6 +22,7 @@ import { addDays, asDbDate, dhakaDayStart } from 'src/common/dhaka-time';
 import type { Money } from 'src/utils/money';
 import { ALLOWED_WHILE_HELD, endsHold, HOLDABLE } from './order-status';
 import { RISK_LEVELS, type RiskLevel } from './order-risk';
+import { orderByOf, type OrderSort } from './order-sort';
 
 const riskFloor = (level: RiskLevel) =>
   RISK_LEVELS.find((l) => l.level === level)!.from;
@@ -180,12 +181,14 @@ export class OrderRepository {
     };
   }
 
-  async list(filter: OrderListFilter & { skip: number; take: number }) {
+  async list(
+    filter: OrderListFilter & { skip: number; take: number; sort?: OrderSort },
+  ) {
     const where = await this.whereOf(filter);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
-        orderBy: { placedAt: 'desc' },
+        orderBy: orderByOf(filter.sort),
         skip: filter.skip,
         take: filter.take,
         include: { items: true },

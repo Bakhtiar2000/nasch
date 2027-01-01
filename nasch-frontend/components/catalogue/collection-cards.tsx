@@ -25,7 +25,11 @@ export function CollectionCards({
       )}
     >
       {collections.map((c) => (
-        <li key={c.slug} className={carousel ? undefined : "reveal"}>
+        <li
+          key={c.slug}
+          data-chunk-card
+          className={carousel ? undefined : "reveal"}
+        >
           <Link
             href={`/collection/${c.slug}`}
             className="group relative block overflow-hidden rounded-3xl bg-cocoa text-ivory shadow-soft transition-[box-shadow,transform] duration-500 ease-soft hover:-translate-y-1 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-burgundy"

@@ -230,7 +230,7 @@ export class ProductRepository {
 
   async adminList(args: {
     where: Prisma.ProductWhereInput;
-    orderBy: Prisma.ProductOrderByWithRelationInput;
+    orderBy: Prisma.ProductOrderByWithRelationInput[];
     skip: number;
     take: number;
   }) {

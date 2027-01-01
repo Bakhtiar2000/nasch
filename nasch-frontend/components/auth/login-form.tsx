@@ -145,8 +145,13 @@ export function LoginForm() {
           {formError}
         </p>
       ) : null}
-      <Button type="submit" className="w-full" disabled={isLoading}>
-        {isLoading ? t.common.loading : t.login.submit}
+      <Button
+        type="submit"
+        className="w-full"
+        disabled={isLoading}
+        loading={isLoading}
+      >
+        {t.login.submit}
       </Button>
       <p className="flex flex-col gap-3 text-sm sm:flex-row sm:justify-between">
         <Link className="text-burgundy hover:underline" href="/forgot-password">

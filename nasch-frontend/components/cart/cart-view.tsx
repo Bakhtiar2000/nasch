@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { CartLine } from "@/components/cart/cart-line";
 import { Mascot } from "@/components/delight/mascot";
 import { Button } from "@/components/ui/button";
@@ -14,6 +13,7 @@ import {
   useSetQuantityMutation,
 } from "@/lib/store/shop-api";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
 
 export function CartView() {
   const { user, status } = useAppSelector((s) => s.auth);
@@ -28,10 +28,8 @@ export function CartView() {
   );
   const [setQty] = useSetQuantityMutation();
   const [remove] = useRemoveFromCartMutation();
-  const [message, setMessage] = useState<string | null>(null);
 
-  if (isLoading || status === "loading")
-    return <p role="status">{t.common.loading}</p>;
+  if (isLoading || status === "loading") return <Loading />;
   if (isError)
     return (
       <p role="alert" className="text-burgundy">
@@ -56,11 +54,10 @@ export function CartView() {
     );
 
   const update = async (variantId: string, quantity: number) => {
-    setMessage(null);
     try {
       await setQty({ variantId, quantity }).unwrap();
-    } catch (e) {
-      setMessage(apiMessage(e, t.errors.generic));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -88,11 +85,6 @@ export function CartView() {
           <span>{formatMoney(cart.subtotal)}</span>
         </p>
         <p className="text-sm text-cocoa/70">{t.cart.deliveryAtCheckout}</p>
-        {message ? (
-          <p role="alert" className="text-sm text-burgundy">
-            {message}
-          </p>
-        ) : null}
         {cart.canCheckout ? (
           <Button asChild className="w-full">
             <Link href="/checkout">{t.cart.checkout}</Link>

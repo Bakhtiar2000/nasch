@@ -39,6 +39,7 @@ import {
   useThanasQuery,
 } from "@/lib/store/shop-api";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
 
 export function CheckoutForm() {
   const router = useRouter();
@@ -134,8 +135,7 @@ export function CheckoutForm() {
     });
   }, [thanaId, cart.data?.subtotal, quote, getValues]);
 
-  if (status === "loading" || cart.isLoading)
-    return <p role="status">{t.common.loading}</p>;
+  if (status === "loading" || cart.isLoading) return <Loading />;
   if (!cart.data || cart.data.lines.length === 0)
     return (
       <div className="space-y-4">
@@ -610,8 +610,9 @@ export function CheckoutForm() {
           type="submit"
           className="w-full"
           disabled={placing.isLoading || !q || quoteState.isError}
+          loading={placing.isLoading}
         >
-          {placing.isLoading ? t.checkout.placing : t.checkout.place}
+          {t.checkout.place}
         </Button>
       </aside>
     </form>

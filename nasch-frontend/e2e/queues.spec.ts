@@ -15,8 +15,7 @@ test("staff filter orders by method and total, save the filters as a queue, and 
   await desk.goto("/admin/orders");
   const main = desk.getByRole("main");
 
-  await main.getByLabel("Search orders").fill(who);
-  await main.getByRole("button", { name: "Search", exact: true }).click();
+  await main.getByLabel("Search orders").fill(who); // runs as you type
   await expect(main.getByRole("link", { name: number })).toBeVisible();
 
   await main.getByText("More filters").click();

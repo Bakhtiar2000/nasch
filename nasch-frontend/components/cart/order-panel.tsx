@@ -15,9 +15,9 @@ import {
   useMyOrderQuery,
   useTrackOrderQuery,
 } from "@/lib/store/shop-api";
-import { apiMessage } from "@/lib/store/base-api";
 import type { OrderView } from "@/lib/cart/types";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
 
 function Details({
   order,
@@ -143,11 +143,6 @@ function Details({
           >
             {t.order.cancel}
           </Button>
-          {cancelState.isError ? (
-            <p role="alert" className="text-sm text-burgundy">
-              {apiMessage(cancelState.error, t.errors.generic)}
-            </p>
-          ) : null}
         </div>
       ) : null}
 
@@ -225,8 +220,7 @@ export function OrderPanel({
         titled={titled}
       />
     );
-  if (lookup && result.isLoading)
-    return <p role="status">{t.common.loading}</p>;
+  if (lookup && result.isLoading) return <Loading />;
 
   return (
     <form

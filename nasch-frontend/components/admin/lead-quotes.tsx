@@ -15,12 +15,13 @@ import {
 } from "@/lib/admin/quotes";
 import { addLine, linesProblem, type StaffLine } from "@/lib/admin/staff-order";
 import { formatMoney } from "@/lib/format";
-import { apiMessage } from "@/lib/store/base-api";
 import {
   useCreateQuoteMutation,
   useLeadQuotesQuery,
   useWithdrawQuoteMutation,
 } from "@/lib/store/quote-api";
+import { Loading } from "@/components/ui/loading";
+import { apiMessage } from "@/lib/store/base-api";
 
 const STATUS: Record<string, string> = {
   OPEN: "Open",
@@ -36,7 +37,12 @@ export function LeadQuotes({
   leadId: string;
   open: boolean;
 }) {
-  const { data: quotes } = useLeadQuotesQuery(leadId);
+  const {
+    data: quotes,
+    isLoading,
+    isError,
+    error,
+  } = useLeadQuotesQuery(leadId);
   const [withdraw, withdrawing] = useWithdrawQuoteMutation();
   const [making, setMaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -61,7 +67,13 @@ export function LeadQuotes({
           </Button>
         ) : null}
       </div>
-      {quotes?.length ? (
+      {isLoading ? (
+        <Loading rows={2} />
+      ) : isError ? (
+        <p role="alert" className="text-burgundy">
+          {apiMessage(error, "Could not load the quotes")}
+        </p>
+      ) : quotes?.length ? (
         <ul className="divide-y divide-biscuit rounded border border-biscuit bg-white">
           {quotes.map((q) => (
             <li
@@ -94,10 +106,8 @@ export function LeadQuotes({
                       setProblem(null);
                       try {
                         await withdraw(q.id).unwrap();
-                      } catch (e) {
-                        setProblem(
-                          apiMessage(e, "Could not withdraw the quote"),
-                        );
+                      } catch {
+                        // The notice says why (D-110).
                       }
                     }}
                   >
@@ -146,8 +156,8 @@ function NewQuote({ leadId, onDone }: { leadId: string; onDone: () => void }) {
         body: quoteBody(lines, percent, validDays, note),
       }).unwrap();
       onDone();
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not make the quote"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -240,8 +250,9 @@ function NewQuote({ leadId, onDone }: { leadId: string; onDone: () => void }) {
           size="sm"
           disabled={state.isLoading}
           onClick={() => void submit()}
+          loading={state.isLoading}
         >
-          {state.isLoading ? "Saving…" : "Make quote"}
+          {"Make quote"}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onDone}>
           Cancel

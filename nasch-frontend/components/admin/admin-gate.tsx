@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { isStaff } from "@/lib/permissions";
 import { useAppSelector } from "@/lib/store/hooks";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
 
 /**
  * Keeps the console off-screen for anyone who is not staff. This is a
@@ -23,8 +24,7 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
   }, [status, isInvite, router, pathname]);
 
   if (isInvite) return <>{children}</>;
-  if (status === "loading" || status === "anonymous")
-    return <p role="status">{t.common.loading}</p>;
+  if (status === "loading" || status === "anonymous") return <Loading />;
   if (!isStaff(user))
     return (
       <p role="alert" className="text-burgundy">

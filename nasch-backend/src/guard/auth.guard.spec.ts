@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import { issuedBeforeRevocation } from './auth.guard';
-import { Can } from './permission.guard';
+import { Can, ConsoleOnly } from './permission.guard';
 
 describe('issuedBeforeRevocation', () => {
   const at = new Date('2026-12-29T06:00:10.700Z'); // mid-second on purpose
@@ -42,5 +42,19 @@ describe('PermissionGuard and the two-factor requirement', () => {
       });
     }
     expect(guard.canActivate(context({ role: 'OWNER' }))).toBe(true);
+  });
+
+  it('ConsoleOnly lets the owner and the team in, never a customer, and still asks for two-factor', () => {
+    const guard = ConsoleOnly();
+    expect(guard.canActivate(context({ role: 'OWNER' }))).toBe(true);
+    expect(guard.canActivate(context({ role: 'STAFF', permissions: [] }))).toBe(
+      true,
+    );
+    expect(() => guard.canActivate(context({ role: 'CUSTOMER' }))).toThrow(
+      HttpException,
+    );
+    expect(() =>
+      guard.canActivate(context({ role: 'STAFF', mustEnrolTwoFactor: true })),
+    ).toThrow(HttpException);
   });
 });

@@ -21,6 +21,7 @@ import {
   useUnblockMutation,
   type AdminOrder,
 } from "@/lib/store/ops-api";
+import { Loading } from "@/components/ui/loading";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {
@@ -80,7 +81,7 @@ export function BlocklistDesk({ mayManage }: { mayManage: boolean }) {
           Search
         </Button>
       </form>
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load the blocklist")}
@@ -95,60 +96,64 @@ export function BlocklistDesk({ mayManage }: { mayManage: boolean }) {
         <p className="text-cocoa/70">Nobody is blocked.</p>
       ) : null}
       {data && data.data.length > 0 ? (
-        <table className="w-full text-sm">
-          <caption className="sr-only">Blocked contacts</caption>
-          <thead>
-            <tr className="border-b border-biscuit text-left">
-              <th scope="col" className="py-2">
-                What
-              </th>
-              <th scope="col">Why</th>
-              <th scope="col">Since</th>
-              <th scope="col">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.data.map((b) => (
-              <tr key={b.id} className="border-b border-biscuit/60 align-top">
-                <td className="py-2 pe-3">
-                  <Badge>{kindLabel(b.kind)}</Badge>
-                  <span className="mt-1 block">{b.label}</span>
-                  {b.orderId ? (
-                    <Link
-                      className="text-xs underline"
-                      href={`/admin/orders/${b.orderId}`}
-                    >
-                      From this order
-                    </Link>
-                  ) : null}
-                </td>
-                <td className="pe-3">{b.reason}</td>
-                <td className="whitespace-nowrap pe-3">{when(b.createdAt)}</td>
-                <td className="text-end">
-                  {mayManage ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={unblockState.isLoading}
-                      onClick={async () => {
-                        setProblem(null);
-                        try {
-                          await unblock(b.id).unwrap();
-                        } catch (e) {
-                          setProblem(apiMessage(e, "Could not unblock"));
-                        }
-                      }}
-                    >
-                      Unblock
-                    </Button>
-                  ) : null}
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <caption className="sr-only">Blocked contacts</caption>
+            <thead>
+              <tr className="border-b border-biscuit text-left">
+                <th scope="col" className="py-2">
+                  What
+                </th>
+                <th scope="col">Why</th>
+                <th scope="col">Since</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.data.map((b) => (
+                <tr key={b.id} className="border-b border-biscuit/60 align-top">
+                  <td className="py-2 pe-3">
+                    <Badge>{kindLabel(b.kind)}</Badge>
+                    <span className="mt-1 block">{b.label}</span>
+                    {b.orderId ? (
+                      <Link
+                        className="text-xs underline"
+                        href={`/admin/orders/${b.orderId}`}
+                      >
+                        From this order
+                      </Link>
+                    ) : null}
+                  </td>
+                  <td className="pe-3">{b.reason}</td>
+                  <td className="whitespace-nowrap pe-3">
+                    {when(b.createdAt)}
+                  </td>
+                  <td className="text-end">
+                    {mayManage ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={unblockState.isLoading}
+                        onClick={async () => {
+                          setProblem(null);
+                          try {
+                            await unblock(b.id).unwrap();
+                          } catch {
+                            // The notice says why (D-110).
+                          }
+                        }}
+                      >
+                        Unblock
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       {data && data.meta.totalPages > 1 ? (
         <nav aria-label="Pages" className="flex items-center gap-3 text-sm">
@@ -197,8 +202,8 @@ function AddPhone() {
           await block(parsed.data).unwrap();
           setPhone("");
           setReason("");
-        } catch (err) {
-          setProblem(apiMessage(err, "Could not block the number"));
+        } catch {
+          // The notice says why (D-110).
         }
       }}
     >
@@ -283,8 +288,8 @@ export function OrderBlockPanel({
               await block({ id: order.id, ...parsed.data }).unwrap();
               setKinds([]);
               setReason("");
-            } catch (err) {
-              setProblem(apiMessage(err, "Could not block"));
+            } catch {
+              // The notice says why (D-110).
             }
           }}
         >

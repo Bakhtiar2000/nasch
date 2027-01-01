@@ -24,6 +24,7 @@ import { Can } from 'src/guard/permission.guard';
 import { requestOrigin } from 'src/main/audit/audit.interceptor';
 import { cartToken } from 'src/main/cart/cart.controller';
 import sendResponse from 'src/utils/sendResponse';
+import { bulkMessage } from 'src/utils/bulk';
 import {
   BulkStatusDto,
   CancelOrderDto,
@@ -248,7 +249,9 @@ export class OrderController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    ok(res, 'Orders updated', await this.orders.bulkStatus(dto, req.user));
+    const r = await this.orders.bulkStatus(dto, req.user);
+    const to = dto.status.toLowerCase().replace(/_/g, ' ');
+    ok(res, bulkMessage(r, ['order', 'orders'], `marked ${to}`), r);
   }
 
   @Post('admin/orders/:id/notes')
@@ -281,7 +284,10 @@ export class OrderController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    ok(res, 'Order updated', await this.orders.changeStatus(id, dto, req.user));
+    const order = await this.orders.changeStatus(id, dto, req.user);
+    // Names the order and where it went (D-110).
+    const to = dto.status.toLowerCase().replace(/_/g, ' ');
+    ok(res, `${order.orderNumber} is now ${to}`, order);
   }
 
   @Post('admin/orders/:id/hold')

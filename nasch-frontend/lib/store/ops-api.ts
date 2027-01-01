@@ -1,6 +1,10 @@
-import { baseApi, unwrap } from "./base-api";
+import { baseApi, unwrap, withMessage } from "./base-api";
 import type { OrderView, ReturnView } from "../cart/types";
-import { filterQuery, type OrderFilter } from "../admin/order-filters";
+import {
+  filterQuery,
+  type OrderFilter,
+  type OrderSort,
+} from "../admin/order-filters";
 
 const cast = <T>() => unwrap as (r: unknown) => T;
 
@@ -106,9 +110,10 @@ export const opsApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     adminOrders: b.query<
       { data: AdminOrder[]; meta: Meta },
-      { page: number; filter: OrderFilter }
+      { page: number; filter: OrderFilter; sort?: OrderSort }
     >({
-      query: ({ page, filter }) => `/admin/orders?${filterQuery(filter, page)}`,
+      query: ({ page, filter, sort }) =>
+        `/admin/orders?${filterQuery(filter, page, 20, sort)}`,
       transformResponse: (r: { data: AdminOrder[]; meta: Meta }) => ({
         data: r.data,
         meta: r.meta,
@@ -355,15 +360,18 @@ export const opsApi = baseApi.injectEndpoints({
         updated: number;
         failed: number;
         results: { id: string; ok: boolean; message?: string }[];
+        message: string | null;
       },
       { ids: string[]; status: string; note?: string }
     >({
+      // Notices (D-110): Shown as a problem when some were not moved.
+      extraOptions: { notify: "errors" },
       query: (body) => ({
         url: "/admin/orders/bulk-status",
         method: "POST",
         body,
       }),
-      transformResponse: cast<{
+      transformResponse: withMessage<{
         updated: number;
         failed: number;
         results: { id: string; ok: boolean; message?: string }[];

@@ -27,6 +27,7 @@ import {
   useSaveOrderQueueMutation,
   type AdminDistrict,
 } from "@/lib/store/ops-api";
+import { Loading } from "@/components/ui/loading";
 
 const label = (s: string) =>
   s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
@@ -95,11 +96,8 @@ export function QueueBar({
                     setMsg(null);
                     try {
                       await remove(x.id).unwrap();
-                    } catch (e) {
-                      setMsg({
-                        ok: false,
-                        text: apiMessage(e, "Could not delete"),
-                      });
+                    } catch {
+                      // The notice says why (D-110).
                     }
                   }}
                 >
@@ -124,12 +122,9 @@ export function QueueBar({
                 filters: cleanFilter(applied),
               }).unwrap();
               setName("");
-              setMsg({ ok: true, text: "Queue saved" });
-            } catch (err) {
-              setMsg({
-                ok: false,
-                text: apiMessage(err, "Could not save the queue"),
-              });
+              setMsg(null);
+            } catch {
+              // The notice says why (D-110).
             }
           }}
         >
@@ -197,7 +192,7 @@ export function MoreFilters({
         More filters{n ? ` (${n})` : ""}
       </summary>
       {districts.isLoading ? (
-        <p className="mt-3 text-sm">Loading…</p>
+        <Loading rows={2} className="mt-3" />
       ) : (
         // Rendered once the districts are in, so a saved district shows.
         <MoreForm

@@ -39,6 +39,10 @@ import {
   type ContentFull,
   type ContentItem,
 } from "@/lib/store/content-api";
+import { Loading } from "@/components/ui/loading";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
+import { confirmAction } from "@/lib/confirm";
+import { shownByNotice } from "@/lib/store/notices";
 
 type Kind = "PAGE" | "POST";
 const KIND_LABEL: Record<Kind, string> = {
@@ -77,12 +81,11 @@ export function ContentDesk() {
           {kind === "PAGE" ? "New page" : "New post"}
         </Button>
       </div>
-      <div role="tablist" className="flex gap-2">
+      <div role="group" aria-label="Show" className="flex gap-2">
         {(["PAGE", "POST"] as const).map((k) => (
           <Button
             key={k}
-            role="tab"
-            aria-selected={kind === k}
+            aria-pressed={kind === k}
             size="sm"
             variant={kind === k ? "primary" : "outline"}
             onClick={() => setKind(k)}
@@ -92,7 +95,7 @@ export function ContentDesk() {
         ))}
       </div>
       {list.isLoading ? (
-        <p>Loading…</p>
+        <Loading />
       ) : list.isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(list.error, "Could not load content")}
@@ -104,21 +107,23 @@ export function ContentDesk() {
             : "No posts yet."}
         </p>
       ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-biscuit text-left">
-              <th className="py-2 font-medium">Title</th>
-              <th className="py-2 font-medium">Address</th>
-              <th className="py-2 font-medium">State</th>
-              <th className="py-2 font-medium">Updated</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.map((c) => (
-              <Row key={c.id} item={c} onEdit={() => setEditing(c.id)} />
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-biscuit text-left">
+                <th className="py-2 font-medium">Title</th>
+                <th className="py-2 font-medium">Address</th>
+                <th className="py-2 font-medium">State</th>
+                <th className="py-2 font-medium">Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.data.map((c) => (
+                <Row key={c.id} item={c} onEdit={() => setEditing(c.id)} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -177,7 +182,7 @@ function Editor({
   onCreated: (id: string) => void;
 }) {
   const one = useContentOneQuery(id ?? "", { skip: !id });
-  if (id && one.isLoading) return <p>Loading…</p>;
+  if (id && one.isLoading) return <Loading />;
   if (id && (one.isError || !one.data))
     return (
       <p role="alert" className="text-burgundy">
@@ -220,8 +225,15 @@ function EditorForm({
   const [preview, setPreview] = useState(false);
   const [when, setWhen] = useState(toDhakaInput(item?.publishAt));
   const [problem, setProblem] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [cover, setCover] = useState(item?.coverUrl ?? "");
+  // The last saved state: leaving with changes since then asks first (D-109).
+  const [base, setBase] = useState(() => ({ blocks, cover, when }));
+  useLeaveGuard(
+    form.formState.isDirty ||
+      blocks !== base.blocks ||
+      cover !== base.cover ||
+      when !== base.when,
+  );
 
   const [create, creating] = useCreateContentMutation();
   const [update, updating] = useUpdateContentMutation();
@@ -244,7 +256,6 @@ function EditorForm({
   /** Saves the form; returns the id, or null when something is wrong. */
   const save = async (): Promise<string | null> => {
     setProblem(null);
-    setNotice(null);
     let values: ContentValues | null = null;
     await form.handleSubmit((v) => {
       values = v;
@@ -262,30 +273,23 @@ function EditorForm({
     try {
       if (item) {
         await update({ id: item.id, body }).unwrap();
+        form.reset(values as ContentValues);
+        setBase({ blocks, cover, when });
         return item.id;
       }
       const created = await create({ ...body, kind }).unwrap();
       onCreated(created.id);
       return created.id;
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not save"));
-      return null;
+    } catch {
+      return null; // the notice says why (D-110)
     }
   };
 
   const doPublish = async (at?: string) => {
     const id = await save();
     if (!id) return;
-    try {
-      const r = await publish({ id, publishAt: at }).unwrap();
-      setNotice(
-        r.state === "SCHEDULED"
-          ? `Scheduled for ${formatDhakaDateTime(r.publishAt!)} (Dhaka)`
-          : "Published. The shop shows it within a few minutes.",
-      );
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not publish"));
-    }
+    // The API's notice says when the shop shows it (D-110).
+    await publish({ id, publishAt: at }).unwrap().catch(shownByNotice);
   };
 
   return (
@@ -310,7 +314,7 @@ function EditorForm({
         noValidate
         onSubmit={async (e) => {
           e.preventDefault();
-          if (await save()) setNotice("Saved");
+          await save();
         }}
         className="space-y-6"
       >
@@ -411,11 +415,6 @@ function EditorForm({
             {problem}
           </p>
         ) : null}
-        {notice ? (
-          <p role="status" className="text-sm">
-            {notice}
-          </p>
-        ) : null}
 
         <div className="flex flex-wrap items-end gap-3">
           <Button type="submit" variant="outline" disabled={busy}>
@@ -452,9 +451,8 @@ function EditorForm({
               onClick={async () => {
                 try {
                   await unpublish(item.id).unwrap();
-                  setNotice("Taken down: it is a draft again.");
-                } catch (e) {
-                  setProblem(apiMessage(e, "Could not take it down"));
+                } catch {
+                  // The notice says why (D-110).
                 }
               }}
             >
@@ -467,15 +465,18 @@ function EditorForm({
               variant="ghost"
               disabled={busy}
               onClick={async () => {
-                if (
-                  !confirm(`Delete "${item.titleEn}"? This cannot be undone.`)
-                )
-                  return;
+                const ok = await confirmAction({
+                  title: `Delete "${item.titleEn}"?`,
+                  body: "It comes off the site at once and cannot be restored. Links to it will show “page not found” unless you add a redirect.",
+                  confirmLabel: "Delete",
+                  tone: "danger",
+                });
+                if (!ok) return;
                 try {
                   await remove(item.id).unwrap();
                   onClose();
-                } catch (e) {
-                  setProblem(apiMessage(e, "Could not delete"));
+                } catch {
+                  // The notice says why (D-110).
                 }
               }}
             >

@@ -25,7 +25,6 @@ import {
 } from "@/lib/checkout.schema";
 import { formatMoney } from "@/lib/format";
 import { t } from "@/lib/messages";
-import { apiMessage } from "@/lib/store/base-api";
 import {
   useDistrictsQuery,
   useDivisionsQuery,
@@ -38,6 +37,7 @@ import {
 } from "@/lib/store/staff-order-api";
 import { useOrderQuoteMutation } from "@/lib/store/quote-api";
 import { localPhone, quoteOrderBody, type QuoteView } from "@/lib/admin/quotes";
+import { Loading } from "@/components/ui/loading";
 
 const card = "space-y-4 rounded-lg border border-biscuit bg-ivory p-5";
 
@@ -53,7 +53,7 @@ export function ItemPicker({ onPick }: { onPick: (line: StaffLine) => void }) {
     return (
       <div className="space-y-2">
         {!product.data ? (
-          <p role="status">Loading…</p>
+          <Loading />
         ) : (
           <>
             <p className="text-sm font-medium">{product.data.name}</p>
@@ -204,8 +204,8 @@ export function OrderEntry({ quote }: { quote?: QuoteView } = {}) {
           key,
         }).unwrap();
         router.push(`/admin/orders/${o.id}`);
-      } catch (e) {
-        setProblem(apiMessage(e, t.errors.generic));
+      } catch {
+        // The notice says why (D-110).
       }
       return;
     }
@@ -221,8 +221,8 @@ export function OrderEntry({ quote }: { quote?: QuoteView } = {}) {
         key,
       }).unwrap();
       router.push(`/admin/orders/${o.id}`);
-    } catch (e) {
-      setProblem(apiMessage(e, t.errors.generic));
+    } catch {
+      // The notice says why (D-110).
     }
   });
 
@@ -429,8 +429,8 @@ export function OrderEntry({ quote }: { quote?: QuoteView } = {}) {
           {problem}
         </p>
       ) : null}
-      <Button type="submit" disabled={busy}>
-        {busy ? "Placing…" : "Place order"}
+      <Button type="submit" disabled={busy} loading={busy}>
+        {"Place order"}
       </Button>
     </form>
   );
@@ -439,50 +439,52 @@ export function OrderEntry({ quote }: { quote?: QuoteView } = {}) {
 /** A quote's items, read-only: they are what the customer accepted. */
 export function QuoteLines({ quote }: { quote: QuoteView }) {
   return (
-    <table className="w-full text-left text-sm">
-      <thead className="border-b border-biscuit text-cocoa/70">
-        <tr>
-          <th className="py-1 font-medium">Item</th>
-          <th className="text-end font-medium">Price</th>
-          <th className="text-end font-medium">Qty</th>
-          <th className="text-end font-medium">Amount</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-biscuit">
-        {quote.lines.map((l) => (
-          <tr key={l.variantId}>
-            <td className="py-1.5">
-              {l.productName}
-              {l.variantName ? ` · ${l.variantName}` : ""}
-            </td>
-            <td className="text-end">{formatMoney(l.unitPrice)}</td>
-            <td className="text-end">{l.quantity}</td>
-            <td className="text-end">{formatMoney(l.lineTotal)}</td>
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-biscuit text-cocoa/70">
+          <tr>
+            <th className="py-1 font-medium">Item</th>
+            <th className="text-end font-medium">Price</th>
+            <th className="text-end font-medium">Qty</th>
+            <th className="text-end font-medium">Amount</th>
           </tr>
-        ))}
-      </tbody>
-      <tfoot className="border-t border-biscuit">
-        <tr>
-          <td colSpan={3} className="py-1 text-end">
-            Subtotal
-          </td>
-          <td className="text-end">{formatMoney(quote.subtotal)}</td>
-        </tr>
-        {quote.discountPercent ? (
+        </thead>
+        <tbody className="divide-y divide-biscuit">
+          {quote.lines.map((l) => (
+            <tr key={l.variantId}>
+              <td className="py-1.5">
+                {l.productName}
+                {l.variantName ? ` · ${l.variantName}` : ""}
+              </td>
+              <td className="text-end">{formatMoney(l.unitPrice)}</td>
+              <td className="text-end">{l.quantity}</td>
+              <td className="text-end">{formatMoney(l.lineTotal)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot className="border-t border-biscuit">
           <tr>
             <td colSpan={3} className="py-1 text-end">
-              Bulk discount ({quote.discountPercent}%)
+              Subtotal
             </td>
-            <td className="text-end">−{formatMoney(quote.discountTotal)}</td>
+            <td className="text-end">{formatMoney(quote.subtotal)}</td>
           </tr>
-        ) : null}
-        <tr className="font-semibold">
-          <td colSpan={3} className="py-1 text-end">
-            Total before delivery
-          </td>
-          <td className="text-end">{formatMoney(quote.total)}</td>
-        </tr>
-      </tfoot>
-    </table>
+          {quote.discountPercent ? (
+            <tr>
+              <td colSpan={3} className="py-1 text-end">
+                Bulk discount ({quote.discountPercent}%)
+              </td>
+              <td className="text-end">−{formatMoney(quote.discountTotal)}</td>
+            </tr>
+          ) : null}
+          <tr className="font-semibold">
+            <td colSpan={3} className="py-1 text-end">
+              Total before delivery
+            </td>
+            <td className="text-end">{formatMoney(quote.total)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
   );
 }

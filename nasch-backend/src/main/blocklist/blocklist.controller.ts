@@ -71,7 +71,7 @@ export class BlocklistController {
   ) {
     ok(
       res,
-      'Blocked',
+      'Blocked for future orders',
       await this.blocklist.blockFromOrder(
         id,
         dto.kinds,

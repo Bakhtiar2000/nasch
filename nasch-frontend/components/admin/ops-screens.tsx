@@ -20,16 +20,9 @@ import {
   type Coupon,
   type ShippingRate,
 } from "@/lib/store/ops-api";
+import { Loading } from "@/components/ui/loading";
+import { useUrlState } from "@/lib/use-url-state";
 
-const Err = ({ m }: { m: string | null }) =>
-  m ? (
-    <p
-      role="alert"
-      className="rounded-md border border-burgundy bg-burgundy/10 p-3 text-sm text-burgundy"
-    >
-      {m}
-    </p>
-  ) : null;
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const day = (iso: string | null) => (iso ? iso.slice(0, 16) : "");
 
@@ -64,10 +57,9 @@ const cBlank: CDraft = {
 export function CouponManager() {
   const user = useAppSelector((s) => s.auth.user);
   const may = can(user, "marketing.manage");
-  const { data, isLoading } = useCouponsQuery();
+  const { data, isLoading, isError, error } = useCouponsQuery();
   const [save, { isLoading: saving }] = useSaveCouponMutation();
   const [d, setD] = useState<CDraft | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
 
   const submit = async () => {
     if (!d) return;
@@ -88,9 +80,8 @@ export function CouponManager() {
         },
       }).unwrap();
       setD(null);
-      setMsg(null);
-    } catch (e) {
-      setMsg(apiMessage(e, "Could not save the coupon"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
   const edit = (c: Coupon) =>
@@ -108,7 +99,7 @@ export function CouponManager() {
       isActive: c.isActive,
     });
 
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -117,14 +108,12 @@ export function CouponManager() {
           <Button
             onClick={() => {
               setD(cBlank);
-              setMsg(null);
             }}
           >
             New coupon
           </Button>
         ) : null}
       </div>
-      <Err m={msg} />
       {d ? (
         <form
           className="grid gap-4 rounded-lg border border-biscuit bg-ivory p-5 sm:grid-cols-3"
@@ -231,8 +220,8 @@ export function CouponManager() {
             Switched on
           </label>
           <div className="flex gap-2 sm:col-span-3">
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
+            <Button type="submit" disabled={saving} loading={saving}>
+              {"Save"}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setD(null)}>
               Cancel
@@ -240,45 +229,54 @@ export function CouponManager() {
           </div>
         </form>
       ) : null}
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-biscuit text-cocoa/70">
-          <tr>
-            <th className="py-2">Code</th>
-            <th>Offer</th>
-            <th>Used</th>
-            <th>State</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {data?.map((c) => (
-            <tr key={c.id} className="border-b border-biscuit/60">
-              <td className="py-2 font-medium">{c.code}</td>
-              <td>
-                {c.type === "PERCENT"
-                  ? `${Number(c.value)}% off`
-                  : c.type === "FIXED"
-                    ? `৳${Number(c.value)} off`
-                    : "Free delivery"}
-              </td>
-              <td>
-                {c.usedCount}
-                {c.usageLimit ? ` / ${c.usageLimit}` : ""}
-              </td>
-              <td>
-                <Badge>{c.isActive ? "On" : "Off"}</Badge>
-              </td>
-              <td className="text-end">
-                {may ? (
-                  <Button size="sm" variant="outline" onClick={() => edit(c)}>
-                    Edit
-                  </Button>
-                ) : null}
-              </td>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-biscuit text-cocoa/70">
+            <tr>
+              <th className="py-2">Code</th>
+              <th>Offer</th>
+              <th>Used</th>
+              <th>State</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data?.map((c) => (
+              <tr key={c.id} className="border-b border-biscuit/60">
+                <td className="py-2 font-medium">{c.code}</td>
+                <td>
+                  {c.type === "PERCENT"
+                    ? `${Number(c.value)}% off`
+                    : c.type === "FIXED"
+                      ? `৳${Number(c.value)} off`
+                      : "Free delivery"}
+                </td>
+                <td>
+                  {c.usedCount}
+                  {c.usageLimit ? ` / ${c.usageLimit}` : ""}
+                </td>
+                <td>
+                  <Badge>{c.isActive ? "On" : "Off"}</Badge>
+                </td>
+                <td className="text-end">
+                  {may ? (
+                    <Button size="sm" variant="outline" onClick={() => edit(c)}>
+                      Edit
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {isError ? (
+        <p role="alert" className="text-burgundy">
+          {apiMessage(error, "Could not load coupons")}
+        </p>
+      ) : data?.length === 0 ? (
+        <p className="text-cocoa/70">No coupons yet.</p>
+      ) : null}
     </div>
   );
 }
@@ -288,7 +286,7 @@ export function CouponManager() {
 export function ShippingManager() {
   const user = useAppSelector((s) => s.auth.user);
   const may = can(user, "shipping.manage");
-  const { data, isLoading } = useShippingRatesQuery();
+  const { data, isLoading, isError, error } = useShippingRatesQuery();
   const [save] = useSaveShippingRateMutation();
   const [del] = useDeleteShippingRateMutation();
   const [d, setD] = useState<{
@@ -298,7 +296,6 @@ export function ShippingManager() {
     free: string;
     isActive: boolean;
   } | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
   const base = data?.find((r) => r.scope === "DEFAULT");
 
   const startEdit = (r?: ShippingRate) =>
@@ -323,13 +320,12 @@ export function ShippingManager() {
         },
       }).unwrap();
       setD(null);
-      setMsg(null);
-    } catch (e) {
-      setMsg(apiMessage(e, "Could not save the rate"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   return (
     <div className="space-y-6">
       <h1 className="font-display text-3xl font-semibold">Delivery rates</h1>
@@ -338,7 +334,6 @@ export function ShippingManager() {
         then district, then division, then this default. Orders cannot be placed
         until a default rate exists.
       </p>
-      <Err m={msg} />
       {may && !d ? (
         <Button onClick={() => startEdit(base)}>
           {base ? "Edit default rate" : "Set default rate"}
@@ -401,42 +396,54 @@ export function ShippingManager() {
           </div>
         </form>
       ) : null}
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-biscuit text-cocoa/70">
-          <tr>
-            <th className="py-2">Scope</th>
-            <th>Fee</th>
-            <th>Per extra kg</th>
-            <th>Free from</th>
-            <th>State</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {data?.map((r) => (
-            <tr key={r.id} className="border-b border-biscuit/60">
-              <td className="py-2">{r.scope.toLowerCase()}</td>
-              <td>৳{Number(r.fee)}</td>
-              <td>৳{Number(r.extraPerKg)}</td>
-              <td>
-                {r.freeOverSubtotal ? `৳${Number(r.freeOverSubtotal)}` : "—"}
-              </td>
-              <td>{r.isActive ? "On" : "Off"}</td>
-              <td className="text-end">
-                {may && r.scope !== "DEFAULT" ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void del(r.id)}
-                  >
-                    Delete
-                  </Button>
-                ) : null}
-              </td>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-biscuit text-cocoa/70">
+            <tr>
+              <th className="py-2">Scope</th>
+              <th>Fee</th>
+              <th>Per extra kg</th>
+              <th>Free from</th>
+              <th>State</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data?.map((r) => (
+              <tr key={r.id} className="border-b border-biscuit/60">
+                <td className="py-2">{r.scope.toLowerCase()}</td>
+                <td>৳{Number(r.fee)}</td>
+                <td>৳{Number(r.extraPerKg)}</td>
+                <td>
+                  {r.freeOverSubtotal ? `৳${Number(r.freeOverSubtotal)}` : "—"}
+                </td>
+                <td>{r.isActive ? "On" : "Off"}</td>
+                <td className="text-end">
+                  {may && r.scope !== "DEFAULT" ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void del(r.id)}
+                    >
+                      Delete
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {isError ? (
+        <p role="alert" className="text-burgundy">
+          {apiMessage(error, "Could not load delivery rates")}
+        </p>
+      ) : data?.length === 0 ? (
+        <p className="text-cocoa/70">
+          No delivery rates yet. Add a default rate before the shop takes
+          orders.
+        </p>
+      ) : null}
       <p className="text-sm text-cocoa/70">
         Rates for a particular division, district or thana can be added through
         the API for now.
@@ -447,10 +454,15 @@ export function ShippingManager() {
 
 // ---- Inventory -------------------------------------------------------------
 
+const INVENTORY_URL = { low: "" };
+
 export function InventoryScreen() {
   const user = useAppSelector((s) => s.auth.user);
   const may = can(user, "inventory.adjust");
-  const [low, setLow] = useState(false);
+  // "Low stock only" is in the address (D-109): the console home links here.
+  const [url, setUrl] = useUrlState(INVENTORY_URL);
+  const low = url.low === "true";
+  const setLow = (v: boolean) => setUrl({ low: v ? "true" : "" });
   const [q, setQ] = useState("");
   const search = useDeferredValue(q);
   const { data, isLoading, isError, error } = useInventoryQuery({
@@ -464,7 +476,6 @@ export function InventoryScreen() {
     delta: string;
     reason: string;
   } | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
 
   const submit = async () => {
     if (!edit) return;
@@ -476,9 +487,8 @@ export function InventoryScreen() {
         reason: edit.reason,
       }).unwrap();
       setEdit(null);
-      setMsg(null);
-    } catch (e) {
-      setMsg(apiMessage(e, "Could not adjust the stock"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -504,8 +514,7 @@ export function InventoryScreen() {
           Low stock only
         </label>
       </div>
-      <Err m={msg} />
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load inventory")}
@@ -548,48 +557,50 @@ export function InventoryScreen() {
           </div>
         </form>
       ) : null}
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-biscuit text-cocoa/70">
-          <tr>
-            <th className="py-2">Product</th>
-            <th>SKU</th>
-            <th>Stock</th>
-            <th>Alert at</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {data?.map((r) => (
-            <tr key={r.variantId} className="border-b border-biscuit/60">
-              <td className="py-2">{r.name}</td>
-              <td>{r.sku}</td>
-              <td className={r.isLow ? "font-medium text-burgundy" : ""}>
-                {r.stock}
-                {r.isLow ? " · low" : ""}
-              </td>
-              <td>{r.lowStockThreshold}</td>
-              <td className="text-end">
-                {may ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setEdit({
-                        id: r.variantId,
-                        expected: r.stock,
-                        delta: "",
-                        reason: "",
-                      })
-                    }
-                  >
-                    Adjust
-                  </Button>
-                ) : null}
-              </td>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-biscuit text-cocoa/70">
+            <tr>
+              <th className="py-2">Product</th>
+              <th>SKU</th>
+              <th>Stock</th>
+              <th>Alert at</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data?.map((r) => (
+              <tr key={r.variantId} className="border-b border-biscuit/60">
+                <td className="py-2">{r.name}</td>
+                <td>{r.sku}</td>
+                <td className={r.isLow ? "font-medium text-burgundy" : ""}>
+                  {r.stock}
+                  {r.isLow ? " · low" : ""}
+                </td>
+                <td>{r.lowStockThreshold}</td>
+                <td className="text-end">
+                  {may ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setEdit({
+                          id: r.variantId,
+                          expected: r.stock,
+                          delta: "",
+                          reason: "",
+                        })
+                      }
+                    >
+                      Adjust
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

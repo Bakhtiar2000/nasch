@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import {
 import { formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
+import { shownByNotice } from "@/lib/store/notices";
 import {
   useCreateCustomerTagMutation,
   useCustomerQuery,
@@ -29,6 +30,11 @@ import {
   type CustomerRow,
 } from "@/lib/store/customer-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { Loading } from "@/components/ui/loading";
+import { SortHeader } from "@/components/ui/sort-header";
+import { pageOf } from "@/lib/admin/order-filters";
+import { useDebouncedCallback, useUrlState } from "@/lib/use-url-state";
+import { confirmAction } from "@/lib/confirm";
 
 const day = (iso: string | null) =>
   iso
@@ -49,14 +55,33 @@ const label = (s: string) =>
  * by the API on every read, from the rules in Settings → Customer segments)
  * and the tags staff gave them. Segment, tag and search combine.
  */
+const URL_DEFAULTS = {
+  q: "",
+  segment: "",
+  tagId: "",
+  sort: "joined",
+  page: "1",
+};
+
 export function CustomersDesk() {
   const user = useAppSelector((s) => s.auth.user);
-  const [segment, setSegment] = useState<Segment | "">("");
-  const [tagId, setTagId] = useState("");
-  const [sort, setSort] = useState<CustomerSort>("joined");
-  const [search, setSearch] = useState("");
-  const q = useDeferredValue(search);
-  const [page, setPage] = useState(1);
+  // Filters, sort and page in the address (D-109); search waits for typing to stop.
+  const [url, setUrl] = useUrlState(URL_DEFAULTS);
+  const segment = (
+    (SEGMENTS as readonly string[]).includes(url.segment) ? url.segment : ""
+  ) as Segment | "";
+  const tagId = url.tagId;
+  const sort = (url.sort in SORTS ? url.sort : "joined") as CustomerSort;
+  const q = url.q;
+  const page = pageOf(url.page);
+  const [search, setSearch] = useState(url.q);
+  const typed = useDebouncedCallback((term: string) =>
+    setUrl({ q: term.trim(), page: "1" }),
+  );
+  const setSegment = (v: Segment | "") => setUrl({ segment: v });
+  const setTagId = (v: string) => setUrl({ tagId: v });
+  const setSort = (v: CustomerSort) => setUrl({ sort: v });
+  const setPage = (n: number) => setUrl({ page: String(n) });
   const [open, setOpen] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const tags = useCustomerTagsQuery();
@@ -69,7 +94,7 @@ export function CustomersDesk() {
   });
   const [exportCsv, ex] = useExportCustomersMutation();
   const reset = () => {
-    setPage(1);
+    setUrl({ page: "1" });
     setOpen(null);
   };
 
@@ -146,7 +171,8 @@ export function CustomersDesk() {
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
-            reset();
+            typed(e.target.value);
+            setOpen(null);
           }}
         />
         <Select
@@ -182,7 +208,7 @@ export function CustomersDesk() {
         </Select>
       </div>
 
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load customers")}
@@ -192,29 +218,47 @@ export function CustomersDesk() {
         <p className="text-cocoa/70">No customers match.</p>
       ) : null}
       {data && data.rows.length > 0 ? (
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-biscuit text-cocoa/70">
-            <tr>
-              <th className="py-2">Customer</th>
-              <th>Joined</th>
-              <th className="text-end">Orders</th>
-              <th>Last order</th>
-              <th className="text-end">Spent</th>
-              <th>Segments and tags</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((c) => (
-              <Row
-                key={c.id}
-                customer={c}
-                open={open === c.id}
-                toggle={() => setOpen(open === c.id ? null : c.id)}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-biscuit text-cocoa/70">
+              <tr>
+                <th className="py-2">Customer</th>
+                {(
+                  [
+                    ["joined", "Joined", "start"],
+                    ["orders", "Orders", "end"],
+                    ["lastOrder", "Last order", "start"],
+                    ["spent", "Spent", "end"],
+                  ] as const
+                ).map(([k, text, align]) => (
+                  <SortHeader
+                    key={k}
+                    label={text}
+                    align={align}
+                    className={align === "end" ? "text-end" : undefined}
+                    dir={sort === k ? "descending" : undefined}
+                    onSort={() => {
+                      setSort(k);
+                      reset();
+                    }}
+                  />
+                ))}
+                <th>Segments and tags</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((c) => (
+                <Row
+                  key={c.id}
+                  customer={c}
+                  open={open === c.id}
+                  toggle={() => setOpen(open === c.id ? null : c.id)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       {data && data.meta.totalPages > 1 ? (
         <nav aria-label="Pages" className="flex items-center gap-3 text-sm">
@@ -334,7 +378,7 @@ function Row({
 
 function CustomerPanel({ id }: { id: string }) {
   const { data, isLoading, isError, error } = useCustomerQuery(id);
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   if (isError || !data)
     return (
       <p role="alert" className="text-burgundy">
@@ -433,9 +477,7 @@ function TagEditor({
   const [problem, setProblem] = useState<string | null>(null);
   const toggle = (tagId: string, on: boolean) => {
     setProblem(null);
-    set({ customerId, tagId, on })
-      .unwrap()
-      .catch((e) => setProblem(apiMessage(e, "Could not change the tag")));
+    set({ customerId, tagId, on }).unwrap().catch(shownByNotice);
   };
   const unused = (all.data ?? []).filter(
     (t) => !tags.some((x) => x.id === t.id),
@@ -509,8 +551,8 @@ function TagManager() {
     try {
       await create(parsed.data.name).unwrap();
       setName("");
-    } catch (err) {
-      setProblem(apiMessage(err, "Could not create the tag"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -551,18 +593,17 @@ function TagManager() {
                 aria-label={`Delete tag ${t.name}`}
                 disabled={removing.isLoading}
                 className="text-cocoa/70 hover:text-burgundy"
-                onClick={() => {
+                onClick={async () => {
                   if (
                     t.customers === 0 ||
-                    window.confirm(
-                      `Delete #${t.name}? It comes off ${t.customers} customer(s).`,
-                    )
+                    (await confirmAction({
+                      title: `Delete the tag #${t.name}?`,
+                      body: `It comes off ${t.customers} ${t.customers === 1 ? "customer" : "customers"}. The customers themselves are not changed.`,
+                      confirmLabel: "Delete tag",
+                      tone: "danger",
+                    }))
                   )
-                    void remove(t.id)
-                      .unwrap()
-                      .catch((e) =>
-                        setProblem(apiMessage(e, "Could not delete the tag")),
-                      );
+                    void remove(t.id).unwrap().catch(shownByNotice);
                 }}
               >
                 ×

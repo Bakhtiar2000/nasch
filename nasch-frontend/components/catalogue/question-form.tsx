@@ -12,7 +12,6 @@ import {
   askSchema,
   type AskValues,
 } from "@/lib/questions.schema";
-import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
   useAskQuestionMutation,
@@ -32,8 +31,6 @@ export function QuestionForm({ slug }: { slug: string }) {
   const mine = useMyQuestionsQuery(slug, { skip: !user });
   const [ask, state] = useAskQuestionMutation();
   const [open, setOpen] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const form = useForm<AskValues>({
     resolver: zodResolver(askSchema),
     defaultValues: { question: "" },
@@ -55,14 +52,12 @@ export function QuestionForm({ slug }: { slug: string }) {
     );
 
   const submit = form.handleSubmit(async (values) => {
-    setProblem(null);
     try {
       await ask({ slug, question: values.question }).unwrap();
       form.reset();
       setOpen(false);
-      setSent(true);
-    } catch (e) {
-      setProblem(apiMessage(e, t.errors.generic));
+    } catch {
+      // The notice says why (D-110).
     }
   });
 
@@ -78,11 +73,6 @@ export function QuestionForm({ slug }: { slug: string }) {
           </ul>
         </div>
       ) : null}
-      {sent ? (
-        <p role="status" className="text-sm text-sage">
-          {q.sent}
-        </p>
-      ) : null}
       {open ? (
         <form onSubmit={submit} noValidate className="space-y-3">
           <Field id="question-text" label={q.label} hint={q.hint} error={error}>
@@ -96,11 +86,6 @@ export function QuestionForm({ slug }: { slug: string }) {
               {...form.register("question")}
             />
           </Field>
-          {problem ? (
-            <p role="alert" className="text-sm text-burgundy">
-              {problem}
-            </p>
-          ) : null}
           <div className="flex gap-2">
             <Button type="submit" disabled={state.isLoading}>
               {q.submit}
@@ -115,13 +100,7 @@ export function QuestionForm({ slug }: { slug: string }) {
           </div>
         </form>
       ) : (
-        <Button
-          variant="outline"
-          onClick={() => {
-            setSent(false);
-            setOpen(true);
-          }}
-        >
+        <Button variant="outline" onClick={() => setOpen(true)}>
           {q.ask}
         </Button>
       )}

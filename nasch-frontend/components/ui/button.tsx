@@ -2,6 +2,7 @@ import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
+import { Spinner } from "./spinner";
 
 const button = cva(
   "inline-flex select-none items-center justify-center gap-2 rounded-full text-sm font-medium tracking-wide transition-[background-color,color,box-shadow,transform,border-color] duration-300 ease-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
@@ -35,6 +36,11 @@ const button = cva(
 export interface ButtonProps
   extends React.ComponentProps<"button">, VariantProps<typeof button> {
   asChild?: boolean;
+  /**
+   * The button's request is running (D-110): a spinner before the label,
+   * which stays as it is, and the button is disabled and `aria-busy`.
+   */
+  loading?: boolean;
 }
 
 export function Button({
@@ -42,10 +48,29 @@ export function Button({
   variant,
   size,
   asChild,
+  loading,
+  disabled,
+  children,
   ...props
 }: ButtonProps) {
-  const Comp = asChild ? Slot : "button";
+  if (asChild)
+    return (
+      <Slot
+        className={cn(button({ variant, size }), className)}
+        {...{ ...props, disabled }}
+      >
+        {children}
+      </Slot>
+    );
   return (
-    <Comp className={cn(button({ variant, size }), className)} {...props} />
+    <button
+      className={cn(button({ variant, size }), className)}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...props}
+    >
+      {loading ? <Spinner /> : null}
+      {children}
+    </button>
   );
 }

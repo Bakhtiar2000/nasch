@@ -21,8 +21,11 @@ import { AuthGuard } from 'src/guard/auth.guard';
 import { Can, CanAny } from 'src/guard/permission.guard';
 import { resolveLocale } from 'src/common/translation';
 import sendResponse from 'src/utils/sendResponse';
+import { bulkMessage } from 'src/utils/bulk';
+import type { ProductStatus } from 'src/generated/prisma';
 import {
   AdminProductQueryDto,
+  BulkProductStatusDto,
   PublicProductQueryDto,
   SaveProductDto,
   RecentProductsQueryDto,
@@ -79,6 +82,13 @@ const ok = (
   meta?: never,
 ) =>
   sendResponse(res, { statusCode: status, success: true, message, data, meta });
+
+/** What a bulk status change did, for its notice (D-110). */
+const PRODUCT_DONE: Record<ProductStatus, string> = {
+  ACTIVE: 'published',
+  DRAFT: 'moved to draft',
+  ARCHIVED: 'archived',
+};
 
 @Controller()
 export class ProductController {
@@ -271,6 +281,23 @@ export class ProductController {
     @Res() res: Response,
   ) {
     ok(res, 'Product saved', await this.products.save(id, dto, req.user));
+  }
+
+  /** Publish, unpublish or archive several at once (D-109). */
+  @Revalidates('catalogue')
+  @Post('admin/products/bulk-status')
+  @UseGuards(AuthGuard, Can('products.manage'))
+  async bulkStatus(
+    @Body() dto: BulkProductStatusDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const r = await this.products.bulkStatus(dto, req.user);
+    ok(
+      res,
+      bulkMessage(r, ['product', 'products'], PRODUCT_DONE[dto.status]),
+      r,
+    );
   }
 
   @Revalidates('catalogue')

@@ -68,7 +68,12 @@ export const sameFilter = (a: OrderFilter, b: OrderFilter) => {
 };
 
 /** The list request's query string (page first, then the filter). */
-export function filterQuery(f: OrderFilter, page: number, pageSize = 20) {
+export function filterQuery(
+  f: OrderFilter,
+  page: number,
+  pageSize = 20,
+  sort: OrderSort = "newest",
+) {
   const p = new URLSearchParams({
     pageNumber: String(page),
     pageSize: String(pageSize),
@@ -76,8 +81,62 @@ export function filterQuery(f: OrderFilter, page: number, pageSize = 20) {
   const c = cleanFilter(f);
   for (const k of KEYS) if (c[k]) p.set(k, c[k]);
   if (c.held) p.set("held", "true");
+  if (sort !== "newest") p.set("sort", sort);
   return p.toString();
 }
+
+/** How the list can be ordered (the API's `ORDER_SORTS`). */
+export const ORDER_SORTS = [
+  "newest",
+  "oldest",
+  "totalHigh",
+  "totalLow",
+] as const;
+export type OrderSort = (typeof ORDER_SORTS)[number];
+export const asOrderSort = (v: string): OrderSort =>
+  (ORDER_SORTS as readonly string[]).includes(v) ? (v as OrderSort) : "newest";
+
+/**
+ * The list's address parameters (D-109): every filter under its API name, so
+ * a link such as `?status=PENDING` or `?held=true` opens that view.
+ */
+export const ORDER_URL_DEFAULTS = {
+  status: "",
+  held: "",
+  risk: "",
+  searchTerm: "",
+  paymentStatus: "",
+  paymentMethod: "",
+  districtId: "",
+  from: "",
+  to: "",
+  minTotal: "",
+  maxTotal: "",
+  sort: "newest",
+  page: "1",
+};
+export type OrderUrlState = typeof ORDER_URL_DEFAULTS;
+
+export function filterOfUrl(u: OrderUrlState): OrderFilter {
+  const f: OrderFilter = {};
+  for (const k of KEYS) if (u[k]) f[k] = u[k];
+  if (u.held === "true") f.held = true;
+  return cleanFilter(f);
+}
+
+/** The address values for a filter: every filter key set or cleared. */
+export function urlOfFilter(f: OrderFilter): Partial<OrderUrlState> {
+  const c = cleanFilter(f);
+  const out: Partial<OrderUrlState> = { held: c.held ? "true" : "" };
+  for (const k of KEYS) out[k] = c[k] ?? "";
+  return out;
+}
+
+/** A page number from the address: a whole number, at least 1. */
+export const pageOf = (v: string) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+};
 
 const AMOUNT = /^\d{1,9}(\.\d{1,2})?$/;
 const cents = (s: string) => {

@@ -22,6 +22,8 @@ export const authApi = baseApi.injectEndpoints({
       providesTags: ["Me"],
     }),
     login: b.mutation<AuthResult, LoginInput>({
+      // Notices (D-110): The form asks for a code or shows why, beside the fields.
+      extraOptions: { notify: "success" },
       query: (body) => ({ url: "/auth/login", method: "POST", body }),
       transformResponse: unwrap as (r: unknown) => AuthResult,
     }),
@@ -29,6 +31,8 @@ export const authApi = baseApi.injectEndpoints({
       AuthResult,
       WithBotCheck<Omit<RegisterInput, "email"> & { email?: string }>
     >({
+      // Notices (D-110): The form asks for a code or shows why, beside the fields.
+      extraOptions: { notify: "success" },
       query: (arg) => ({
         url: "/auth/register",
         method: "POST",
@@ -40,6 +44,8 @@ export const authApi = baseApi.injectEndpoints({
       query: () => ({ url: "/auth/logout", method: "POST" }),
     }),
     forgotPassword: b.mutation<void, WithBotCheck<ForgotInput>>({
+      // Notices (D-110): The form shows why, beside the fields.
+      extraOptions: { notify: "success" },
       query: (arg) => ({
         url: "/auth/forgot-password",
         method: "POST",
@@ -47,6 +53,8 @@ export const authApi = baseApi.injectEndpoints({
       }),
     }),
     resetPassword: b.mutation<void, ResetInput>({
+      // Notices (D-110): The form shows why, beside the fields.
+      extraOptions: { notify: "success" },
       query: (body) => ({ url: "/auth/reset-password", method: "POST", body }),
     }),
     // Staff two-factor (TOTP). Begin returns the secret once; it is never
@@ -99,6 +107,8 @@ export const authApi = baseApi.injectEndpoints({
       void,
       { token: string } & Pick<AcceptInviteInput, "password">
     >({
+      // Notices (D-110): The form shows why, beside the fields.
+      extraOptions: { notify: "success" },
       query: (body) => ({ url: "/team/accept-invite", method: "POST", body }),
     }),
   }),

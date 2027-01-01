@@ -18,6 +18,7 @@ import type { Request, Response } from 'express';
 import { resolveLocale } from 'src/common/translation';
 import { AuthGuard } from 'src/guard/auth.guard';
 import { Can } from 'src/guard/permission.guard';
+import { dhakaDateTimeText } from 'src/common/dhaka-time';
 import sendResponse from 'src/utils/sendResponse';
 import {
   ContentListQueryDto,
@@ -175,7 +176,15 @@ export class ContentController {
     @Body() dto: PublishContentDto,
     @Res() res: Response,
   ) {
-    ok(res, 'Published', await this.content.publish(id, dto));
+    const r = await this.content.publish(id, dto);
+    // The notice says when the shop shows it (D-110).
+    ok(
+      res,
+      r.state === 'SCHEDULED' && r.publishAt
+        ? `Scheduled for ${dhakaDateTimeText(new Date(r.publishAt))} (Dhaka time)`
+        : 'Published. The shop shows it within a few minutes.',
+      r,
+    );
   }
 
   @Post('admin/content/:id/unpublish')
@@ -184,7 +193,11 @@ export class ContentController {
     @Param('id', ParseUUIDPipe) id: string,
     @Res() res: Response,
   ) {
-    ok(res, 'Taken down', await this.content.unpublish(id));
+    ok(
+      res,
+      'Taken down: it is a draft again',
+      await this.content.unpublish(id),
+    );
   }
 
   @Delete('admin/content/:id')
@@ -296,7 +309,8 @@ export class ContentController {
     @Body() dto: SaveMenuDto,
     @Res() res: Response,
   ) {
-    ok(res, 'Menu saved', await this.content.saveMenu(p.menu, dto));
+    const name = p.menu.charAt(0) + p.menu.slice(1).toLowerCase();
+    ok(res, `${name} menu saved`, await this.content.saveMenu(p.menu, dto));
   }
 
   // ---- console: redirects --------------------------------------------------

@@ -1,4 +1,5 @@
-import { baseApi, unwrap } from "./base-api";
+import { baseApi, unwrap, withMessage } from "./base-api";
+import type { BulkResult } from "../admin/bulk";
 
 const cast = <T>() => unwrap as (r: unknown) => T;
 
@@ -87,6 +88,21 @@ export const questionApi = baseApi.injectEndpoints({
       transformResponse: cast<{ id: string; status: QuestionStatus }>(),
       invalidatesTags: ["Reviews"],
     }),
+    /** Several hidden at once (D-109); each is checked on its own. */
+    bulkHideQuestions: b.mutation<
+      BulkResult & { message: string | null },
+      string[]
+    >({
+      // Notices (D-110): Shown as a problem when some were not changed.
+      extraOptions: { notify: "errors" },
+      query: (ids) => ({
+        url: "/admin/questions/bulk-hide",
+        method: "POST",
+        body: { ids },
+      }),
+      transformResponse: withMessage<BulkResult>(),
+      invalidatesTags: ["Reviews"],
+    }),
     addFaq: b.mutation<
       { id: string; status: QuestionStatus },
       { productId: string; question: string; answer: string }
@@ -104,5 +120,6 @@ export const {
   useAdminQuestionsQuery,
   useAnswerQuestionMutation,
   useHideQuestionMutation,
+  useBulkHideQuestionsMutation,
   useAddFaqMutation,
 } = questionApi;

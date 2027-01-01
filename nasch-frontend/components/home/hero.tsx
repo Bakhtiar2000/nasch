@@ -7,7 +7,6 @@ import { read, type Settings } from "@/lib/content/home";
 import type { PublicBanner } from "@/lib/content/types";
 import { t } from "@/lib/messages";
 import { cn } from "@/lib/utils";
-import { HeroMascot } from "./hero-mascot";
 import { HeroSlider } from "./hero-slider";
 import { backgroundOf, Picture, TONE, TONES, type Tone } from "./parts";
 
@@ -304,7 +303,6 @@ export function HomeHero({
   const layout: Layout = r.pick("layout", HERO_LAYOUTS, "classic");
   const height = r.pick("height", ["tall", "medium", "short"] as const, "tall");
   const tone = r.pick("tone", TONES, "burgundy");
-  const mascot = r.bool("showMascot", true);
   const customOrder = r.bool("showCustomOrder", true);
 
   const panel = (
@@ -365,10 +363,7 @@ export function HomeHero({
       aria-label={t.home.heroLabel}
       className={cn("full-bleed relative", first && "-mt-8")}
     >
-      <div className="relative">
-        {body}
-        {mascot ? <HeroMascot big={layout === "classic"} /> : null}
-      </div>
+      <div className="relative">{body}</div>
       {layout === "classic" ? (
         <ChocolateDrip className="-mt-px text-cocoa" />
       ) : null}

@@ -1,5 +1,6 @@
 import { Playfair_Display, Poppins } from "next/font/google";
 import "./globals.css";
+import { Toaster } from "@/components/ui/toaster";
 import { SITE_URL } from "@/lib/seo";
 import { brandCss, siteConfig } from "@/site.config";
 
@@ -36,6 +37,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-dvh bg-cream text-cocoa antialiased">
         {children}
+        {/* Notices for the shop and the console alike (D-110). */}
+        <Toaster />
       </body>
     </html>
   );

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { UnsubscribePanel } from "@/components/newsletter";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -28,7 +29,7 @@ async function Content({ searchParams }: PageProps<"/newsletter/unsubscribe">) {
 export default function Page(props: PageProps<"/newsletter/unsubscribe">) {
   return (
     <main>
-      <Suspense fallback={<p role="status">…</p>}>
+      <Suspense fallback={<Loading />}>
         <Content {...props} />
       </Suspense>
     </main>

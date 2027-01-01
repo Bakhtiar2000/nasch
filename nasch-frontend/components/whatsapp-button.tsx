@@ -5,7 +5,7 @@ import { whatsAppUrl } from "@/lib/social";
 
 /**
  * The WhatsApp chat, fixed bottom right (D-77), when staff set a number
- * (Settings → Store). It opens the chat with the store's first message ready.
+ * (Settings → Social & WhatsApp). It opens the chat with the store's first message ready.
  * A soft ring pulses behind it (none for reduced motion), and the label slides
  * out on hover or focus. It lifts above the phone's sticky add-to-basket bar
  * (globals.css, `.wa-float`).

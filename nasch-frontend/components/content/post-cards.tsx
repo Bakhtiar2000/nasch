@@ -84,7 +84,11 @@ export function PostCards({
     >
       {posts.map((p) => (
         // A reveal would follow the carousel's own scrolling, not the page's.
-        <li key={p.slug} className={carousel ? undefined : "reveal"}>
+        <li
+          key={p.slug}
+          data-chunk-card
+          className={carousel ? undefined : "reveal"}
+        >
           <Link href={`/blog/${p.slug}`} className="group block">
             <div className="overflow-hidden rounded-3xl shadow-soft ring-1 ring-biscuit/40">
               <Cover post={p} className="aspect-[3/2]" />

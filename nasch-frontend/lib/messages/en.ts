@@ -585,9 +585,15 @@ export const en = {
     ropeDrizzle: "A drizzle",
     ropeShower: "A shower",
     ropeDownpour: "A downpour!",
-    mascotHello: `Hi, I am ${siteConfig.delight.mascotName}! Pull the rope up there for chocolate rain.`,
     mascotPage: "Treat yourself!",
     mascotFooter: "Come back soon!",
+    /** Chunk pointing at a card on the home page (D-107), in turn. */
+    mascotPoint: [
+      "Try this one!",
+      "Ooh, look at this!",
+      "This one's a treat!",
+      "Psst… this one!",
+    ],
     mascotLost: "Hmm, this page melted away.",
     mascotEmpty: "Nothing in here yet. Shall we find a treat?",
   },

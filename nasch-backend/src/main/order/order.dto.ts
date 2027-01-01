@@ -27,6 +27,7 @@ import {
   PaymentStatus,
 } from 'src/generated/prisma';
 import { AMOUNT, QUEUE_NAME_MAX } from './order-queue';
+import { ORDER_SORTS, type OrderSort } from './order-sort';
 import { AttributionDto } from 'src/main/analytics/analytics.dto';
 import { CreateAddressDto } from 'src/main/user/user.dto';
 
@@ -179,6 +180,8 @@ export class OrderFilterDto {
 }
 
 export class OrderListQueryDto extends OrderFilterDto {
+  /** Not part of a saved queue's filters: how the list is ordered. */
+  @IsOptional() @IsIn(ORDER_SORTS) sort?: OrderSort;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) pageNumber?: number;
   @IsOptional()
   @Type(() => Number)

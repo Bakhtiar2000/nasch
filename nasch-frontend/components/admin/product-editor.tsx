@@ -40,6 +40,9 @@ import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
 import { ProductQuestionsPanel } from "./questions-desk";
 import { SeoPanel } from "./seo-panel";
+import { Loading } from "@/components/ui/loading";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
+import { Spinner } from "@/components/ui/spinner";
 
 const card = "rounded-lg border border-biscuit bg-ivory p-5 space-y-4";
 
@@ -59,7 +62,9 @@ export function ProductEditor({ id }: { id?: string }) {
   const [form, setForm] = useState<ProductForm>(emptyProduct);
   const [loaded, setLoaded] = useState(!id);
   const [problems, setProblems] = useState<string[]>([]);
-  const [saved, setSaved] = useState(false);
+  // Set by every edit, cleared by a save (D-109): leaving asks while it is set.
+  const [dirty, setDirty] = useState(false);
+  useLeaveGuard(dirty && mayEdit);
 
   // Adopt the server copy once it arrives (and again after each save).
   if (id && existing.data && !loaded) {
@@ -90,7 +95,7 @@ export function ProductEditor({ id }: { id?: string }) {
 
   const patch = (p: Partial<ProductForm>) => {
     setForm((f) => ({ ...f, ...p }));
-    setSaved(false);
+    setDirty(true);
   };
   const setVariant = (i: number, p: Partial<VariantForm>) =>
     patch({
@@ -108,26 +113,28 @@ export function ProductEditor({ id }: { id?: string }) {
     });
 
   const submit = async () => {
-    setSaved(false);
     const local = formProblems(form);
-    if (local.length) return setProblems(local);
+    if (local.length) {
+      setProblems(local);
+      document
+        .getElementById("product-problems")
+        ?.scrollIntoView({ block: "center" });
+      return;
+    }
     try {
       const res = await save({
         id,
         body: toPayload(form, type, mayCost),
       }).unwrap();
       setProblems([]);
-      setSaved(true);
+      setDirty(false);
       if (!id) router.replace(`/admin/products/${res.id}`);
       else setLoaded(false); // reload the saved state (ids, slug, publishedAt)
     } catch (e) {
-      const data = (e as { data?: { problems?: string[]; message?: string } })
-        .data;
-      setProblems(
-        data?.problems?.length
-          ? data.problems
-          : [apiMessage(e, "Could not save the product")],
-      );
+      // Field problems are listed beside the form; anything else is in the
+      // notice (D-110).
+      const data = (e as { data?: { problems?: string[] } }).data;
+      setProblems(data?.problems ?? []);
     }
   };
 
@@ -140,8 +147,9 @@ export function ProductEditor({ id }: { id?: string }) {
           ...f,
           images: [...f.images, { url, altEn: "", variantSku: "" }],
         }));
-      } catch (e) {
-        setProblems([apiMessage(e, `Could not upload ${file.name}`)]);
+        setDirty(true);
+      } catch {
+        // The notice says why (D-110).
       }
     }
   };
@@ -152,14 +160,26 @@ export function ProductEditor({ id }: { id?: string }) {
         {apiMessage(existing.error, "Product not found")}
       </p>
     );
-  if (!loaded || cats.isLoading || types.isLoading)
-    return <p role="status">Loading…</p>;
+  if (!loaded || cats.isLoading || types.isLoading) return <Loading />;
 
   const t = form.translations.en;
+  const sections: [string, string][] = [
+    ["#basics", "Basics"],
+    ["#names", "Names and descriptions"],
+    ["#product-seo-title", "Search and sharing"],
+    ["#variants", "Variants"],
+    ...(descriptive.length
+      ? ([["#attrs", "Attributes"]] as [string, string][])
+      : []),
+    ["#images", "Photos"],
+    ...(id && mayAnswer
+      ? ([["#product-questions", "Questions"]] as [string, string][])
+      : []),
+  ];
   return (
     <div className="space-y-6">
       <form
-        className="space-y-6"
+        className="space-y-6 [&_h2]:scroll-mt-40"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -171,17 +191,34 @@ export function ProductEditor({ id }: { id?: string }) {
             {id ? t.name || "Product" : "New product"}
           </h1>
           {mayEdit ? (
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save product"}
+            <Button type="submit" disabled={saving} loading={saving}>
+              {"Save product"}
             </Button>
           ) : (
             <Badge>Read only</Badge>
           )}
         </div>
 
+        <nav
+          aria-label="Sections of this product"
+          className="sticky top-[4.5rem] z-20 -mx-1 flex gap-1 overflow-x-auto rounded-lg border border-biscuit bg-cream/95 p-1 text-sm backdrop-blur md:top-[5.5rem]"
+        >
+          {sections.map(([href, text]) => (
+            <a
+              key={href}
+              href={href}
+              className="whitespace-nowrap rounded-md px-3 py-1.5 text-cocoa/80 hover:bg-biscuit/40 hover:text-cocoa focus-visible:outline-2 focus-visible:outline-burgundy"
+            >
+              {text}
+            </a>
+          ))}
+        </nav>
+
         {problems.length ? (
           <div
+            id="product-problems"
             role="alert"
+            tabIndex={-1}
             className="rounded-md border border-burgundy bg-burgundy/10 p-4 text-sm text-burgundy"
           >
             <ul className="list-inside list-disc space-y-1">
@@ -190,11 +227,6 @@ export function ProductEditor({ id }: { id?: string }) {
               ))}
             </ul>
           </div>
-        ) : null}
-        {saved ? (
-          <p role="status" className="rounded-md bg-sage/30 p-3 text-sm">
-            Saved.
-          </p>
         ) : null}
 
         <fieldset disabled={!mayEdit} className="space-y-6">
@@ -732,11 +764,7 @@ export function ProductEditor({ id }: { id?: string }) {
               aria-label="Add photos"
               disabled={uploading}
             />
-            {uploading ? (
-              <p role="status" className="text-sm">
-                Uploading…
-              </p>
-            ) : null}
+            {uploading ? <Spinner label="Uploading photos" /> : null}
             <ul className="grid gap-3 sm:grid-cols-2">
               {form.images.map((img, i) => (
                 <li
@@ -828,6 +856,21 @@ export function ProductEditor({ id }: { id?: string }) {
             </ul>
           </section>
         </fieldset>
+
+        {mayEdit && dirty ? (
+          <div
+            role="region"
+            aria-label="Unsaved changes"
+            className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-caramel bg-ivory p-3 shadow-lift"
+          >
+            <p role="status" className="text-sm">
+              You have unsaved changes.
+            </p>
+            <Button type="submit" disabled={saving} loading={saving}>
+              {"Save product"}
+            </Button>
+          </div>
+        ) : null}
       </form>
       {/* Its own form-free panel: questions save on their own, not with the product. */}
       {id && mayAnswer ? <ProductQuestionsPanel productId={id} /> : null}

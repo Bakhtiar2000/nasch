@@ -16,6 +16,7 @@ import type {
   CreateFaqDto,
 } from './question.dto';
 import { QuestionRepository } from './question.repository';
+import { eachId } from 'src/utils/bulk';
 
 const PAGE = 20;
 const enName = (p: {
@@ -183,5 +184,10 @@ export class QuestionService {
     });
     if (!ok) throw moved();
     return { id, status: 'HIDDEN' as const };
+  }
+
+  /** Several questions hidden, each through `hide`. */
+  bulkHide(ids: readonly string[]) {
+    return eachId(ids, (id) => this.hide(id));
   }
 }

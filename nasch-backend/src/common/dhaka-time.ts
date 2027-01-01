@@ -32,3 +32,26 @@ export const isIsoDate = (v: unknown): v is string =>
 /** The UTC instant a Dhaka calendar day starts. */
 export const dhakaDayStart = (date: string): Date =>
   new Date(`${date}T00:00:00+06:00`);
+
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/** An instant as staff read it in a message: "12 Jan 2027, 14:30" (Dhaka). */
+export const dhakaDateTimeText = (at: Date): string => {
+  const d = new Date(at.getTime() + OFFSET_MS);
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${hh}:${mm}`;
+};

@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
+import { shownByNotice } from "@/lib/store/notices";
+import { bulkNotice, stillPicked } from "@/lib/admin/bulk";
 import { useAppSelector } from "@/lib/store/hooks";
 import {
   useAddOrderNoteMutation,
@@ -25,9 +27,27 @@ import {
 import { OrderBlockPanel } from "@/components/admin/blocklist-desk";
 import { StaffReturnForm } from "@/components/admin/returns-desk";
 import { MoreFilters, QueueBar } from "@/components/admin/order-filters";
-import { cleanFilter, type OrderFilter } from "@/lib/admin/order-filters";
+import {
+  ORDER_URL_DEFAULTS,
+  asOrderSort,
+  cleanFilter,
+  filterOfUrl,
+  pageOf,
+  urlOfFilter,
+  type OrderFilter,
+  type OrderSort,
+} from "@/lib/admin/order-filters";
+import { SortHeader } from "@/components/ui/sort-header";
+import {
+  ENDING,
+  bulkStatusConfirm,
+  statusConfirm,
+} from "@/lib/admin/order-actions";
+import { confirmAction } from "@/lib/confirm";
+import { useDebouncedCallback, useUrlState } from "@/lib/use-url-state";
 import { RISK_FILTERS, points, riskBadge } from "@/lib/admin/order-risk";
 import { methodLabel } from "@/lib/payment-labels";
+import { Loading } from "@/components/ui/loading";
 
 const STATUSES = [
   "PENDING",
@@ -126,45 +146,45 @@ function ExportOrders({ status }: { status: string }) {
 }
 
 export function OrderList() {
-  const [page, setPage] = useState(1);
-  // The applied filters (D-59); the search box is a draft until submitted.
-  const [filter, setFilter] = useState<OrderFilter>({});
-  const [q, setQ] = useState("");
+  // Filters, sort and page live in the address (D-109), so a view can be
+  // refreshed, shared and linked to; the search box waits for typing to stop.
+  const [url, setUrl] = useUrlState(ORDER_URL_DEFAULTS);
+  const filter = filterOfUrl(url);
+  const page = pageOf(url.page);
+  const sort = asOrderSort(url.sort);
+  const [q, setQ] = useState(url.searchTerm);
   const apply = (f: OrderFilter) => {
     const clean = cleanFilter(f);
-    setFilter(clean);
+    setUrl({ ...urlOfFilter(clean), page: "1" });
     setQ(clean.searchTerm ?? "");
-    setPage(1);
   };
+  const search = useDebouncedCallback((term: string) =>
+    setUrl({ searchTerm: term.trim(), page: "1" }),
+  );
+  const setPage = (n: number) => setUrl({ page: String(n) });
+  const sortBy = (a: OrderSort, b: OrderSort) =>
+    setUrl({ sort: sort === a ? b : a, page: "1" });
   const { data, isLoading, isError, error } = useAdminOrdersQuery({
     page,
     filter,
+    sort,
   });
   const user = useAppSelector((s) => s.auth.user);
   const may = can(user, "orders.manage");
   const [picked, setPicked] = useState<string[]>([]);
   const [target, setTarget] = useState(BULK_TARGETS[0]);
   const [bulk, bulkState] = useBulkStatusMutation();
-  const [outcome, setOutcome] = useState<string | null>(null);
   const toggle = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const applyBulk = async () => {
-    setOutcome(null);
+    const ask = bulkStatusConfirm(target, picked.length);
+    if (ask && !(await confirmAction(ask))) return;
     try {
       const r = await bulk({ ids: picked, status: target }).unwrap();
-      const why = r.results
-        .filter((x) => !x.ok)
-        .map((x) => {
-          const n = data?.data.find((o) => o.id === x.id)?.orderNumber ?? x.id;
-          return `${n}: ${x.message ?? "not moved"}`;
-        });
-      setOutcome(
-        `${r.updated} moved to ${label(target)}` +
-          (r.failed ? `; ${r.failed} not moved (${why.join("; ")})` : ""),
-      );
-      setPicked(r.results.filter((x) => !x.ok).map((x) => x.id));
-    } catch (e) {
-      setOutcome(apiMessage(e, "Could not update the orders"));
+      bulkNotice(r);
+      setPicked(stillPicked(r));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -192,10 +212,14 @@ export function OrderList() {
         }}
       >
         <Input
+          type="search"
           aria-label="Search orders"
           placeholder="Order number, phone or name"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            search(e.target.value);
+          }}
           className="max-w-xs"
         />
         <Select
@@ -232,9 +256,6 @@ export function OrderList() {
             </option>
           ))}
         </Select>
-        <Button type="submit" variant="outline">
-          Search
-        </Button>
         {Object.keys(filter).length ? (
           <Button type="button" variant="ghost" onClick={() => apply({})}>
             Show all orders
@@ -283,12 +304,7 @@ export function OrderList() {
           </Button>
         </div>
       ) : null}
-      {outcome ? (
-        <p role="status" className="text-sm">
-          {outcome}
-        </p>
-      ) : null}
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load orders")}
@@ -296,60 +312,84 @@ export function OrderList() {
       ) : null}
       {data ? (
         <>
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-biscuit text-cocoa/70">
-              <tr>
-                {may ? (
-                  <th className="w-8">
-                    <span className="sr-only">Select</span>
-                  </th>
-                ) : null}
-                <th className="py-2">Order</th>
-                <th>Customer</th>
-                <th>Placed</th>
-                <th>Status</th>
-                <th className="text-end">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.data.map((o) => (
-                <tr key={o.id} className="border-b border-biscuit/60">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-biscuit text-cocoa/70">
+                <tr>
                   {may ? (
-                    <td>
-                      <input
-                        type="checkbox"
-                        className="size-4"
-                        aria-label={`Select ${o.orderNumber}`}
-                        checked={picked.includes(o.id)}
-                        onChange={() => toggle(o.id)}
-                      />
-                    </td>
+                    <th className="w-8">
+                      <span className="sr-only">Select</span>
+                    </th>
                   ) : null}
-                  <td className="py-2">
-                    <Link
-                      href={`/admin/orders/${o.id}`}
-                      className="font-medium text-burgundy underline"
-                    >
-                      {o.orderNumber}
-                    </Link>
-                  </td>
-                  <td>
-                    {o.customerName}
-                    <span className="block text-cocoa/70">
-                      {o.customerPhone}
-                    </span>
-                  </td>
-                  <td>{when(o.placedAt)}</td>
-                  <td className="space-x-1">
-                    <Badge>{label(o.status)}</Badge>
-                    {o.heldAt ? <Badge>On hold</Badge> : null}
-                    <RiskBadge score={o.riskScore} />
-                  </td>
-                  <td className="text-end">{formatMoney(o.total)}</td>
+                  <th className="py-2">Order</th>
+                  <th>Customer</th>
+                  <SortHeader
+                    label="Placed"
+                    dir={
+                      sort === "newest"
+                        ? "descending"
+                        : sort === "oldest"
+                          ? "ascending"
+                          : undefined
+                    }
+                    onSort={() => sortBy("newest", "oldest")}
+                  />
+                  <th>Status</th>
+                  <SortHeader
+                    label="Total"
+                    align="end"
+                    className="text-end"
+                    dir={
+                      sort === "totalHigh"
+                        ? "descending"
+                        : sort === "totalLow"
+                          ? "ascending"
+                          : undefined
+                    }
+                    onSort={() => sortBy("totalHigh", "totalLow")}
+                  />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.data.map((o) => (
+                  <tr key={o.id} className="border-b border-biscuit/60">
+                    {may ? (
+                      <td>
+                        <input
+                          type="checkbox"
+                          className="size-4"
+                          aria-label={`Select ${o.orderNumber}`}
+                          checked={picked.includes(o.id)}
+                          onChange={() => toggle(o.id)}
+                        />
+                      </td>
+                    ) : null}
+                    <td className="py-2">
+                      <Link
+                        href={`/admin/orders/${o.id}`}
+                        className="font-medium text-burgundy underline"
+                      >
+                        {o.orderNumber}
+                      </Link>
+                    </td>
+                    <td>
+                      {o.customerName}
+                      <span className="block text-cocoa/70">
+                        {o.customerPhone}
+                      </span>
+                    </td>
+                    <td>{when(o.placedAt)}</td>
+                    <td className="space-x-1">
+                      <Badge>{label(o.status)}</Badge>
+                      {o.heldAt ? <Badge>On hold</Badge> : null}
+                      <RiskBadge score={o.riskScore} />
+                    </td>
+                    <td className="text-end">{formatMoney(o.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {data.data.length === 0 ? <p>No orders match.</p> : null}
           <div className="flex items-center justify-between text-sm">
             <span>
@@ -396,7 +436,7 @@ export function OrderDetail({ id }: { id: string }) {
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   if (isError || !o)
     return (
       <p role="alert" className="text-burgundy">
@@ -406,11 +446,18 @@ export function OrderDetail({ id }: { id: string }) {
 
   const go = async (status: string) => {
     setMessage(null);
+    if (ENDING.has(status) && !note.trim()) {
+      setMessage("Write a note first: it is required to cancel or reject.");
+      return;
+    }
+    // Moves that message the customer ask first (D-109).
+    const ask = statusConfirm(status, o.orderNumber);
+    if (ask && !(await confirmAction(ask))) return;
     try {
       await change({ id, status, note: note.trim() || undefined }).unwrap();
       setNote("");
-    } catch (e) {
-      setMessage(apiMessage(e, "Could not change the status"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
   const a = o.shippingAddress;
@@ -479,57 +526,59 @@ export function OrderDetail({ id }: { id: string }) {
           ) : null}
         </div>
       </div>
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-biscuit text-cocoa/70">
-          <tr>
-            <th className="py-2">Item</th>
-            <th>SKU</th>
-            <th>Qty</th>
-            <th className="text-end">Line</th>
-          </tr>
-        </thead>
-        <tbody>
-          {o.items.map((i) => (
-            <tr key={i.id} className="border-b border-biscuit/60">
-              <td className="py-2">
-                {i.productName}
-                {i.variantName ? ` · ${i.variantName}` : ""}
-              </td>
-              <td>{i.sku}</td>
-              <td>{i.quantity}</td>
-              <td className="text-end">{formatMoney(i.lineTotal)}</td>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-biscuit text-cocoa/70">
+            <tr>
+              <th className="py-2">Item</th>
+              <th>SKU</th>
+              <th>Qty</th>
+              <th className="text-end">Line</th>
             </tr>
-          ))}
-        </tbody>
-        <tfoot className="text-sm">
-          <tr>
-            <td colSpan={3} className="pt-2 text-end">
-              Subtotal
-            </td>
-            <td className="pt-2 text-end">{formatMoney(o.subtotal)}</td>
-          </tr>
-          {Number(o.discountTotal) > 0 ? (
+          </thead>
+          <tbody>
+            {o.items.map((i) => (
+              <tr key={i.id} className="border-b border-biscuit/60">
+                <td className="py-2">
+                  {i.productName}
+                  {i.variantName ? ` · ${i.variantName}` : ""}
+                </td>
+                <td>{i.sku}</td>
+                <td>{i.quantity}</td>
+                <td className="text-end">{formatMoney(i.lineTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="text-sm">
+            <tr>
+              <td colSpan={3} className="pt-2 text-end">
+                Subtotal
+              </td>
+              <td className="pt-2 text-end">{formatMoney(o.subtotal)}</td>
+            </tr>
+            {Number(o.discountTotal) > 0 ? (
+              <tr>
+                <td colSpan={3} className="text-end">
+                  Discount
+                </td>
+                <td className="text-end">−{formatMoney(o.discountTotal)}</td>
+              </tr>
+            ) : null}
             <tr>
               <td colSpan={3} className="text-end">
-                Discount
+                Delivery
               </td>
-              <td className="text-end">−{formatMoney(o.discountTotal)}</td>
+              <td className="text-end">{formatMoney(o.deliveryFee) || "৳0"}</td>
             </tr>
-          ) : null}
-          <tr>
-            <td colSpan={3} className="text-end">
-              Delivery
-            </td>
-            <td className="text-end">{formatMoney(o.deliveryFee) || "৳0"}</td>
-          </tr>
-          <tr className="font-semibold">
-            <td colSpan={3} className="text-end">
-              Total
-            </td>
-            <td className="text-end">{formatMoney(o.total)}</td>
-          </tr>
-        </tfoot>
-      </table>
+            <tr className="font-semibold">
+              <td colSpan={3} className="text-end">
+                Total
+              </td>
+              <td className="text-end">{formatMoney(o.total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
 
       {o.riskReasons && o.riskReasons.length > 0 ? (
         <section
@@ -584,11 +633,7 @@ export function OrderDetail({ id }: { id: string }) {
               disabled={releaseState.isLoading}
               onClick={() => {
                 setMessage(null);
-                release({ id })
-                  .unwrap()
-                  .catch((err) =>
-                    setMessage(apiMessage(err, "Could not release the hold")),
-                  );
+                release({ id }).unwrap().catch(shownByNotice);
               }}
             >
               Release hold
@@ -605,9 +650,7 @@ export function OrderDetail({ id }: { id: string }) {
             hold({ id, reason: holdReason.trim() })
               .unwrap()
               .then(() => setHoldReason(""))
-              .catch((err) =>
-                setMessage(apiMessage(err, "Could not put the order on hold")),
-              );
+              .catch(shownByNotice);
           }}
         >
           <Input
@@ -643,21 +686,40 @@ export function OrderDetail({ id }: { id: string }) {
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
-          <div className="flex flex-wrap gap-2">
-            {o.nextStatuses.map((s) => (
-              <Button
-                key={s}
-                type="button"
-                size="sm"
-                variant={
-                  s === "CANCELLED" || s === "REJECTED" ? "outline" : "primary"
-                }
-                disabled={saving}
-                onClick={() => go(s)}
-              >
-                {label(s)}
-              </Button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              {o.nextStatuses
+                .filter((s) => !ENDING.has(s))
+                .map((s) => (
+                  <Button
+                    key={s}
+                    type="button"
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => void go(s)}
+                  >
+                    {label(s)}
+                  </Button>
+                ))}
+            </div>
+            {/* Ending an order sits apart from moving it forward. */}
+            <div className="flex flex-wrap gap-2">
+              {o.nextStatuses
+                .filter((s) => ENDING.has(s))
+                .map((s) => (
+                  <Button
+                    key={s}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="border-burgundy/40 text-burgundy hover:border-burgundy hover:bg-burgundy/5"
+                    disabled={saving}
+                    onClick={() => void go(s)}
+                  >
+                    {s === "CANCELLED" ? "Cancel order" : "Reject order"}
+                  </Button>
+                ))}
+            </div>
           </div>
         </section>
       ) : null}
@@ -673,9 +735,7 @@ export function OrderDetail({ id }: { id: string }) {
             void cash({ id, reference: ref })
               .unwrap()
               .then(() => setRef(""))
-              .catch((err) =>
-                setMessage(apiMessage(err, "Could not record the cash")),
-              );
+              .catch(shownByNotice);
           }}
         >
           <h2 className="font-medium">Cash received</h2>
@@ -715,9 +775,7 @@ export function OrderDetail({ id }: { id: string }) {
             void addNote({ id, note: staffNote.trim() })
               .unwrap()
               .then(() => setStaffNote(""))
-              .catch((err) =>
-                setMessage(apiMessage(err, "Could not add the note")),
-              );
+              .catch(shownByNotice);
           }}
         >
           <Textarea

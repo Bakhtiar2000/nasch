@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { OrderDetail } from "@/components/admin/order-desk";
+import { Loading } from "@/components/ui/loading";
 
 async function Detail({ params }: PageProps<"/admin/orders/[id]">) {
   const { id } = await params;
@@ -8,7 +9,7 @@ async function Detail({ params }: PageProps<"/admin/orders/[id]">) {
 
 export default function Page(props: PageProps<"/admin/orders/[id]">) {
   return (
-    <Suspense fallback={<p role="status">Loading…</p>}>
+    <Suspense fallback={<Loading />}>
       <Detail {...props} />
     </Suspense>
   );

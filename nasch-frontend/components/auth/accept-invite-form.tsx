@@ -83,8 +83,13 @@ export function AcceptInviteForm() {
           {formError}
         </p>
       ) : null}
-      <Button type="submit" className="w-full" disabled={isLoading}>
-        {isLoading ? t.common.loading : t.invite.submit}
+      <Button
+        type="submit"
+        className="w-full"
+        disabled={isLoading}
+        loading={isLoading}
+      >
+        {t.invite.submit}
       </Button>
     </form>
   );

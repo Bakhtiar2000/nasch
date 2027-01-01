@@ -13,6 +13,7 @@ import {
   useReferralQuery,
   type Referral,
 } from "@/lib/store/referral-api";
+import { Loading } from "@/components/ui/loading";
 
 const r = t.referral;
 
@@ -95,9 +96,7 @@ function Programme() {
   const { user, status } = useAppSelector((s) => s.auth);
   const q = useReferralQuery(undefined, { skip: !user });
   const [join, joining] = useJoinReferralMutation();
-  const [problem, setProblem] = useState<string | null>(null);
-  if (status === "loading" || q.isLoading)
-    return <p role="status">{t.common.loading}</p>;
+  if (status === "loading" || q.isLoading) return <Loading />;
   if (!user)
     return (
       <Button asChild>
@@ -127,21 +126,15 @@ function Programme() {
             type="button"
             disabled={joining.isLoading}
             onClick={async () => {
-              setProblem(null);
               try {
                 await join().unwrap();
-              } catch (e) {
-                setProblem(apiMessage(e, t.errors.generic));
+              } catch {
+                // The notice says why (D-110).
               }
             }}
           >
             {joining.isLoading ? r.joining : r.join}
           </Button>
-          {problem ? (
-            <p role="alert" className="text-sm text-burgundy">
-              {problem}
-            </p>
-          ) : null}
         </div>
       )}
       {d.code ? (

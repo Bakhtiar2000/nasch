@@ -17,8 +17,10 @@ import { resolveLocale } from 'src/common/translation';
 import { AuthGuard } from 'src/guard/auth.guard';
 import { Can } from 'src/guard/permission.guard';
 import sendResponse, { type ResponseMeta } from 'src/utils/sendResponse';
+import { bulkMessage } from 'src/utils/bulk';
 import {
   AdminReviewQueryDto,
+  BulkModerateReviewDto,
   CreateReviewDto,
   ModerateReviewDto,
   ReviewPageQueryDto,
@@ -93,6 +95,27 @@ export class ReviewController {
     ok(res, 'Reviews fetched successfully', rows, HttpStatus.OK, meta);
   }
 
+  /** Several at once; each goes through the one-review rules (D-109). */
+  @Revalidates('reviews', 'catalogue')
+  @Post('admin/reviews/bulk-moderate')
+  @UseGuards(AuthGuard, Can('reviews.moderate'))
+  async bulkModerate(
+    @Body() dto: BulkModerateReviewDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const r = await this.reviews.bulkModerate(dto, req.user.id);
+    ok(
+      res,
+      bulkMessage(
+        r,
+        ['review', 'reviews'],
+        dto.status === 'APPROVED' ? 'published' : 'rejected',
+      ),
+      r,
+    );
+  }
+
   @Revalidates('reviews', 'catalogue')
   @Post('admin/reviews/:id/moderate')
   @UseGuards(AuthGuard, Can('reviews.moderate'))
@@ -104,7 +127,7 @@ export class ReviewController {
   ) {
     ok(
       res,
-      'Review updated',
+      dto.status === 'APPROVED' ? 'Review published' : 'Review rejected',
       await this.reviews.moderate(id, dto, req.user.id),
     );
   }

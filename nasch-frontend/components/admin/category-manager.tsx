@@ -15,6 +15,7 @@ import {
 } from "@/lib/store/admin-api";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
+import { Loading } from "@/components/ui/loading";
 
 interface Draft {
   id?: string;
@@ -50,7 +51,7 @@ export function CategoryManager() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   if (isError)
     return (
       <p role="alert" className="text-burgundy">
@@ -79,8 +80,8 @@ export function CategoryManager() {
       }).unwrap();
       setDraft(null);
       setMessage(null);
-    } catch (e) {
-      setMessage(apiMessage(e, "Could not save the category"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -88,8 +89,8 @@ export function CategoryManager() {
     try {
       await remove(c.id).unwrap();
       setMessage(null);
-    } catch (e) {
-      setMessage(apiMessage(e, "Could not delete the category"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -182,8 +183,8 @@ export function CategoryManager() {
             Visible in the shop
           </label>
           <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
+            <Button type="submit" disabled={saving} loading={saving}>
+              {"Save"}
             </Button>
             <Button
               type="button"
@@ -199,60 +200,62 @@ export function CategoryManager() {
         </form>
       ) : null}
 
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-biscuit text-cocoa/70">
-          <tr>
-            <th className="py-2">Name</th>
-            <th>Slug</th>
-            <th>Products</th>
-            <th>Shop</th>
-            <th>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const c = byId.get(r.id)!;
-            return (
-              <tr key={c.id} className="border-b border-biscuit/60">
-                <td
-                  className="py-2"
-                  style={{ paddingInlineStart: `${r.depth * 1.25}rem` }}
-                >
-                  {categoryName(c)}
-                </td>
-                <td>{c.slug}</td>
-                <td>{c.activeProducts}</td>
-                <td>{c.isActive ? "Visible" : "Hidden"}</td>
-                <td className="space-x-2 text-end">
-                  {may ? (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setDraft(toDraft(c));
-                          setMessage(null);
-                        }}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void del(c)}
-                      >
-                        Delete
-                      </Button>
-                    </>
-                  ) : null}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-biscuit text-cocoa/70">
+            <tr>
+              <th className="py-2">Name</th>
+              <th>Slug</th>
+              <th>Products</th>
+              <th>Shop</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const c = byId.get(r.id)!;
+              return (
+                <tr key={c.id} className="border-b border-biscuit/60">
+                  <td
+                    className="py-2"
+                    style={{ paddingInlineStart: `${r.depth * 1.25}rem` }}
+                  >
+                    {categoryName(c)}
+                  </td>
+                  <td>{c.slug}</td>
+                  <td>{c.activeProducts}</td>
+                  <td>{c.isActive ? "Visible" : "Hidden"}</td>
+                  <td className="space-x-2 text-end">
+                    {may ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setDraft(toDraft(c));
+                            setMessage(null);
+                          }}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void del(c)}
+                        >
+                          Delete
+                        </Button>
+                      </>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/select";
 import { formatMoney } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
+import { shownByNotice } from "@/lib/store/notices";
 import { useAppSelector } from "@/lib/store/hooks";
 import { useInventoryQuery, type StockRow } from "@/lib/store/ops-api";
 import {
@@ -26,6 +27,7 @@ import {
   useWriteOffMutation,
   type PurchaseLine,
 } from "@/lib/store/stock-api";
+import { Loading } from "@/components/ui/loading";
 
 const Err = ({ m }: { m: string | null }) =>
   m ? (
@@ -102,10 +104,9 @@ type SupplierDraft = typeof BLANK_SUPPLIER & { id?: string };
 function Suppliers() {
   const user = useAppSelector((s) => s.auth.user);
   const may = can(user, "inventory.manage");
-  const { data } = useSuppliersQuery();
+  const { data, isLoading, isError, error } = useSuppliersQuery();
   const [save, state] = useSaveSupplierMutation();
   const [edit, setEdit] = useState<SupplierDraft | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
   const fields = ["name", "phone", "email", "address"] as const;
   return (
     <section className={card} aria-labelledby="sup">
@@ -129,7 +130,6 @@ function Suppliers() {
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            setMsg(null);
             void save({
               id: edit.id,
               body: {
@@ -143,9 +143,7 @@ function Suppliers() {
             })
               .unwrap()
               .then(() => setEdit(null))
-              .catch((err) =>
-                setMsg(apiMessage(err, "Could not save the supplier")),
-              );
+              .catch(shownByNotice);
           }}
         >
           {fields.map((k) => (
@@ -183,8 +181,13 @@ function Suppliers() {
               Cancel
             </Button>
           </div>
-          <Err m={msg} />
         </form>
+      ) : null}
+      {isLoading ? <Loading rows={2} /> : null}
+      {isError ? (
+        <p role="alert" className="text-sm text-burgundy">
+          {apiMessage(error, "Could not load suppliers")}
+        </p>
       ) : null}
       <ul className="divide-y divide-biscuit text-sm">
         {(data ?? []).map((s) => (
@@ -236,7 +239,6 @@ function ReceiveForm() {
   const [supplierId, setSupplierId] = useState("");
   const [invoiceNumber, setInvoice] = useState("");
   const [lines, setLines] = useState<Draft[]>([]);
-  const [msg, setMsg] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const patch = (key: string, p: Partial<Draft>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
@@ -246,7 +248,6 @@ function ReceiveForm() {
   );
 
   const submit = () => {
-    setMsg(null);
     setDone(null);
     void receive({
       supplierId,
@@ -266,9 +267,7 @@ function ReceiveForm() {
         setLines([]);
         setInvoice("");
       })
-      .catch((err) =>
-        setMsg(apiMessage(err, "Could not receive the delivery")),
-      );
+      .catch(shownByNotice);
   };
 
   return (
@@ -321,91 +320,95 @@ function ReceiveForm() {
         }
       />
       {lines.length ? (
-        <table className="w-full text-left text-sm">
-          <thead className="text-cocoa/70">
-            <tr>
-              <th className="py-1">Item</th>
-              <th>Qty</th>
-              <th>Unit cost ৳</th>
-              <th>Lot no.</th>
-              <th>Made</th>
-              <th>Expires</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.key} className="align-top">
-                <td className="py-1 pe-2">
-                  {l.name}
-                  <span className="block text-cocoa/70">{l.sku}</span>
-                </td>
-                <td>
-                  <Input
-                    aria-label={`Quantity of ${l.sku}`}
-                    inputMode="numeric"
-                    className="w-20"
-                    value={String(l.quantity)}
-                    onChange={(e) =>
-                      patch(l.key, { quantity: Number(e.target.value) || 0 })
-                    }
-                  />
-                </td>
-                <td>
-                  <Input
-                    aria-label={`Unit cost of ${l.sku}`}
-                    inputMode="decimal"
-                    className="w-24"
-                    value={l.unitCost}
-                    onChange={(e) => patch(l.key, { unitCost: e.target.value })}
-                  />
-                </td>
-                <td>
-                  <Input
-                    aria-label={`Lot number of ${l.sku}`}
-                    className="w-24"
-                    value={l.batchNumber ?? ""}
-                    onChange={(e) =>
-                      patch(l.key, { batchNumber: e.target.value })
-                    }
-                  />
-                </td>
-                <td>
-                  <Input
-                    type="date"
-                    aria-label={`Manufactured on, ${l.sku}`}
-                    value={l.manufacturedOn ?? ""}
-                    onChange={(e) =>
-                      patch(l.key, { manufacturedOn: e.target.value })
-                    }
-                  />
-                </td>
-                <td>
-                  <Input
-                    type="date"
-                    aria-label={`Expires on, ${l.sku}`}
-                    value={l.expiresOn ?? ""}
-                    onChange={(e) =>
-                      patch(l.key, { expiresOn: e.target.value })
-                    }
-                  />
-                </td>
-                <td>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setLines((ls) => ls.filter((x) => x.key !== l.key))
-                    }
-                  >
-                    Remove
-                  </Button>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-cocoa/70">
+              <tr>
+                <th className="py-1">Item</th>
+                <th>Qty</th>
+                <th>Unit cost ৳</th>
+                <th>Lot no.</th>
+                <th>Made</th>
+                <th>Expires</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.key} className="align-top">
+                  <td className="py-1 pe-2">
+                    {l.name}
+                    <span className="block text-cocoa/70">{l.sku}</span>
+                  </td>
+                  <td>
+                    <Input
+                      aria-label={`Quantity of ${l.sku}`}
+                      inputMode="numeric"
+                      className="w-20"
+                      value={String(l.quantity)}
+                      onChange={(e) =>
+                        patch(l.key, { quantity: Number(e.target.value) || 0 })
+                      }
+                    />
+                  </td>
+                  <td>
+                    <Input
+                      aria-label={`Unit cost of ${l.sku}`}
+                      inputMode="decimal"
+                      className="w-24"
+                      value={l.unitCost}
+                      onChange={(e) =>
+                        patch(l.key, { unitCost: e.target.value })
+                      }
+                    />
+                  </td>
+                  <td>
+                    <Input
+                      aria-label={`Lot number of ${l.sku}`}
+                      className="w-24"
+                      value={l.batchNumber ?? ""}
+                      onChange={(e) =>
+                        patch(l.key, { batchNumber: e.target.value })
+                      }
+                    />
+                  </td>
+                  <td>
+                    <Input
+                      type="date"
+                      aria-label={`Manufactured on, ${l.sku}`}
+                      value={l.manufacturedOn ?? ""}
+                      onChange={(e) =>
+                        patch(l.key, { manufacturedOn: e.target.value })
+                      }
+                    />
+                  </td>
+                  <td>
+                    <Input
+                      type="date"
+                      aria-label={`Expires on, ${l.sku}`}
+                      value={l.expiresOn ?? ""}
+                      onChange={(e) =>
+                        patch(l.key, { expiresOn: e.target.value })
+                      }
+                    />
+                  </td>
+                  <td>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setLines((ls) => ls.filter((x) => x.key !== l.key))
+                      }
+                    >
+                      Remove
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button
@@ -424,14 +427,13 @@ function ReceiveForm() {
           </span>
         ) : null}
       </div>
-      <Err m={msg} />
     </section>
   );
 }
 
 function PurchaseLines({ id }: { id: string }) {
   const { data } = usePurchaseQuery(id);
-  if (!data) return <p role="status">Loading…</p>;
+  if (!data) return <Loading />;
   return (
     <ul className="space-y-1 text-sm">
       {data.items.map((i) => (
@@ -470,57 +472,59 @@ export function PurchasesScreen() {
             {isError ? (
               <Err m={apiMessage(error, "Could not load purchases")} />
             ) : null}
-            <table className="w-full text-left text-sm">
-              <thead className="text-cocoa/70">
-                <tr>
-                  <th className="py-1">Reference</th>
-                  <th>Supplier</th>
-                  <th>Received</th>
-                  <th>Lines</th>
-                  <th className="text-end">Cost</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {(data?.data ?? []).map((p) => (
-                  <Fragment key={p.id}>
-                    <tr className="border-t border-biscuit/60">
-                      <td className="py-1">
-                        {p.reference}
-                        {p.invoiceNumber ? (
-                          <span className="text-cocoa/70">
-                            {" "}
-                            ({p.invoiceNumber})
-                          </span>
-                        ) : null}
-                      </td>
-                      <td>{p.supplier.name}</td>
-                      <td>{when(p.receivedAt)}</td>
-                      <td>{p._count.items}</td>
-                      <td className="text-end">{formatMoney(p.totalCost)}</td>
-                      <td className="text-end">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          aria-expanded={open === p.id}
-                          onClick={() => setOpen(open === p.id ? null : p.id)}
-                        >
-                          {open === p.id ? "Hide" : "Lines"}
-                        </Button>
-                      </td>
-                    </tr>
-                    {open === p.id ? (
-                      <tr>
-                        <td colSpan={6} className="pb-3">
-                          <PurchaseLines id={p.id} />
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-cocoa/70">
+                  <tr>
+                    <th className="py-1">Reference</th>
+                    <th>Supplier</th>
+                    <th>Received</th>
+                    <th>Lines</th>
+                    <th className="text-end">Cost</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.data ?? []).map((p) => (
+                    <Fragment key={p.id}>
+                      <tr className="border-t border-biscuit/60">
+                        <td className="py-1">
+                          {p.reference}
+                          {p.invoiceNumber ? (
+                            <span className="text-cocoa/70">
+                              {" "}
+                              ({p.invoiceNumber})
+                            </span>
+                          ) : null}
+                        </td>
+                        <td>{p.supplier.name}</td>
+                        <td>{when(p.receivedAt)}</td>
+                        <td>{p._count.items}</td>
+                        <td className="text-end">{formatMoney(p.totalCost)}</td>
+                        <td className="text-end">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            aria-expanded={open === p.id}
+                            onClick={() => setOpen(open === p.id ? null : p.id)}
+                          >
+                            {open === p.id ? "Hide" : "Lines"}
+                          </Button>
                         </td>
                       </tr>
-                    ) : null}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
+                      {open === p.id ? (
+                        <tr>
+                          <td colSpan={6} className="pb-3">
+                            <PurchaseLines id={p.id} />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             {data && data.data.length === 0 ? (
               <p className="text-sm text-cocoa/70">Nothing received yet.</p>
             ) : null}
@@ -574,10 +578,8 @@ export function LotsScreen() {
   );
   const [writeOff, state] = useWriteOffMutation();
   const [edit, setEdit] = useState<WriteOffDraft | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
 
   const submit = (d: WriteOffDraft) => {
-    setMsg(null);
     void writeOff({
       id: d.id,
       quantity: Number(d.quantity),
@@ -586,7 +588,7 @@ export function LotsScreen() {
     })
       .unwrap()
       .then(() => setEdit(null))
-      .catch((err) => setMsg(apiMessage(err, "Could not write off")));
+      .catch(shownByNotice);
   };
 
   return (
@@ -612,118 +614,119 @@ export function LotsScreen() {
         Orders take the soonest-expiring lot first and never an expired one.
         Write expired lots off so the stock figure stays true.
       </p>
-      <Err m={msg} />
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? <Err m={apiMessage(error, "Could not load lots")} /> : null}
       {data && data.length > 0 ? (
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-biscuit text-cocoa/70">
-            <tr>
-              <th className="py-2">Item</th>
-              <th>Lot</th>
-              <th>Expires</th>
-              <th className="text-end">Left</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((l) => (
-              <tr key={l.id} className="border-b border-biscuit/60 align-top">
-                <td className="py-2">
-                  {l.name}
-                  <span className="block text-cocoa/70">{l.sku}</span>
-                </td>
-                <td>{l.batchNumber ?? "—"}</td>
-                <td>
-                  {l.expiresOn ?? "—"}{" "}
-                  {l.expired ? (
-                    <Badge>Expired</Badge>
-                  ) : l.daysLeft !== null ? (
-                    <span className="text-cocoa/70">({l.daysLeft} d)</span>
-                  ) : null}
-                </td>
-                <td className="text-end">
-                  {l.remaining} / {l.received}
-                </td>
-                <td className="text-end">
-                  {may && edit?.id === l.id ? (
-                    <form
-                      className="flex flex-wrap justify-end gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        submit(edit);
-                      }}
-                    >
-                      <Input
-                        aria-label="Units"
-                        inputMode="numeric"
-                        className="w-16"
-                        value={edit.quantity}
-                        onChange={(e) =>
-                          setEdit({ ...edit, quantity: e.target.value })
-                        }
-                      />
-                      <Select
-                        aria-label="Why"
-                        className="w-28"
-                        value={edit.type}
-                        onChange={(e) =>
-                          setEdit({
-                            ...edit,
-                            type: e.target.value as WriteOffDraft["type"],
-                          })
-                        }
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-biscuit text-cocoa/70">
+              <tr>
+                <th className="py-2">Item</th>
+                <th>Lot</th>
+                <th>Expires</th>
+                <th className="text-end">Left</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((l) => (
+                <tr key={l.id} className="border-b border-biscuit/60 align-top">
+                  <td className="py-2">
+                    {l.name}
+                    <span className="block text-cocoa/70">{l.sku}</span>
+                  </td>
+                  <td>{l.batchNumber ?? "—"}</td>
+                  <td>
+                    {l.expiresOn ?? "—"}{" "}
+                    {l.expired ? (
+                      <Badge>Expired</Badge>
+                    ) : l.daysLeft !== null ? (
+                      <span className="text-cocoa/70">({l.daysLeft} d)</span>
+                    ) : null}
+                  </td>
+                  <td className="text-end">
+                    {l.remaining} / {l.received}
+                  </td>
+                  <td className="text-end">
+                    {may && edit?.id === l.id ? (
+                      <form
+                        className="flex flex-wrap justify-end gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          submit(edit);
+                        }}
                       >
-                        <option value="EXPIRY">Expired</option>
-                        <option value="DAMAGE">Damaged</option>
-                      </Select>
-                      <Input
-                        aria-label="Note"
-                        placeholder="What happened"
-                        className="w-40"
-                        value={edit.reason}
-                        onChange={(e) =>
-                          setEdit({ ...edit, reason: e.target.value })
-                        }
-                      />
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={state.isLoading}
-                      >
-                        Write off
-                      </Button>
+                        <Input
+                          aria-label="Units"
+                          inputMode="numeric"
+                          className="w-16"
+                          value={edit.quantity}
+                          onChange={(e) =>
+                            setEdit({ ...edit, quantity: e.target.value })
+                          }
+                        />
+                        <Select
+                          aria-label="Why"
+                          className="w-28"
+                          value={edit.type}
+                          onChange={(e) =>
+                            setEdit({
+                              ...edit,
+                              type: e.target.value as WriteOffDraft["type"],
+                            })
+                          }
+                        >
+                          <option value="EXPIRY">Expired</option>
+                          <option value="DAMAGE">Damaged</option>
+                        </Select>
+                        <Input
+                          aria-label="Note"
+                          placeholder="What happened"
+                          className="w-40"
+                          value={edit.reason}
+                          onChange={(e) =>
+                            setEdit({ ...edit, reason: e.target.value })
+                          }
+                        />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={state.isLoading}
+                        >
+                          Write off
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEdit(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </form>
+                    ) : may ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => setEdit(null)}
+                        onClick={() =>
+                          setEdit({
+                            id: l.id,
+                            quantity: String(l.remaining),
+                            type: l.expired ? "EXPIRY" : "DAMAGE",
+                            reason: "",
+                          })
+                        }
                       >
-                        Cancel
+                        Write off
                       </Button>
-                    </form>
-                  ) : may ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setEdit({
-                          id: l.id,
-                          quantity: String(l.remaining),
-                          type: l.expired ? "EXPIRY" : "DAMAGE",
-                          reason: "",
-                        })
-                      }
-                    >
-                      Write off
-                    </Button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       {data && data.length === 0 ? (
         <p className="text-cocoa/70">No lots in this range.</p>
@@ -741,27 +744,22 @@ function CountSheet({ id }: { id: string }) {
   const [record, recState] = useRecordCountsMutation();
   const [act, actState] = useStockTakeActionMutation();
   const [counts, setCounts] = useState<Record<string, string>>({});
-  const [msg, setMsg] = useState<string | null>(null);
-  if (!t) return <p role="status">Loading…</p>;
+  if (!t) return <Loading />;
   const open = t.status === "OPEN" && may;
   const typed = Object.entries(counts).filter(([, v]) => v.trim() !== "");
   const valid = typed.every(([, v]) => /^\d+$/.test(v.trim()));
 
   const save = () => {
-    setMsg(null);
     void record({
       id,
       lines: typed.map(([variantId, v]) => ({ variantId, counted: Number(v) })),
     })
       .unwrap()
       .then(() => setCounts({}))
-      .catch((err) => setMsg(apiMessage(err, "Could not save the counts")));
+      .catch(shownByNotice);
   };
   const run = (action: "commit" | "cancel") => {
-    setMsg(null);
-    void act({ id, action })
-      .unwrap()
-      .catch((err) => setMsg(apiMessage(err, `Could not ${action}`)));
+    void act({ id, action }).unwrap().catch(shownByNotice);
   };
 
   return (
@@ -777,56 +775,58 @@ function CountSheet({ id }: { id: string }) {
         it. Committing applies every counted line or none: if anything sold
         since its count, count it again.
       </p>
-      <table className="w-full text-left text-sm">
-        <thead className="text-cocoa/70">
-          <tr>
-            <th className="py-1">Item</th>
-            <th className="text-end">System</th>
-            <th className="text-end">Counted</th>
-            <th className="text-end">Difference</th>
-            {open ? <th className="text-end">New count</th> : null}
-          </tr>
-        </thead>
-        <tbody>
-          {t.lines.map((l) => (
-            <tr key={l.id} className="border-t border-biscuit/60">
-              <td className="py-1">
-                {l.name}
-                <span className="block text-cocoa/70">{l.sku}</span>
-              </td>
-              <td className="text-end">
-                {l.expected}
-                {t.status === "OPEN" &&
-                l.counted !== null &&
-                l.current !== l.expected ? (
-                  <span className="block text-burgundy">now {l.current}</span>
-                ) : null}
-              </td>
-              <td className="text-end">{l.counted ?? "—"}</td>
-              <td className="text-end">
-                {l.difference === null
-                  ? ""
-                  : l.difference > 0
-                    ? `+${l.difference}`
-                    : l.difference}
-              </td>
-              {open ? (
-                <td className="text-end">
-                  <Input
-                    aria-label={`Count of ${l.sku}`}
-                    inputMode="numeric"
-                    className="ms-auto w-20"
-                    value={counts[l.variantId] ?? ""}
-                    onChange={(e) =>
-                      setCounts({ ...counts, [l.variantId]: e.target.value })
-                    }
-                  />
-                </td>
-              ) : null}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="text-cocoa/70">
+            <tr>
+              <th className="py-1">Item</th>
+              <th className="text-end">System</th>
+              <th className="text-end">Counted</th>
+              <th className="text-end">Difference</th>
+              {open ? <th className="text-end">New count</th> : null}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {t.lines.map((l) => (
+              <tr key={l.id} className="border-t border-biscuit/60">
+                <td className="py-1">
+                  {l.name}
+                  <span className="block text-cocoa/70">{l.sku}</span>
+                </td>
+                <td className="text-end">
+                  {l.expected}
+                  {t.status === "OPEN" &&
+                  l.counted !== null &&
+                  l.current !== l.expected ? (
+                    <span className="block text-burgundy">now {l.current}</span>
+                  ) : null}
+                </td>
+                <td className="text-end">{l.counted ?? "—"}</td>
+                <td className="text-end">
+                  {l.difference === null
+                    ? ""
+                    : l.difference > 0
+                      ? `+${l.difference}`
+                      : l.difference}
+                </td>
+                {open ? (
+                  <td className="text-end">
+                    <Input
+                      aria-label={`Count of ${l.sku}`}
+                      inputMode="numeric"
+                      className="ms-auto w-20"
+                      value={counts[l.variantId] ?? ""}
+                      onChange={(e) =>
+                        setCounts({ ...counts, [l.variantId]: e.target.value })
+                      }
+                    />
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {open ? (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -859,7 +859,6 @@ function CountSheet({ id }: { id: string }) {
           </Button>
         </div>
       ) : null}
-      <Err m={msg} />
     </section>
   );
 }
@@ -867,15 +866,13 @@ function CountSheet({ id }: { id: string }) {
 export function StockTakesScreen() {
   const user = useAppSelector((s) => s.auth.user);
   const may = can(user, "inventory.adjust");
-  const { data } = useStockTakesQuery();
+  const { data, isLoading, isError, error } = useStockTakesQuery();
   const [openTake, state] = useOpenStockTakeMutation();
   const [note, setNote] = useState("");
   const [picked, setPicked] = useState<StockRow[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
 
   const start = (all: boolean) => {
-    setMsg(null);
     void openTake({
       ...(note.trim() ? { note: note.trim() } : {}),
       ...(all ? {} : { variantIds: picked.map((p) => p.variantId) }),
@@ -886,7 +883,7 @@ export function StockTakesScreen() {
         setPicked([]);
         setNote("");
       })
-      .catch((err) => setMsg(apiMessage(err, "Could not start the count")));
+      .catch(shownByNotice);
   };
 
   return (
@@ -941,8 +938,13 @@ export function StockTakesScreen() {
               Count every stocked item
             </Button>
           </div>
-          <Err m={msg} />
         </section>
+      ) : null}
+      {isLoading ? <Loading rows={3} /> : null}
+      {isError ? (
+        <p role="alert" className="text-sm text-burgundy">
+          {apiMessage(error, "Could not load stock takes")}
+        </p>
       ) : null}
       <ul className="divide-y divide-biscuit text-sm">
         {(data ?? []).map((t) => (

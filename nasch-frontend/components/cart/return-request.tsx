@@ -14,7 +14,6 @@ import {
   returnRequestSchema,
   type ReturnRequestValues,
 } from "@/lib/returns.schema";
-import { apiMessage } from "@/lib/store/base-api";
 import {
   useMyReturnsQuery,
   useRequestReturnMutation,
@@ -72,8 +71,8 @@ export function ReturnRequest({ order }: { order: OrderView }) {
         },
       }).unwrap();
       form.reset();
-    } catch (e) {
-      setProblem(apiMessage(e, t.errors.generic));
+    } catch {
+      // The notice says why (D-110).
     }
   });
 
@@ -183,13 +182,6 @@ export function ReturnRequest({ order }: { order: OrderView }) {
             {r.submit}
           </Button>
         </form>
-      ) : null}
-      {/* Outside the form: once the order shows "return requested" the form
-          goes away, and the confirmation must not go with it. */}
-      {state.isSuccess ? (
-        <p role="status" className="animate-pop-in text-sm">
-          {r.requested}
-        </p>
       ) : null}
     </section>
   );

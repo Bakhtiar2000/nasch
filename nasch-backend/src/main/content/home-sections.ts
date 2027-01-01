@@ -188,7 +188,8 @@ export const HOME_SECTION_TYPES = {
       }),
       {
         key: 'showMascot',
-        label: 'Show Chunk waving',
+        // Chunk guides the whole home page from the header (D-107).
+        label: 'Show Chunk guiding the home page',
         kind: 'toggle',
         default: true,
       },

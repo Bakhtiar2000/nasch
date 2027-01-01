@@ -1,4 +1,5 @@
-import { baseApi, unwrap } from "./base-api";
+import { baseApi, unwrap, withMessage } from "./base-api";
+import type { BulkResult } from "../admin/bulk";
 import type { MyReview, PublicReview, ReviewSummary } from "../catalogue/types";
 
 const cast = <T>() => unwrap as (r: unknown) => T;
@@ -88,6 +89,21 @@ export const reviewApi = baseApi.injectEndpoints({
       transformResponse: cast<{ id: string; status: string }>(),
       invalidatesTags: ["Reviews", "Products"],
     }),
+    /** Several at once (D-109); each goes through the one-review rules. */
+    bulkModerateReviews: b.mutation<
+      BulkResult & { message: string | null },
+      { ids: string[]; status: "APPROVED" | "REJECTED"; note?: string }
+    >({
+      // Notices (D-110): Shown as a problem when some were not changed.
+      extraOptions: { notify: "errors" },
+      query: (body) => ({
+        url: "/admin/reviews/bulk-moderate",
+        method: "POST",
+        body,
+      }),
+      transformResponse: withMessage<BulkResult>(),
+      invalidatesTags: ["Reviews", "Products"],
+    }),
   }),
 });
 
@@ -97,4 +113,5 @@ export const {
   useWriteReviewMutation,
   useAdminReviewsQuery,
   useModerateReviewMutation,
+  useBulkModerateReviewsMutation,
 } = reviewApi;

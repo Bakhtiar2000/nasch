@@ -22,7 +22,7 @@ import {
   type ReportFilter,
   type VitalRow,
 } from './report.repository';
-import { dhakaDayStart } from 'src/common/dhaka-time';
+import { dhakaDate, dhakaDayStart } from 'src/common/dhaka-time';
 import { rawKeptFrom } from 'src/main/analytics/analytics-retention';
 
 const TOP = 10;
@@ -78,6 +78,22 @@ export class ReportService {
         delivered: n(D.get(d)?.orders),
       };
     });
+  }
+
+  /**
+   * Today in Dhaka by the same definitions as the report (the console home,
+   * D-109): orders placed, and money received net of refunds.
+   */
+  async today(now = new Date()) {
+    const day = dhakaDate(now);
+    const r = reportRange({ from: day, to: day }, now);
+    if ('problem' in r) throw new BadRequestException(r.problem);
+    const [d] = await this.series(r, {});
+    return {
+      day,
+      ordersPlaced: d.ordersPlaced,
+      moneyReceived: fixed(d.moneyReceived),
+    };
   }
 
   async overview(q: ReportQueryDto) {

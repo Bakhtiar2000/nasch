@@ -57,7 +57,11 @@ export class InventoryController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    ok(res, 'Written off', await this.inventory.writeOff(id, dto, req.user.id));
+    ok(
+      res,
+      'Lot written off',
+      await this.inventory.writeOff(id, dto, req.user.id),
+    );
   }
 
   @Get(':variantId/movements')

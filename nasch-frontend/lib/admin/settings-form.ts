@@ -1,18 +1,30 @@
 import { openingHoursProblem } from "../opening-hours";
 import type { AdminSetting, SettingValue } from "../store/settings-api";
 
-/** Section titles for the key prefixes; anything else goes under "Other". */
+/**
+ * Section titles for the key prefixes, in the order the console shows them
+ * (most-used first); anything else goes under "Other", last.
+ */
 export const SECTIONS: Record<string, string> = {
   store: "Store",
+  social: "Social & WhatsApp",
   order: "Orders",
   checkout: "Checkout",
   delivery: "Delivery",
   returns: "Returns",
   cartReminder: "Basket reminders",
   segments: "Customer segments",
+  referral: "Referrals",
   auth: "Sign-in and security",
   feature: "Features",
-  social: "Social media",
+};
+const ORDER = [...Object.keys(SECTIONS), "other"];
+
+/** Settings shown under another section than their key prefix says. */
+const SECTION_OF: Record<string, string> = {
+  // Staff look for the chat button beside the social profiles (D-77).
+  "store.whatsappNumber": "social",
+  "store.whatsappMessage": "social",
 };
 
 const isHttps = (v: string) => {
@@ -24,14 +36,24 @@ const isHttps = (v: string) => {
   }
 };
 
+/**
+ * Settings by section, sections in `SECTIONS` order and settings in the order
+ * the server lists them. `key` is stable and URL-safe (the console's `?tab=`).
+ */
 export function groupSettings(settings: AdminSetting[]) {
   const groups = new Map<string, AdminSetting[]>();
   for (const s of settings) {
-    const prefix = s.key.split(".")[0];
-    const title = SECTIONS[prefix] ?? "Other";
-    groups.set(title, [...(groups.get(title) ?? []), s]);
+    const section = SECTION_OF[s.key] ?? s.key.split(".")[0];
+    const key = Object.hasOwn(SECTIONS, section) ? section : "other";
+    groups.set(key, [...(groups.get(key) ?? []), s]);
   }
-  return [...groups.entries()].map(([title, items]) => ({ title, items }));
+  return [...groups.entries()]
+    .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b))
+    .map(([key, items]) => ({
+      key,
+      title: SECTIONS[key] ?? "Other",
+      items,
+    }));
 }
 
 /**
@@ -74,4 +96,56 @@ export function parseSetting(
   if (s.min !== undefined && n < s.min) return { problem: `At least ${s.min}` };
   if (s.max !== undefined && n > s.max) return { problem: `At most ${s.max}` };
   return { value: n };
+}
+
+/** What the form holds for a setting: a switch's state, or the text typed. */
+export type SettingDraft = string | boolean;
+
+export const draftOf = (s: AdminSetting): SettingDraft =>
+  s.type === "boolean" ? s.value === true : String(s.value ?? "");
+
+/** Whether the draft differs from what is saved now. */
+export const isChanged = (s: AdminSetting, draft: SettingDraft | undefined) =>
+  draft !== undefined && draft !== draftOf(s);
+
+/** The default, as staff read it ("On", "30 minutes", "(empty)"). */
+export function defaultText(s: AdminSetting): string {
+  if (s.type === "boolean") return s.defaultValue === true ? "On" : "Off";
+  const v = String(s.defaultValue ?? "");
+  if (!v) return "(empty)";
+  return s.unit ? `${v} ${s.unit}` : v;
+}
+
+/**
+ * One save for every changed setting (D-109), or the problems that stop it.
+ * A value typed back to its default is sent as `null`, which removes the
+ * saved row, so the setting follows the default again.
+ */
+export function buildSave(
+  settings: AdminSetting[],
+  drafts: Record<string, SettingDraft>,
+):
+  | { values: Record<string, SettingValue | null> }
+  | { problems: Record<string, string> } {
+  const values: Record<string, SettingValue | null> = {};
+  const problems: Record<string, string> = {};
+  for (const s of settings) {
+    const d = drafts[s.key];
+    if (!isChanged(s, d) || d === undefined) continue;
+    const parsed = parseSetting(s, d);
+    if ("problem" in parsed) problems[s.key] = parsed.problem;
+    else
+      values[s.key] =
+        parsed.value === s.defaultValue && s.source === "saved"
+          ? null
+          : parsed.value;
+  }
+  return Object.keys(problems).length ? { problems } : { values };
+}
+
+/** A setting matches a search by its label, description or key. */
+export function matchesSearch(s: AdminSetting, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = `${s.label} ${s.description} ${s.key}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
 }

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { QuoteOrder } from "@/components/admin/quote-order";
+import { Loading } from "@/components/ui/loading";
 
 async function Form({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -8,7 +9,7 @@ async function Form({ params }: { params: Promise<{ id: string }> }) {
 
 export default function Page(props: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<p role="status">Loading…</p>}>
+    <Suspense fallback={<Loading />}>
       <Form {...props} />
     </Suspense>
   );

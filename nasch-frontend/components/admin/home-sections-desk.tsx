@@ -35,6 +35,9 @@ import {
   useSaveHomeSectionsMutation,
   type HomeSection,
 } from "@/lib/store/content-api";
+import { Loading } from "@/components/ui/loading";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
+import { confirmAction } from "@/lib/confirm";
 
 type Msg = { ok: boolean; text: string } | null;
 type Editing = { def: SectionTypeDef; section: HomeSection | null };
@@ -52,7 +55,7 @@ export function HomeSectionsDesk() {
   const [picking, setPicking] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
 
-  if (q.isLoading || types.isLoading) return <p>Loading…</p>;
+  if (q.isLoading || types.isLoading) return <Loading />;
   if (q.isError || types.isError || !q.data || !types.data)
     return (
       <p role="alert" className="text-burgundy">
@@ -67,9 +70,9 @@ export function HomeSectionsDesk() {
         key={editing.section?.id ?? editing.def.type}
         def={editing.def}
         section={editing.section}
-        onDone={(text) => {
+        onDone={() => {
           setEditing(null);
-          setMsg(text ? { ok: true, text } : null);
+          setMsg(null);
         }}
       />
     );
@@ -280,17 +283,19 @@ function SectionList({
                   title={wait}
                   disabled={changed || removing.isLoading}
                   onClick={async () => {
-                    if (!window.confirm(`Delete the section "${name}"?`))
-                      return;
+                    const ok = await confirmAction({
+                      title: `Delete the section "${name}"?`,
+                      body: "It comes off the home page at once, with its settings. To hide it for a while instead, switch it off.",
+                      confirmLabel: "Delete section",
+                      tone: "danger",
+                    });
+                    if (!ok) return;
                     setMsg(null);
                     try {
                       await remove(s.id).unwrap();
-                      setMsg({ ok: true, text: `${name} deleted` });
-                    } catch (e) {
-                      setMsg({
-                        ok: false,
-                        text: apiMessage(e, "Could not delete"),
-                      });
+                      setMsg(null);
+                    } catch {
+                      // The notice says why (D-110).
                     }
                   }}
                 >
@@ -310,9 +315,9 @@ function SectionList({
               await save(
                 list.map((s) => ({ id: s.id, isActive: s.isActive })),
               ).unwrap();
-              setMsg({ ok: true, text: "Saved" });
-            } catch (e) {
-              setMsg({ ok: false, text: apiMessage(e, "Could not save") });
+              setMsg(null);
+            } catch {
+              // The notice says why (D-110).
             }
           }}
         >
@@ -347,12 +352,15 @@ function SectionEditor({
 }: {
   def: SectionTypeDef;
   section: HomeSection | null;
-  onDone: (msg: string | null) => void;
+  onDone: () => void;
 }) {
   const [values, setValues] = useState<Values>(() =>
     formValues(def.fields, section?.settings),
   );
   const [active, setActive] = useState(section?.isActive ?? true);
+  // What the editor opened with: leaving with anything else asks first (D-109).
+  const [initial] = useState(() => ({ values, active }));
+  useLeaveGuard(values !== initial.values || active !== initial.active);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [save, s] = useSaveHomeSectionMutation();
@@ -385,9 +393,9 @@ function SectionEditor({
             settings: toSettings(def.fields, values),
             isActive: active,
           }).unwrap();
-          onDone(`${def.label} saved`);
-        } catch (err) {
-          setProblem(apiMessage(err, "Could not save"));
+          onDone();
+        } catch {
+          // The notice says why (D-110).
         }
       }}
     >
@@ -419,10 +427,10 @@ function SectionEditor({
         </p>
       ) : null}
       <div className="flex gap-3">
-        <Button type="submit" disabled={s.isLoading}>
-          {s.isLoading ? "Saving…" : "Save section"}
+        <Button type="submit" disabled={s.isLoading} loading={s.isLoading}>
+          {"Save section"}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => onDone(null)}>
+        <Button type="button" variant="ghost" onClick={() => onDone()}>
           Cancel
         </Button>
       </div>

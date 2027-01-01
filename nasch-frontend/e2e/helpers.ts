@@ -49,7 +49,10 @@ export async function addToBasket(
   if (opts.quantity)
     await main.getByLabel("Quantity").selectOption(String(opts.quantity));
   await main.getByRole("button", { name: "Add to basket" }).click();
-  await expect(main.getByText("Added to your basket")).toBeVisible();
+  // The API's notice says it went in (D-110).
+  await expect(
+    page.getByRole("status").filter({ hasText: "Added to your basket" }),
+  ).toBeVisible();
 }
 
 /**
@@ -83,12 +86,28 @@ export async function placeOrder(
 export async function openAdminOrder(page: Page, number: string) {
   await page.goto("/admin/orders");
   const main = page.getByRole("main");
+  // The search runs as you type (D-109).
   await main.getByLabel("Search orders").fill(number);
-  await main.getByRole("button", { name: "Search" }).click();
   await main.getByRole("link", { name: number }).click();
   await expect(
     page.getByRole("main").getByRole("heading", { level: 1, name: number }),
   ).toBeVisible();
+}
+
+/** Steps the customer is told about: the console asks first (D-109). */
+const TELLS_CUSTOMER = new Set([
+  "Confirmed",
+  "Shipped",
+  "Out for delivery",
+  "Delivered",
+]);
+
+/** Answers yes to the console's "the customer gets a message" question. */
+export async function confirmMove(page: Page) {
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Mark as / })
+    .click();
 }
 
 /** Moves the open console order through `steps` (button labels), in order. */
@@ -101,6 +120,7 @@ export async function moveOrder(page: Page, steps: string[]) {
     .getByRole("region", { name: "Timeline" });
   for (const step of steps) {
     await panel.getByRole("button", { name: step, exact: true }).click();
+    if (TELLS_CUSTOMER.has(step)) await confirmMove(page);
     await expect(
       timeline.getByText(step, { exact: false }).last(),
     ).toBeVisible();

@@ -6,14 +6,17 @@ import { formatMoney } from "@/lib/format";
 import { useAppSelector } from "@/lib/store/hooks";
 import { useMyOrdersQuery } from "@/lib/store/shop-api";
 import { t } from "@/lib/messages";
+import { Loading } from "@/components/ui/loading";
+import { apiMessage } from "@/lib/store/base-api";
 
 export function MyOrders() {
   const { user, status } = useAppSelector((s) => s.auth);
-  const { data, isLoading } = useMyOrdersQuery(undefined, { skip: !user });
+  const { data, isLoading, isError, error } = useMyOrdersQuery(undefined, {
+    skip: !user,
+  });
   const statuses = t.order.statuses as Record<string, string>;
 
-  if (status === "loading" || isLoading)
-    return <p role="status">{t.common.loading}</p>;
+  if (status === "loading" || isLoading) return <Loading />;
   if (!user)
     return (
       <Button asChild>
@@ -21,6 +24,13 @@ export function MyOrders() {
           {t.nav.signIn}
         </Link>
       </Button>
+    );
+  // A failed load is said as such, never as "no orders" (D-110).
+  if (isError)
+    return (
+      <p role="alert" className="text-burgundy">
+        {apiMessage(error, t.errors.generic)}
+      </p>
     );
   if (!data?.length) return <p>{t.order.noOrders}</p>;
   return (

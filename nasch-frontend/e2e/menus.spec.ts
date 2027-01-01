@@ -41,7 +41,9 @@ test("staff add header and footer links; shoppers see them", async ({
   // Chat first.
   await header.getByRole("button", { name: "Move Header link 2 up" }).click();
   await header.getByRole("button", { name: "Save header menu" }).click();
-  await expect(header.getByRole("status")).toHaveText("Header menu saved");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Header menu saved" }),
+  ).toBeVisible();
   // The API stored the path without the language prefix the editor typed.
   await expect(header.getByLabel("Header link 2: address")).toHaveValue(
     "/shop?sort=newest",
@@ -49,7 +51,9 @@ test("staff add header and footer links; shoppers see them", async ({
 
   await fill(footer, "Footer", 1, "Track an order", "/track");
   await footer.getByRole("button", { name: "Save footer menu" }).click();
-  await expect(footer.getByRole("status")).toHaveText("Footer menu saved");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Footer menu saved" }),
+  ).toBeVisible();
 
   try {
     const shopper = await (await browser.newContext()).newPage();

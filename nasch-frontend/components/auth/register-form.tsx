@@ -144,8 +144,13 @@ export function RegisterForm() {
           {formError}
         </p>
       ) : null}
-      <Button type="submit" className="w-full" disabled={isLoading}>
-        {isLoading ? t.common.loading : t.register.submit}
+      <Button
+        type="submit"
+        className="w-full"
+        disabled={isLoading}
+        loading={isLoading}
+      >
+        {t.register.submit}
       </Button>
       <p className="text-sm">
         {t.register.haveAccount}{" "}

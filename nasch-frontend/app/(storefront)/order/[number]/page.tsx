@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { OrderPanel } from "@/components/cart/order-panel";
 import { WithStore } from "@/components/store-provider";
+import { Loading } from "@/components/ui/loading";
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -24,7 +25,7 @@ async function Content({ params, searchParams }: PageProps<"/order/[number]">) {
 export default function Page(props: PageProps<"/order/[number]">) {
   return (
     <main>
-      <Suspense fallback={<p role="status">…</p>}>
+      <Suspense fallback={<Loading />}>
         <Content {...props} />
       </Suspense>
     </main>

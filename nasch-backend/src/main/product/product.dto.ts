@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -24,6 +25,7 @@ import {
 } from 'src/generated/prisma';
 import { SLUG_PATTERN } from 'src/main/category/category.dto';
 import { MAX_IMAGES, MAX_VARIANTS } from './product-rules';
+import { BULK_MAX } from 'src/utils/bulk';
 
 const MONEY = /^\d{1,9}(\.\d{1,2})?$/;
 const trim = () =>
@@ -147,6 +149,15 @@ export class SaveProductDto {
   attributes: ProductValueDto[];
 }
 
+/** How the console's product list can be sorted; newest first by default. */
+export const ADMIN_PRODUCT_SORTS = [
+  'newest',
+  'oldest',
+  'updated',
+  'name',
+] as const;
+export type AdminProductSort = (typeof ADMIN_PRODUCT_SORTS)[number];
+
 export class AdminProductQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) pageNumber?: number = 1;
   @IsOptional()
@@ -158,7 +169,7 @@ export class AdminProductQueryDto {
   @IsOptional() @IsString() @MaxLength(80) searchTerm?: string;
   @IsOptional() @IsEnum(ProductStatus) status?: ProductStatus;
   @IsOptional() @IsUUID() categoryId?: string;
-  @IsOptional() @IsString() sortBy?: 'newest' | 'name' | 'price';
+  @IsOptional() @IsIn(ADMIN_PRODUCT_SORTS) sortBy?: AdminProductSort;
 }
 
 export class PublicProductQueryDto {
@@ -191,4 +202,14 @@ export class PublicProductQueryDto {
 export class RecentProductsQueryDto {
   @IsString() @MaxLength(1600) slugs: string;
   @IsOptional() @IsString() lang?: string;
+}
+
+/** Publish, unpublish or archive several products at once. */
+export class BulkProductStatusDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(BULK_MAX)
+  @IsUUID('all', { each: true })
+  ids: string[];
+  @IsEnum(ProductStatus) status: ProductStatus;
 }

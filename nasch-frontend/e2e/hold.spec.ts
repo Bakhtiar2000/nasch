@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   addToBasket,
+  confirmMove,
   newPhone,
   openAdminOrder,
   OWNER,
@@ -30,6 +31,7 @@ test("staff hold an order: it can be confirmed but not made up until released; t
   await expect(held.getByText("Call to check the address")).toBeVisible();
   const move = main.getByRole("region", { name: "Move this order" });
   await move.getByRole("button", { name: "Confirmed", exact: true }).click();
+  await confirmMove(console_);
   await expect(
     main.getByText("Confirmed", { exact: true }).first(),
   ).toBeVisible();

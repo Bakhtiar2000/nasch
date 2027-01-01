@@ -19,6 +19,7 @@ import {
 import { discountLabel } from "@/lib/format";
 import { useAdminCollectionsQuery } from "@/lib/store/admin-api";
 import { apiMessage } from "@/lib/store/base-api";
+import { shownByNotice } from "@/lib/store/notices";
 import {
   useCampaignsQuery,
   useCreateCampaignMutation,
@@ -27,6 +28,8 @@ import {
   type Campaign,
   type CampaignState,
 } from "@/lib/store/campaign-api";
+import { Loading } from "@/components/ui/loading";
+import { confirmAction } from "@/lib/confirm";
 
 const STATE: Record<CampaignState, string> = {
   RUNNING: "Running",
@@ -71,7 +74,7 @@ export function CampaignsDesk() {
       {editing === "new" ? (
         <CampaignForm onDone={() => setEditing(null)} />
       ) : null}
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load campaigns")}
@@ -81,33 +84,35 @@ export function CampaignsDesk() {
         <p className="text-cocoa/70">No campaigns yet.</p>
       ) : null}
       {data && data.length > 0 ? (
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-biscuit text-cocoa/70">
-            <tr>
-              <th className="py-2">Campaign</th>
-              <th>Discount</th>
-              <th>Runs</th>
-              <th>State</th>
-              <th className="text-end">Sold</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((c) => (
-              <Row
-                key={c.id}
-                campaign={c}
-                editing={editing !== "new" && editing?.id === c.id}
-                edit={() =>
-                  setEditing(
-                    editing !== "new" && editing?.id === c.id ? null : c,
-                  )
-                }
-                done={() => setEditing(null)}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-biscuit text-cocoa/70">
+              <tr>
+                <th className="py-2">Campaign</th>
+                <th>Discount</th>
+                <th>Runs</th>
+                <th>State</th>
+                <th className="text-end">Sold</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((c) => (
+                <Row
+                  key={c.id}
+                  campaign={c}
+                  editing={editing !== "new" && editing?.id === c.id}
+                  edit={() =>
+                    setEditing(
+                      editing !== "new" && editing?.id === c.id ? null : c,
+                    )
+                  }
+                  done={() => setEditing(null)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </div>
   );
@@ -126,11 +131,9 @@ function Row({
 }) {
   const [update, updating] = useUpdateCampaignMutation();
   const [remove, removing] = useDeleteCampaignMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   const ended = c.state === "ENDED";
-  const act = (p: Promise<unknown>, fallback: string) => {
-    setProblem(null);
-    p.catch((e) => setProblem(apiMessage(e, fallback)));
+  const act = (p: Promise<unknown>) => {
+    p.catch(shownByNotice);
   };
 
   return (
@@ -181,7 +184,6 @@ function Row({
                     id: c.id,
                     body: { isActive: !c.isActive },
                   }).unwrap(),
-                  "Could not switch it",
                 )
               }
             >
@@ -205,18 +207,18 @@ function Row({
               size="sm"
               variant="outline"
               disabled={removing.isLoading}
-              onClick={() => {
-                if (window.confirm(`Delete "${c.name}"?`))
-                  act(remove(c.id).unwrap(), "Could not delete it");
+              onClick={async () => {
+                const ok = await confirmAction({
+                  title: `Delete the campaign "${c.name}"?`,
+                  body: "Its prices stop applying at once. Orders already placed keep the price they were charged.",
+                  confirmLabel: "Delete campaign",
+                  tone: "danger",
+                });
+                if (ok) act(remove(c.id).unwrap());
               }}
             >
               Delete
             </Button>
-          ) : null}
-          {problem ? (
-            <p role="alert" className="text-burgundy">
-              {problem}
-            </p>
           ) : null}
         </td>
       </tr>
@@ -241,7 +243,6 @@ function CampaignForm({
   const collections = useAdminCollectionsQuery();
   const [create, creating] = useCreateCampaignMutation();
   const [update, updating] = useUpdateCampaignMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   const form = useForm<
     CampaignValues,
     unknown,
@@ -272,14 +273,13 @@ function CampaignForm({
     form.formState.errors[k]?.message as string | undefined;
   const type = useWatch({ control: form.control, name: "discountType" });
   const submit = form.handleSubmit(async (v) => {
-    setProblem(null);
     try {
       const body = toCampaignBody(v);
       if (campaign) await update({ id: campaign.id, body }).unwrap();
       else await create(body).unwrap();
       onDone();
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not save the campaign"));
+    } catch {
+      // The notice says why (D-110).
     }
   });
   const id = campaign?.id ?? "new";
@@ -357,11 +357,6 @@ function CampaignForm({
       {type === "FIXED" ? (
         <p className="text-sm text-cocoa/70 md:col-span-3">
           A fixed amount is skipped for any item it would make free.
-        </p>
-      ) : null}
-      {problem ? (
-        <p role="alert" className="text-burgundy md:col-span-3">
-          {problem}
         </p>
       ) : null}
       <div className="flex gap-3 md:col-span-3">

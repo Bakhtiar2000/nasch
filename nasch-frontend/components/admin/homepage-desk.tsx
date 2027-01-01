@@ -30,6 +30,9 @@ import {
   type Banner,
   type BannerState,
 } from "@/lib/store/content-api";
+import { Loading } from "@/components/ui/loading";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
+import { confirmAction } from "@/lib/confirm";
 
 const BANNER_STATE: Record<BannerState, string> = {
   LIVE: "Showing",
@@ -53,7 +56,6 @@ function Banners() {
   const q = useBannersQuery();
   const [editing, setEditing] = useState<Banner | "new" | null>(null);
   const [remove] = useDeleteBannerMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   return (
     <section aria-labelledby="banners" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -73,13 +75,8 @@ function Banners() {
           onDone={() => setEditing(null)}
         />
       ) : null}
-      {problem ? (
-        <p role="alert" className="text-burgundy">
-          {problem}
-        </p>
-      ) : null}
       {q.isLoading ? (
-        <p>Loading…</p>
+        <Loading />
       ) : q.isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(q.error, "Could not load banners")}
@@ -90,66 +87,73 @@ function Banners() {
           welcome.
         </p>
       ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-biscuit text-left">
-              <th className="py-2 font-medium">Banner</th>
-              <th className="py-2 font-medium">Where</th>
-              <th className="py-2 font-medium">When</th>
-              <th className="py-2 font-medium">State</th>
-              <th className="py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {q.data.map((b) => (
-              <tr key={b.id} className="border-b border-biscuit/60">
-                <td className="py-2">
-                  <span className="font-medium">{b.titleEn}</span>
-                </td>
-                <td className="py-2">
-                  {b.placement === "PAGE"
-                    ? `Top of ${PAGE_BANNER_LABEL[b.pageKey as PageBannerKey] ?? b.pageKey}`
-                    : b.placement === "HERO"
-                      ? "Hero"
-                      : "Offer"}{" "}
-                  · #{b.sortOrder}
-                </td>
-                <td className="py-2 text-cocoa/80">
-                  {b.startsAt ? formatDhakaDateTime(b.startsAt) : "Now"}
-                  {" → "}
-                  {b.endsAt ? formatDhakaDateTime(b.endsAt) : "no end"}
-                </td>
-                <td className="py-2">
-                  <Badge>{BANNER_STATE[b.state]}</Badge>
-                </td>
-                <td className="py-2 text-right">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setEditing(b)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      if (!confirm(`Delete the banner "${b.titleEn}"?`)) return;
-                      setProblem(null);
-                      try {
-                        await remove(b.id).unwrap();
-                      } catch (e) {
-                        setProblem(apiMessage(e, "Could not delete"));
-                      }
-                    }}
-                  >
-                    Delete
-                  </Button>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-biscuit text-left">
+                <th className="py-2 font-medium">Banner</th>
+                <th className="py-2 font-medium">Where</th>
+                <th className="py-2 font-medium">When</th>
+                <th className="py-2 font-medium">State</th>
+                <th className="py-2" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {q.data.map((b) => (
+                <tr key={b.id} className="border-b border-biscuit/60">
+                  <td className="py-2">
+                    <span className="font-medium">{b.titleEn}</span>
+                  </td>
+                  <td className="py-2">
+                    {b.placement === "PAGE"
+                      ? `Top of ${PAGE_BANNER_LABEL[b.pageKey as PageBannerKey] ?? b.pageKey}`
+                      : b.placement === "HERO"
+                        ? "Hero"
+                        : "Offer"}{" "}
+                    · #{b.sortOrder}
+                  </td>
+                  <td className="py-2 text-cocoa/80">
+                    {b.startsAt ? formatDhakaDateTime(b.startsAt) : "Now"}
+                    {" → "}
+                    {b.endsAt ? formatDhakaDateTime(b.endsAt) : "no end"}
+                  </td>
+                  <td className="py-2">
+                    <Badge>{BANNER_STATE[b.state]}</Badge>
+                  </td>
+                  <td className="py-2 text-right">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setEditing(b)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: `Delete the banner "${b.titleEn}"?`,
+                          body: "It comes off the home page at once.",
+                          confirmLabel: "Delete banner",
+                          tone: "danger",
+                        });
+                        if (!ok) return;
+                        try {
+                          await remove(b.id).unwrap();
+                        } catch {
+                          // The notice says why (D-110).
+                        }
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
@@ -179,8 +183,8 @@ function BannerForm({
     },
   });
   const [image, setImage] = useState(banner?.imageUrl ?? "");
+  useLeaveGuard(form.formState.isDirty || image !== (banner?.imageUrl ?? ""));
   const [save, saving] = useSaveBannerMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   const e = form.formState.errors;
   const placement = useWatch({ control: form.control, name: "placement" });
   const text = (name: "titleEn" | "textEn" | "ctaEn", label: string) => (
@@ -194,15 +198,14 @@ function BannerForm({
       noValidate
       className="space-y-4 rounded-lg border border-biscuit bg-ivory p-4"
       onSubmit={form.handleSubmit(async (v) => {
-        setProblem(null);
         try {
           await save({
             id: banner?.id,
             body: toBannerBody(bannerSchema.parse({ ...v, imageUrl: image })),
           }).unwrap();
           onDone();
-        } catch (err) {
-          setProblem(apiMessage(err, "Could not save the banner"));
+        } catch {
+          // The notice says why (D-110).
         }
       })}
     >
@@ -300,14 +303,13 @@ function BannerForm({
         />
         On (shown while inside its dates)
       </label>
-      {problem ? (
-        <p role="alert" className="text-burgundy">
-          {problem}
-        </p>
-      ) : null}
       <div className="flex gap-2">
-        <Button type="submit" disabled={saving.isLoading}>
-          {saving.isLoading ? "Saving…" : "Save banner"}
+        <Button
+          type="submit"
+          disabled={saving.isLoading}
+          loading={saving.isLoading}
+        >
+          {"Save banner"}
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

@@ -30,6 +30,9 @@ import {
 import { useAppSelector } from "@/lib/store/hooks";
 import { t } from "@/lib/messages";
 import { LeadQuotes } from "@/components/admin/lead-quotes";
+import { Loading } from "@/components/ui/loading";
+import { pageOf } from "@/lib/admin/order-filters";
+import { useUrlState } from "@/lib/use-url-state";
 
 const STATUSES = ["NEW", "CONTACTED", "QUALIFIED", "CONVERTED", "LOST"];
 const SOURCES = ["PHONE", "WALK_IN", "SOCIAL", "REFERRAL", "OTHER"];
@@ -46,13 +49,21 @@ const when = (iso: string) =>
   });
 const local = (e164: string) => (e164.startsWith("+88") ? e164.slice(3) : e164);
 
+const URL_DEFAULTS = { status: "open", mine: "", overdue: "", page: "1" };
+
 export function LeadsDesk() {
-  const [status, setStatus] = useState("open");
-  const [mine, setMine] = useState(false);
-  const [overdue, setOverdue] = useState(false);
+  // Filters and page in the address (D-109): the console home links here.
+  const [url, setUrl] = useUrlState(URL_DEFAULTS);
+  const status = url.status;
+  const mine = url.mine === "true";
+  const overdue = url.overdue === "true";
+  const page = pageOf(url.page);
+  const setStatus = (v: string) => setUrl({ status: v });
+  const setMine = (v: boolean) => setUrl({ mine: v ? "true" : "" });
+  const setOverdue = (v: boolean) => setUrl({ overdue: v ? "true" : "" });
+  const setPage = (n: number) => setUrl({ page: String(n) });
   const [search, setSearch] = useState("");
   const q = useDeferredValue(search.trim());
-  const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const summary = useLeadSummaryQuery();
@@ -139,7 +150,7 @@ export function LeadsDesk() {
           Overdue follow-up
         </label>
       </div>
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load leads")}
@@ -149,29 +160,31 @@ export function LeadsDesk() {
         <p className="text-cocoa/70">No leads here.</p>
       ) : null}
       {data && data.data.length > 0 ? (
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-biscuit text-cocoa/70">
-            <tr>
-              <th className="py-2">Lead</th>
-              <th>Received</th>
-              <th>Who</th>
-              <th>About</th>
-              <th>Status</th>
-              <th>Owner</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.data.map((l) => (
-              <Row
-                key={l.id}
-                lead={l}
-                open={open === l.id}
-                toggle={() => setOpen(open === l.id ? null : l.id)}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-biscuit text-cocoa/70">
+              <tr>
+                <th className="py-2">Lead</th>
+                <th>Received</th>
+                <th>Who</th>
+                <th>About</th>
+                <th>Status</th>
+                <th>Owner</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.data.map((l) => (
+                <Row
+                  key={l.id}
+                  lead={l}
+                  open={open === l.id}
+                  toggle={() => setOpen(open === l.id ? null : l.id)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       {data && data.meta.totalPages > 1 ? (
         <nav aria-label="Pages" className="flex items-center gap-3 text-sm">
@@ -257,7 +270,7 @@ function Row({
 
 function LeadPanel({ id }: { id: string }) {
   const { data, isLoading, isError, error } = useLeadQuery(id);
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   if (isError || !data)
     return (
       <p role="alert" className="text-burgundy">
@@ -271,7 +284,6 @@ function LeadDetailView({ lead }: { lead: LeadDetail }) {
   const me = useAppSelector((s) => s.auth.user);
   const assignees = useLeadAssigneesQuery();
   const [act, state] = useLeadActionMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   const [to, setTo] = useState("");
   const [why, setWhy] = useState("");
   const [noteType, setNoteType] = useState<"CALL" | "NOTE">("CALL");
@@ -284,12 +296,11 @@ function LeadDetailView({ lead }: { lead: LeadDetail }) {
     body: Record<string, unknown>,
     after?: () => void,
   ) => {
-    setProblem(null);
     try {
       await act({ id: lead.id, action, body }).unwrap();
       after?.();
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not save"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -531,12 +542,6 @@ function LeadDetailView({ lead }: { lead: LeadDetail }) {
         ) : null}
 
         <LeadQuotes leadId={lead.id} open={lead.canConvert} />
-
-        {problem ? (
-          <p role="alert" className="text-burgundy">
-            {problem}
-          </p>
-        ) : null}
       </div>
     </div>
   );
@@ -546,7 +551,6 @@ function LeadDetailView({ lead }: { lead: LeadDetail }) {
 function NewLead({ onDone }: { onDone: () => void }) {
   const [create, state] = useCreateLeadMutation();
   const [source, setSource] = useState("PHONE");
-  const [problem, setProblem] = useState<string | null>(null);
   const keys = { ...t.errors, ...t.inquiry.errors } as Record<string, string>;
   const form = useForm<InquiryValues>({
     resolver: zodResolver(inquirySchema),
@@ -568,7 +572,6 @@ function NewLead({ onDone }: { onDone: () => void }) {
     return m ? (keys[m] ?? m) : undefined;
   };
   const submit = form.handleSubmit(async (v) => {
-    setProblem(null);
     try {
       // JSON leaves out undefined: no honeypot field on a staff entry.
       await create({
@@ -577,8 +580,8 @@ function NewLead({ onDone }: { onDone: () => void }) {
         source,
       }).unwrap();
       onDone();
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not save the lead"));
+    } catch {
+      // The notice says why (D-110).
     }
   });
   return (
@@ -643,11 +646,6 @@ function NewLead({ onDone }: { onDone: () => void }) {
           {...form.register("budget")}
         />
       </Field>
-      {problem ? (
-        <p role="alert" className="text-burgundy md:col-span-3">
-          {problem}
-        </p>
-      ) : null}
       <div className="md:col-span-3">
         <Button type="submit" disabled={state.isLoading}>
           Save lead

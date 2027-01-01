@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Tabs } from "@/components/ui/tabs";
 import {
   groupPermissions,
   inviteSchema,
@@ -33,6 +34,8 @@ import {
   type Member,
   type TeamRole,
 } from "@/lib/store/team-api";
+import { Loading } from "@/components/ui/loading";
+import { confirmAction } from "@/lib/confirm";
 
 const STATUS: Record<Member["status"], string> = {
   ACTIVE: "Active",
@@ -48,10 +51,15 @@ const STATUS: Record<Member["status"], string> = {
  */
 export function TeamDesk() {
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <h1 className="font-display text-3xl font-semibold">Team</h1>
-      <Members />
-      <Roles />
+      <Tabs
+        label="Team"
+        tabs={[
+          { id: "members", label: "Members", content: <Members /> },
+          { id: "roles", label: "Roles and permissions", content: <Roles /> },
+        ]}
+      />
     </div>
   );
 }
@@ -63,15 +71,12 @@ function Members() {
   const [update] = useUpdateMemberMutation();
   const [resend] = useResendInviteMutation();
   const [resetTwoFactor] = useResetMemberTwoFactorMutation();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const act = async (fn: () => Promise<unknown>, done: string) => {
-    setMsg(null);
+  const act = async (fn: () => Promise<unknown>) => {
     try {
       await fn();
-      setMsg({ ok: true, text: done });
-    } catch (e) {
-      setMsg({ ok: false, text: apiMessage(e, "That did not work") });
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
@@ -81,161 +86,147 @@ function Members() {
         Members
       </h2>
       <Invite roles={roles.data ?? []} />
-      {msg ? (
-        <p
-          role={msg.ok ? "status" : "alert"}
-          className={msg.ok ? "text-sm" : "text-sm text-burgundy"}
-        >
-          {msg.text}
-        </p>
-      ) : null}
       {members.isLoading ? (
-        <p>Loading…</p>
+        <Loading />
       ) : members.isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(members.error, "Could not load the team")}
         </p>
       ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-biscuit text-left">
-              <th className="py-2 font-medium">Person</th>
-              <th className="py-2 font-medium">Role</th>
-              <th className="py-2 font-medium">Status</th>
-              <th className="py-2 font-medium">Last active</th>
-              <th className="py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {(members.data ?? []).map((m) => {
-              const fixed = m.role === "OWNER" || m.id === me?.id;
-              return (
-                <tr key={m.id} className="border-b border-biscuit/60">
-                  <td className="py-2">
-                    <span className="font-medium">{m.fullName}</span>
-                    <span className="block text-cocoa/70">
-                      {m.email ?? m.phone}
-                    </span>
-                  </td>
-                  <td className="py-2">
-                    {m.role === "OWNER" ? (
-                      "Owner"
-                    ) : fixed ? (
-                      (m.teamRole?.name ?? "—")
-                    ) : (
-                      <Select
-                        aria-label={`Role of ${m.fullName}`}
-                        value={m.teamRoleId ?? ""}
-                        onChange={(e) =>
-                          act(
-                            () =>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-biscuit text-left">
+                <th className="py-2 font-medium">Person</th>
+                <th className="py-2 font-medium">Role</th>
+                <th className="py-2 font-medium">Status</th>
+                <th className="py-2 font-medium">Last active</th>
+                <th className="py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {(members.data ?? []).map((m) => {
+                const fixed = m.role === "OWNER" || m.id === me?.id;
+                return (
+                  <tr key={m.id} className="border-b border-biscuit/60">
+                    <td className="py-2">
+                      <span className="font-medium">{m.fullName}</span>
+                      <span className="block text-cocoa/70">
+                        {m.email ?? m.phone}
+                      </span>
+                    </td>
+                    <td className="py-2">
+                      {m.role === "OWNER" ? (
+                        "Owner"
+                      ) : fixed ? (
+                        (m.teamRole?.name ?? "—")
+                      ) : (
+                        <Select
+                          aria-label={`Role of ${m.fullName}`}
+                          value={m.teamRoleId ?? ""}
+                          onChange={(e) =>
+                            act(() =>
                               update({
                                 id: m.id,
                                 roleId: e.target.value,
                               }).unwrap(),
-                            `${m.fullName} is now ${roles.data?.find((r) => r.id === e.target.value)?.name ?? "updated"}`,
-                          )
-                        }
-                        className="w-auto"
-                      >
-                        {(roles.data ?? []).map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                      </Select>
-                    )}
-                  </td>
-                  <td className="py-2">
-                    <Badge>{STATUS[m.status]}</Badge>
-                    {m.totpEnabledAt ? (
-                      <span className="ml-2 text-xs text-cocoa/70">
-                        2-step on
-                      </span>
-                    ) : null}
-                    {m.totpEnabledAt && !fixed ? (
-                      <Button
-                        size="sm"
-                        variant="link"
-                        className="ml-2 h-auto px-0 text-xs"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              `Reset two-factor sign-in for ${m.fullName}? Use this when they lost their phone. They are signed out everywhere and set it up again after signing in with their password.`,
                             )
-                          )
-                            void act(
-                              () => resetTwoFactor(m.id).unwrap(),
-                              `Two-factor sign-in reset for ${m.fullName}`,
-                            );
-                        }}
-                      >
-                        Reset
-                      </Button>
-                    ) : null}
-                  </td>
-                  <td className="py-2 text-cocoa/70">
-                    {m.lastActiveAt
-                      ? formatDhakaDateTime(m.lastActiveAt)
-                      : "Never"}
-                  </td>
-                  <td className="py-2 text-right">
-                    {fixed ? null : m.status === "INVITED" ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          act(
-                            () => resend(m.id).unwrap(),
-                            `A new invitation went to ${m.email}`,
-                          )
-                        }
-                      >
-                        Resend invitation
-                      </Button>
-                    ) : m.status === "ACTIVE" ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              `Switch off ${m.fullName}? They are signed out and cannot sign in until switched back on.`,
+                          }
+                          className="w-auto"
+                        >
+                          {(roles.data ?? []).map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.name}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
+                    </td>
+                    <td className="py-2">
+                      <Badge>{STATUS[m.status]}</Badge>
+                      {m.totpEnabledAt ? (
+                        <span className="ml-2 text-xs text-cocoa/70">
+                          2-step on
+                        </span>
+                      ) : null}
+                      {m.totpEnabledAt && !fixed ? (
+                        <Button
+                          size="sm"
+                          variant="link"
+                          className="ml-2 h-auto px-0 text-xs"
+                          onClick={async () => {
+                            if (
+                              await confirmAction({
+                                title: `Reset two-factor sign-in for ${m.fullName}?`,
+                                body: "Use this when they lost their phone. They are signed out everywhere and set it up again after signing in with their password.",
+                                confirmLabel: "Reset two-factor",
+                                tone: "danger",
+                              })
                             )
-                          )
-                            void act(
-                              () =>
+                              void act(() => resetTwoFactor(m.id).unwrap());
+                          }}
+                        >
+                          Reset
+                        </Button>
+                      ) : null}
+                    </td>
+                    <td className="py-2 text-cocoa/70">
+                      {m.lastActiveAt
+                        ? formatDhakaDateTime(m.lastActiveAt)
+                        : "Never"}
+                    </td>
+                    <td className="py-2 text-right">
+                      {fixed ? null : m.status === "INVITED" ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => act(() => resend(m.id).unwrap())}
+                        >
+                          Resend invitation
+                        </Button>
+                      ) : m.status === "ACTIVE" ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={async () => {
+                            if (
+                              await confirmAction({
+                                title: `Switch off ${m.fullName}?`,
+                                body: "They are signed out and cannot sign in until switched back on. Nothing they did is removed.",
+                                confirmLabel: "Switch off",
+                                tone: "danger",
+                              })
+                            )
+                              void act(() =>
                                 update({
                                   id: m.id,
                                   status: "INACTIVE",
                                 }).unwrap(),
-                              `${m.fullName} is switched off`,
-                            );
-                        }}
-                      >
-                        Switch off
-                      </Button>
-                    ) : m.status === "INACTIVE" ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          act(
-                            () =>
+                              );
+                          }}
+                        >
+                          Switch off
+                        </Button>
+                      ) : m.status === "INACTIVE" ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            act(() =>
                               update({ id: m.id, status: "ACTIVE" }).unwrap(),
-                            `${m.fullName} is back on`,
-                          )
-                        }
-                      >
-                        Switch on
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                            )
+                          }
+                        >
+                          Switch on
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
@@ -262,8 +253,8 @@ function Invite({ roles }: { roles: TeamRole[] }) {
             text: `Invitation sent to ${v.email}. The link works for 7 days.`,
           });
           form.reset();
-        } catch (err) {
-          setMsg({ ok: false, text: apiMessage(err, "Could not invite") });
+        } catch {
+          // The notice says why (D-110).
         }
       })}
     >
@@ -310,7 +301,6 @@ function Roles() {
   const catalogue = usePermissionCatalogueQuery();
   const [editing, setEditing] = useState<TeamRole | "new" | null>(null);
   const [remove] = useDeleteRoleMutation();
-  const [problem, setProblem] = useState<string | null>(null);
 
   return (
     <section aria-labelledby="roles" className="space-y-4">
@@ -332,13 +322,8 @@ function Roles() {
           onDone={() => setEditing(null)}
         />
       ) : null}
-      {problem ? (
-        <p role="alert" className="text-burgundy">
-          {problem}
-        </p>
-      ) : null}
       {roles.isLoading ? (
-        <p>Loading…</p>
+        <Loading />
       ) : roles.isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(roles.error, "Could not load roles")}
@@ -372,12 +357,17 @@ function Roles() {
                     : undefined
                 }
                 onClick={async () => {
-                  if (!confirm(`Delete the role "${r.name}"?`)) return;
-                  setProblem(null);
+                  const ok = await confirmAction({
+                    title: `Delete the role "${r.name}"?`,
+                    body: "Nobody holds it, so no one loses access. It cannot be restored; you would create it again.",
+                    confirmLabel: "Delete role",
+                    tone: "danger",
+                  });
+                  if (!ok) return;
                   try {
                     await remove(r.id).unwrap();
-                  } catch (e) {
-                    setProblem(apiMessage(e, "Could not delete the role"));
+                  } catch {
+                    // The notice says why (D-110).
                   }
                 }}
               >
@@ -409,7 +399,6 @@ function RoleForm({
   });
   const [perms, setPerms] = useState<string[]>(role?.permissions ?? []);
   const [save, saving] = useSaveRoleMutation();
-  const [problem, setProblem] = useState<string | null>(null);
   const e = form.formState.errors;
 
   return (
@@ -417,12 +406,11 @@ function RoleForm({
       noValidate
       className="space-y-4 rounded-lg border border-biscuit bg-ivory p-4"
       onSubmit={form.handleSubmit(async (v) => {
-        setProblem(null);
         try {
           await save({ id: role?.id, ...v, permissions: perms }).unwrap();
           onDone();
-        } catch (err) {
-          setProblem(apiMessage(err, "Could not save the role"));
+        } catch {
+          // The notice says why (D-110).
         }
       })}
     >
@@ -479,14 +467,13 @@ function RoleForm({
           </fieldset>
         ))}
       </div>
-      {problem ? (
-        <p role="alert" className="text-burgundy">
-          {problem}
-        </p>
-      ) : null}
       <div className="flex gap-2">
-        <Button type="submit" disabled={saving.isLoading}>
-          {saving.isLoading ? "Saving…" : "Save role"}
+        <Button
+          type="submit"
+          disabled={saving.isLoading}
+          loading={saving.isLoading}
+        >
+          {"Save role"}
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel

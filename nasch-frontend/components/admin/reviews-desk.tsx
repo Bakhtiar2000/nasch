@@ -11,9 +11,21 @@ import { moderationSchema } from "@/lib/reviews.schema";
 import { apiMessage } from "@/lib/store/base-api";
 import {
   useAdminReviewsQuery,
+  useBulkModerateReviewsMutation,
   useModerateReviewMutation,
   type AdminReview,
 } from "@/lib/store/review-api";
+import { Loading } from "@/components/ui/loading";
+import {
+  bulkNotice,
+  count,
+  stillPicked,
+  toggleAll,
+  toggleId,
+} from "@/lib/admin/bulk";
+import { pageOf } from "@/lib/admin/order-filters";
+import { toast } from "@/lib/toast";
+import { useUrlState } from "@/lib/use-url-state";
 
 const STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
 const label = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
@@ -29,14 +41,43 @@ const when = (iso: string) =>
  * taking one down is the only change staff can make: what the customer
  * wrote is never edited (the database refuses it).
  */
+const URL_DEFAULTS = { status: "PENDING", page: "1" };
+
 export function ReviewsDesk() {
-  const [status, setStatus] = useState<string>("PENDING");
-  const [page, setPage] = useState(1);
+  // Status and page in the address (D-109): the console home links here.
+  const [url, setUrl] = useUrlState(URL_DEFAULTS);
+  const status = url.status;
+  const page = pageOf(url.page);
+  const setPage = (n: number) => setUrl({ page: String(n) });
   const { data, isLoading, isError, error } = useAdminReviewsQuery({
     status,
     page,
   });
   const totalPages = data?.meta.totalPages ?? 1;
+  const rows = data?.data ?? [];
+  const [picked, setPicked] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const [bulk, bulkState] = useBulkModerateReviewsMutation();
+  const applyBulk = async (to: "APPROVED" | "REJECTED") => {
+    const parsed = moderationSchema.safeParse({ status: to, note });
+    if (!parsed.success) {
+      toast(parsed.error.issues[0]?.message ?? "Check the reason", "error");
+      return;
+    }
+    try {
+      const r = await bulk({
+        ids: picked,
+        status: to,
+        ...(parsed.data.note ? { note: parsed.data.note } : {}),
+      }).unwrap();
+      bulkNotice(r);
+      setPicked(stillPicked(r));
+      setNote("");
+    } catch {
+      // The notice says why (D-110).
+    }
+  };
+  const pageIds = rows.map((r) => r.id);
 
   return (
     <div className="space-y-6">
@@ -47,8 +88,8 @@ export function ReviewsDesk() {
           className="w-48"
           value={status}
           onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
+            setUrl({ status: e.target.value, page: "1" });
+            setPicked([]);
           }}
         >
           {STATUSES.map((s) => (
@@ -59,7 +100,7 @@ export function ReviewsDesk() {
           <option value="">All</option>
         </Select>
       </div>
-      {isLoading ? <p role="status">Loading…</p> : null}
+      {isLoading ? <Loading /> : null}
       {isError ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(error, "Could not load reviews")}
@@ -68,10 +109,57 @@ export function ReviewsDesk() {
       {data && data.data.length === 0 ? (
         <p className="text-cocoa/70">No reviews here.</p>
       ) : null}
-      {data && data.data.length > 0 ? (
+      {rows.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-biscuit bg-ivory p-3 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4"
+              checked={pageIds.every((id) => picked.includes(id))}
+              onChange={() => setPicked(toggleAll(picked, pageIds))}
+            />
+            {picked.length
+              ? `${count(picked.length, "review")} selected`
+              : "Select all on this page"}
+          </label>
+          {picked.length ? (
+            <>
+              <Button
+                size="sm"
+                disabled={bulkState.isLoading}
+                onClick={() => void applyBulk("APPROVED")}
+              >
+                Publish
+              </Button>
+              <Input
+                aria-label="Reason for not publishing the selected reviews (each customer sees it)"
+                placeholder="Reason for not publishing (customers see it)"
+                className="w-72"
+                maxLength={300}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={bulkState.isLoading}
+                onClick={() => void applyBulk("REJECTED")}
+              >
+                Do not publish
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {rows.length > 0 ? (
         <ul className="space-y-3">
-          {data.data.map((r) => (
-            <ReviewCard key={r.id} review={r} />
+          {rows.map((r) => (
+            <ReviewCard
+              key={r.id}
+              review={r}
+              picked={picked.includes(r.id)}
+              onPick={() => setPicked(toggleId(picked, r.id))}
+            />
           ))}
         </ul>
       ) : null}
@@ -102,7 +190,15 @@ export function ReviewsDesk() {
   );
 }
 
-function ReviewCard({ review: r }: { review: AdminReview }) {
+function ReviewCard({
+  review: r,
+  picked,
+  onPick,
+}: {
+  review: AdminReview;
+  picked: boolean;
+  onPick: () => void;
+}) {
   const [moderate, state] = useModerateReviewMutation();
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -121,14 +217,21 @@ function ReviewCard({ review: r }: { review: AdminReview }) {
         ...(parsed.data.note ? { note: parsed.data.note } : {}),
       }).unwrap();
       setNote("");
-    } catch (e) {
-      setProblem(apiMessage(e, "Could not save the decision"));
+    } catch {
+      // The notice says why (D-110).
     }
   };
 
   return (
     <li className="space-y-2 rounded-lg border border-biscuit bg-ivory p-4 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <input
+          type="checkbox"
+          className="size-4"
+          aria-label={`Select the review by ${r.author} on ${r.product.name}`}
+          checked={picked}
+          onChange={onPick}
+        />
         <Stars value={r.rating} label={`${r.rating} stars`} />
         <Link
           className="font-medium underline"

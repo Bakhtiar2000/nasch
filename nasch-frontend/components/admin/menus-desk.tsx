@@ -11,6 +11,7 @@ import {
   type MenuItem,
   type MenuName,
 } from "@/lib/store/content-api";
+import { Loading } from "@/components/ui/loading";
 
 const MENUS: { name: MenuName; title: string; where: string }[] = [
   {
@@ -56,7 +57,7 @@ function MenuSection({ name, title, where }: (typeof MENUS)[number]) {
       </h2>
       <p className="text-sm text-cocoa/70">{where}</p>
       {q.isLoading ? (
-        <p>Loading…</p>
+        <Loading />
       ) : q.isError || !q.data ? (
         <p role="alert" className="text-burgundy">
           {apiMessage(q.error, "Could not load the menu")}
@@ -186,9 +187,9 @@ function MenuEditor({
                   href: x.href.trim(),
                 })),
               }).unwrap();
-              setMsg({ ok: true, text: `${title} menu saved` });
-            } catch (e) {
-              setMsg({ ok: false, text: apiMessage(e, "Could not save") });
+              setMsg(null);
+            } catch {
+              // The notice says why (D-110).
             }
           }}
         >

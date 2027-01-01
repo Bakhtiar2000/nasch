@@ -83,8 +83,13 @@ export function ForgotForm() {
             {formError}
           </p>
         ) : null}
-        <Button type="submit" className="w-full" disabled={sending}>
-          {sending ? t.common.loading : t.forgot.send}
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={sending}
+          loading={sending}
+        >
+          {t.forgot.send}
         </Button>
       </form>
     );
@@ -133,8 +138,13 @@ export function ForgotForm() {
           {formError}
         </p>
       ) : null}
-      <Button type="submit" className="w-full" disabled={resetting}>
-        {resetting ? t.common.loading : t.forgot.reset}
+      <Button
+        type="submit"
+        className="w-full"
+        disabled={resetting}
+        loading={resetting}
+      >
+        {t.forgot.reset}
       </Button>
     </form>
   );

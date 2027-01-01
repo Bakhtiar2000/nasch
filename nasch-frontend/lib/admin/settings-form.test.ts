@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AdminSetting } from "../store/settings-api";
-import { groupSettings, parseSetting } from "./settings-form";
+import {
+  buildSave,
+  defaultText,
+  groupSettings,
+  isChanged,
+  matchesSearch,
+  parseSetting,
+} from "./settings-form";
 
 const num: AdminSetting = {
   key: "cartReminder.firstAfterHours",
@@ -79,16 +86,101 @@ describe("parseSetting", () => {
 });
 
 describe("groupSettings", () => {
-  it("groups by key prefix with readable titles", () => {
+  it("groups by key prefix with readable titles, in console order", () => {
     const g = groupSettings([
+      { ...num, key: "mystery.knob" },
       num,
       { ...num, key: "order.unpaidExpiryMinutes" },
-      { ...num, key: "mystery.knob" },
+      { ...num, key: "toString.x" },
     ]);
-    expect(g.map((x) => x.title)).toEqual([
-      "Basket reminders",
-      "Orders",
-      "Other",
+    expect(g.map((x) => [x.key, x.title])).toEqual([
+      ["order", "Orders"],
+      ["cartReminder", "Basket reminders"],
+      ["other", "Other"],
     ]);
+    expect(g[2].items.map((s) => s.key)).toEqual([
+      "mystery.knob",
+      "toString.x",
+    ]);
+  });
+  it("shows the WhatsApp chat beside the social profiles (D-77)", () => {
+    const g = groupSettings([
+      { ...num, key: "store.name" },
+      { ...num, key: "store.whatsappNumber" },
+      { ...num, key: "social.facebook" },
+      { ...num, key: "store.whatsappMessage" },
+    ]);
+    expect(g.map((x) => [x.key, x.items.map((s) => s.key)])).toEqual([
+      ["store", ["store.name"]],
+      [
+        "social",
+        ["store.whatsappNumber", "social.facebook", "store.whatsappMessage"],
+      ],
+    ]);
+  });
+});
+
+describe("settings drafts (D-109)", () => {
+  const text = {
+    ...num,
+    key: "social.facebook",
+    type: "text" as const,
+    maxLength: 200,
+    format: "url" as const,
+    value: "",
+    defaultValue: "",
+  };
+  const flag = {
+    ...num,
+    key: "feature.x",
+    type: "boolean" as const,
+    value: false,
+    defaultValue: false,
+  };
+
+  it("sees a change only where the draft differs from what is saved", () => {
+    expect(isChanged(num, undefined)).toBe(false);
+    expect(isChanged(num, "3")).toBe(false);
+    expect(isChanged(num, "4")).toBe(true);
+    expect(isChanged(flag, true)).toBe(true);
+  });
+
+  it("saves every change at once, or none while one is wrong", () => {
+    expect(
+      buildSave([num, text, flag], {
+        [num.key]: "5",
+        [flag.key]: true,
+      }),
+    ).toEqual({ values: { [num.key]: 5, [flag.key]: true } });
+    expect(
+      buildSave([num, text], { [num.key]: "5", [text.key]: "facebook.com" }),
+    ).toEqual({
+      problems: { [text.key]: "A full address starting with https://" },
+    });
+  });
+
+  it("sends a value typed back to its default as a reset", () => {
+    const saved = { ...num, value: 6, source: "saved" as const };
+    expect(buildSave([saved], { [num.key]: "3" })).toEqual({
+      values: { [num.key]: null },
+    });
+  });
+
+  it("reads the default the way staff say it", () => {
+    expect(defaultText(num)).toBe("3 hours");
+    expect(defaultText(flag)).toBe("Off");
+    expect(defaultText(text)).toBe("(empty)");
+  });
+
+  it("finds a setting by any word of its label, description or key", () => {
+    const s = {
+      ...text,
+      label: "Facebook page",
+      description: "The full address",
+    };
+    expect(matchesSearch(s, "facebook")).toBe(true);
+    expect(matchesSearch(s, "full page")).toBe(true);
+    expect(matchesSearch(s, "social.face")).toBe(true);
+    expect(matchesSearch(s, "instagram")).toBe(false);
   });
 });

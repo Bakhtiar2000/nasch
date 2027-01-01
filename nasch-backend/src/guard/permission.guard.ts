@@ -5,10 +5,10 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { isOwner } from 'src/main/team/access';
+import { isConsoleUser, isOwner } from 'src/main/team/access';
 import { type Permission, permissionLabel } from 'src/main/team/permissions';
 
-type Mode = 'all' | 'any' | 'owner';
+type Mode = 'all' | 'any' | 'owner' | 'console';
 
 /**
  * Refuses a console route to anyone whose permissions do not cover it (D-06).
@@ -47,6 +47,14 @@ export class PermissionGuard implements CanActivate {
       );
     }
     if (isOwner(user.role)) return true;
+
+    if (this.mode === 'console') {
+      if (isConsoleUser(user.role)) return true;
+      throw new HttpException(
+        "You don't have access to the console.",
+        HttpStatus.FORBIDDEN,
+      );
+    }
 
     if (this.mode === 'owner') {
       throw new HttpException(
@@ -87,3 +95,10 @@ export const CanAny = (
  * so no role can ever carry it.
  */
 export const OwnerOnly = () => new PermissionGuard('owner', []);
+
+/**
+ * Anyone who works in the console (the owner or a team member), whatever
+ * their role, still behind the two-factor rule. For routes that answer each
+ * caller only from their own permissions, such as the console summary.
+ */
+export const ConsoleOnly = () => new PermissionGuard('console', []);

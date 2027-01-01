@@ -8,6 +8,8 @@ import {
 import type { RootState } from "./store";
 import { signedOut, tokenRefreshed } from "./auth-slice";
 import { getCartToken } from "../cart/token";
+import { toast } from "../toast";
+import { messageOf, noticeFor, type ApiExtra } from "./notices";
 
 /** The browser only talks to its own origin; next.config rewrites /backend → the API. */
 export const API_BASE = "/backend";
@@ -90,9 +92,26 @@ const withReauth: BaseQueryFn<
   return result;
 };
 
+/**
+ * Every change ends in a notice with the API's message (D-110): see
+ * `notices.ts` for who is told what, and `extraOptions.notify` per endpoint.
+ */
+const withNotices: BaseQueryFn<
+  string | FetchArgs,
+  unknown,
+  FetchBaseQueryError,
+  ApiExtra
+> = async (args, api, extra) => {
+  const result = await withReauth(args, api, extra);
+  const method = typeof args === "string" ? "GET" : (args.method ?? "GET");
+  const notice = noticeFor(api.type, method, result, extra?.notify);
+  if (notice) toast(notice.text, notice.tone);
+  return result;
+};
+
 export const baseApi = createApi({
   reducerPath: "api",
-  baseQuery: withReauth,
+  baseQuery: withNotices,
   tagTypes: [
     "Integrations",
     "Content",
@@ -132,20 +151,24 @@ export const baseApi = createApi({
     "Inventory",
     "Capacity",
     "Popups",
+    "ConsoleSummary",
   ],
   endpoints: () => ({}),
 });
 
 export { unwrap };
+export { apiMessage } from "./notices";
 
-/** The message to show for a failed call — the server's, never a stack. */
-export function apiMessage(error: unknown, fallback: string): string {
-  const e = error as FetchBaseQueryError | undefined;
-  const body = e && "data" in e ? (e.data as { message?: unknown }) : undefined;
-  const m = body?.message;
-  if (Array.isArray(m)) return String(m[0] ?? fallback);
-  return typeof m === "string" && m ? m : fallback;
-}
+/**
+ * The payload plus the API's `message`, for an endpoint that builds its own
+ * success notice (`notify: "errors"`), such as one offering Undo.
+ */
+export const withMessage =
+  <T extends object>() =>
+  (r: unknown): T & { message: string | null } => ({
+    ...(unwrap(r) as T),
+    message: messageOf(r),
+  });
 
 export const apiStatus = (error: unknown): number | undefined => {
   const s = (error as FetchBaseQueryError | undefined)?.status;

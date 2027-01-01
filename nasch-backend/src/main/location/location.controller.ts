@@ -88,7 +88,9 @@ export class LocationController {
     sendResponse(res, {
       statusCode: HttpStatus.OK,
       success: true,
-      message: 'Saved',
+      message: dto.isActive
+        ? 'Switched on for delivery'
+        : 'Switched off for delivery',
       data: null,
     });
   }

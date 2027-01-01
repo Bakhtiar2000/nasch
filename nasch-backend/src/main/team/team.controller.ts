@@ -34,6 +34,19 @@ const actorOf = (req: Request) => ({
   teamRoleId: req.user.teamRoleId ?? null,
 });
 
+/** What a change to a member did, in words, for its notice (D-110). */
+function memberMessage(
+  m: { fullName: string; teamRole?: { name: string } | null } | null,
+  dto: UpdateMemberDto,
+): string {
+  if (!m) return 'Team member updated';
+  if (dto.status === 'INACTIVE') return `${m.fullName} is switched off`;
+  if (dto.status === 'ACTIVE') return `${m.fullName} is switched back on`;
+  if (dto.roleId && m.teamRole)
+    return `${m.fullName} is now ${m.teamRole.name}`;
+  return 'Team member updated';
+}
+
 @Controller('team')
 export class TeamController {
   constructor(private readonly team: TeamService) {}
@@ -127,11 +140,12 @@ export class TeamController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    const m = await this.team.updateMember(actorOf(req), id, dto);
     sendResponse(res, {
       statusCode: HttpStatus.OK,
       success: true,
-      message: 'Team member updated',
-      data: await this.team.updateMember(actorOf(req), id, dto),
+      message: memberMessage(m, dto),
+      data: m,
     });
   }
 

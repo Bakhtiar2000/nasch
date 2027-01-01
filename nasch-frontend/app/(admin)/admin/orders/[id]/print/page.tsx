@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { OrderPrint } from "@/components/admin/order-print";
+import { Loading } from "@/components/ui/loading";
 
 async function Sheet({ params }: PageProps<"/admin/orders/[id]/print">) {
   const { id } = await params;
@@ -8,7 +9,7 @@ async function Sheet({ params }: PageProps<"/admin/orders/[id]/print">) {
 
 export default function Page(props: PageProps<"/admin/orders/[id]/print">) {
   return (
-    <Suspense fallback={<p role="status">Loading…</p>}>
+    <Suspense fallback={<Loading />}>
       <Sheet {...props} />
     </Suspense>
   );

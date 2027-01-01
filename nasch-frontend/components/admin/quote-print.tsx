@@ -9,6 +9,7 @@ import { apiMessage } from "@/lib/store/base-api";
 import { useSalesQuoteQuery } from "@/lib/store/quote-api";
 import { usePublicSettingsQuery } from "@/lib/store/shop-api";
 import { siteConfig } from "@/site.config";
+import { Loading } from "@/components/ui/loading";
 
 const day = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", {
@@ -20,7 +21,7 @@ const day = (iso: string) =>
 export function QuotePrint({ id }: { id: string }) {
   const { data: q, isLoading, isError, error } = useSalesQuoteQuery(id);
   const { data: settings } = usePublicSettingsQuery();
-  if (isLoading) return <p role="status">Loading…</p>;
+  if (isLoading) return <Loading />;
   if (isError || !q)
     return (
       <p role="alert" className="text-burgundy">
