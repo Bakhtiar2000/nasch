@@ -4,21 +4,38 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Mascot, type MascotMood } from "@/components/delight/mascot";
 import { t } from "@/lib/messages";
 import { cn } from "@/lib/utils";
-import { decide, inView, type At, type Box, type View } from "./chunk-path";
+import { Behind, InFront } from "./coco-fx";
+import {
+  COCO,
+  SIZE,
+  durationOf,
+  stepAt,
+  trailOf,
+  type Burst,
+  type Frame,
+  type Fx,
+  type Pose as MovePose,
+  type Pt,
+} from "./coco-moves";
+import { decide, inView, type At, type Box, type View } from "./guide-path";
 
 /**
- * Chunk guides the home page (D-107). He starts sitting beside the wordmark,
+ * Coco guides the home page (D-107, D-112). He starts sitting beside the wordmark,
  * swinging his feet and looking down. When a card shows he jumps onto it and
  * points at it; left alone for five seconds he runs to the next card in the
  * row; as the page scrolls he jumps down to the card below, and on to the
  * next one ahead before his card slips under the header; after the last card
  * he takes the footer's spot. He never goes back up: when the visitor scrolls
- * up he waits on his card until they return. The rules are in chunk-path.ts.
+ * up he waits on his card until they return. The rules are in guide-path.ts.
  *
  * So his pointing is not missed, each card he lands on gets a nudge: a gold
  * ring pulses round it, he hops, and a bubble says "Try this one!". Left alone
  * with nowhere to run he nudges twice more, and once again whenever the
  * visitor comes back to him.
+ *
+ * Along a row he swings across on a vine; down the page he tucks up and
+ * drops, a dashed line behind him, and lands in a flutter of leaves. The
+ * moves are in coco-moves.ts, what they leave about in coco-fx.tsx.
  *
  * He is fixed to the viewport and follows the spot he stands on every frame,
  * so carousels, late images and streamed sections move him with them. A tap
@@ -34,10 +51,11 @@ type P = { x: number; y: number };
 
 /** Where his soles meet what he stands on, as a share of the art's height (viewBox 0 0 120 132). */
 const SOLE = 125 / 132;
-/** Sitting, the seat of his foil rests on the edge and his legs hang below it. */
+/** Sitting, he rests on the edge and his legs hang below it. */
 const SEAT = 116 / 132;
-/** How long a stretch of his path the dashed trail keeps behind him. */
-const TAIL_MS = 600;
+/** After landing, the trail fades and the leaves flutter, this long. */
+const TRAIL_FADE_MS = 500;
+const BURST_MS = 650;
 const IDLE_MS = 5000;
 const LOOK_MS = 140;
 /** After landing he catches his breath before looking around again. */
@@ -50,14 +68,19 @@ const NUDGES = 3;
 /** The ring stands this far outside the card. */
 const RING = 6;
 
-const clamp = (n: number, lo: number, hi: number) =>
-  Math.min(hi, Math.max(lo, n));
-const ease = (k: number) => 0.5 - Math.cos(Math.PI * k) / 2;
+const MOOD: Record<MovePose, Pose> = { side: "run", down: "jump" };
+
+/** What is drawn round him this frame, in mascot units. */
+type Drawn = {
+  fx: Fx;
+  trail?: { points: Pt[]; opacity: number };
+  leaves?: Burst;
+};
 
 const header = () => document.querySelector("header.site-header");
 
 function seatPoint(size: number): P | null {
-  const row = document.querySelector('[data-chunk-seat="logo"]');
+  const row = document.querySelector('[data-guide-seat="logo"]');
   const logo = row?.querySelector("a");
   if (!row || !logo) return null;
   const r = row.getBoundingClientRect();
@@ -65,7 +88,7 @@ function seatPoint(size: number): P | null {
 }
 
 function footerPoint(): P | null {
-  const el = document.querySelector('[data-chunk-seat="footer"]');
+  const el = document.querySelector('[data-guide-seat="footer"]');
   if (!el) return null;
   const r = el.getBoundingClientRect();
   return { x: (r.left + r.right) / 2, y: r.bottom };
@@ -103,7 +126,7 @@ function measure(): { els: Element[]; boxes: Box[] } {
   const lists = new Map<Element | null, number>();
   const els: Element[] = [];
   const boxes: Box[] = [];
-  for (const el of document.querySelectorAll("main [data-chunk-card]")) {
+  for (const el of document.querySelectorAll("main [data-guide-card]")) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
     const list = el.parentElement;
@@ -132,19 +155,19 @@ function useSize() {
   return size;
 }
 
-export function ChunkGuide() {
+export function MascotGuide() {
   const size = useSize();
   const sizeRef = useRef(size);
   const root = useRef<HTMLDivElement>(null);
+  /** Turns and squashes from the move, about the move's pivot. */
+  const body = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLDivElement>(null);
-  const line = useRef<SVGPolylineElement>(null);
-  const fade = useRef<SVGLinearGradientElement>(null);
   const ring = useRef<HTMLSpanElement | null>(null);
   const [pose, setPose] = useState<Pose>("sit");
   const [flip, setFlip] = useState(false);
   const [front, setFront] = useState(true);
   const [happy, setHappy] = useState(false);
-  const [landed, setLanded] = useState(0);
+  const [drawn, setDrawn] = useState<Drawn | null>(null);
   /** Each nudge replays the ring (a fresh key restarts its animation). */
   const [nudged, setNudged] = useState(0);
   const [say, setSay] = useState<string | null>(null);
@@ -163,6 +186,7 @@ export function ChunkGuide() {
       setHappy(false);
       setSay(null);
       setNudged(0);
+      setDrawn(null);
     },
     [],
   );
@@ -185,18 +209,21 @@ export function ChunkGuide() {
     // clicks meant for them (the chocolate rain skips it too).
     if (!el || navigator.webdriver) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.documentElement.dataset.chunkGuide = "";
+    document.documentElement.dataset.mascotGuide = "";
 
     let at: Spot = { kind: "seat" };
-    let move: {
+    type Trip = {
       from: Spot;
       to: Spot;
       start: P;
       t0: number;
       dur: number;
-      arc: number;
-      run: boolean;
-    } | null = null;
+      pose: MovePose;
+    };
+    let move: Trip | null = null;
+    /** The trip just finished: its trail fades and its landing puff plays. */
+    let after: (Trip & { end: number }) | null = null;
+    let drawing = false;
     let lastY = scrollY;
     let quietSince = performance.now();
     let lastLook = 0;
@@ -207,10 +234,12 @@ export function ChunkGuide() {
     /** Whether the visitor could see his card at the last look. */
     let seen = true;
     let radius = "0px";
-    /** His path, in page pixels (so a scroll mid-jump does not bend it), with
-     *  the time and the distance travelled at each point. */
-    const trail: { x: number; y: number; t: number; d: number }[] = [];
-    let travelled = 0;
+    let shownPose: Pose = "sit";
+    let shownFlip = false;
+    const show = (p: Pose, f: boolean) => {
+      if (p !== shownPose) setPose((shownPose = p));
+      if (f !== shownFlip) setFlip((shownFlip = f));
+    };
 
     // Point the visitor at his card: ring, hop and a line.
     const nudge = (now: number) => {
@@ -235,16 +264,16 @@ export function ChunkGuide() {
     };
 
     const land = (to: Spot, now: number) => {
+      if (move && move.to === to) after = { ...move, end: now };
       move = null;
       at = to;
       quietSince = now;
       settleUntil = now + SETTLE_MS;
-      setPose(
+      show(
         to.kind === "seat" ? "sit" : to.kind === "footer" ? "wave" : "point",
+        false,
       );
-      setFlip(false);
       setFront(to.kind === "seat");
-      setLanded((n) => n + 1);
       setSay(null);
       nudges = 0;
       seen = true;
@@ -269,23 +298,21 @@ export function ChunkGuide() {
       const a = pointOf(at, size);
       const b = pointOf(to, size);
       if (!a || !b || reduced) return land(to, now);
-      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      // In mascot units, so every mascot moves the same at any size.
+      const u = SIZE / size;
+      const dist = Math.hypot(b.x - a.x, b.y - a.y) * u;
+      const which = run ? "side" : "down";
       move = {
         from: at,
         to,
         start: a,
         t0: now,
-        dur: run
-          ? clamp(dist / 0.42, 380, 1400)
-          : clamp(420 + dist * 0.3, 520, 1100),
-        arc: run
-          ? Math.min(28, 10 + dist * 0.05)
-          : clamp(40 + dist * 0.18, 60, 200),
-        run,
+        dur: durationOf(which, dist),
+        pose: which,
       };
-      setPose(run ? "run" : "jump");
+      after = null;
+      show(MOOD[which], b.x < a.x - 0.5);
       setSay(null);
-      setFlip(b.x < a.x - 2);
       // Over the header while leaving or reaching his seat in it.
       setFront(at.kind === "seat" || to.kind === "seat");
     };
@@ -343,8 +370,12 @@ export function ChunkGuide() {
       raf = requestAnimationFrame(frame);
       const size = sizeRef.current;
       const h = (size * 132) / 120;
+      const u = SIZE / size;
+      const unit = (q: P) => ({ x: q.x * u, y: q.y * u });
       let p: P | null;
       let sole = SOLE;
+      let f: Frame | null = null;
+      let next: Drawn | null = null;
       if (move) {
         const m = move;
         const k = Math.min(1, (now - m.t0) / m.dur);
@@ -355,20 +386,74 @@ export function ChunkGuide() {
           land(m.from, now);
           p = a;
         } else {
-          const e = m.run ? k : ease(k);
-          p = {
-            x: a.x + (b.x - a.x) * e,
-            y: a.y + (b.y - a.y) * e - m.arc * 4 * e * (1 - e),
+          const st = stepAt(m.pose, k, unit(a), unit(b));
+          f = st.frame;
+          p = { x: f.x / u, y: f.y / u };
+          show(MOOD[f.pose], st.flip);
+          const keep = COCO[m.pose].trail;
+          next = {
+            fx: st.fx,
+            trail: keep
+              ? {
+                  points: trailOf(
+                    m.pose,
+                    unit(a),
+                    unit(b),
+                    Math.max(0, k - keep / m.dur),
+                    k,
+                  ),
+                  opacity: 1,
+                }
+              : undefined,
           };
-          const q = { x: p.x + scrollX, y: p.y + scrollY };
-          const last = trail.at(-1);
-          if (last) travelled += Math.hypot(q.x - last.x, q.y - last.y);
-          trail.push({ ...q, t: now, d: travelled });
           if (k >= 1) land(m.to, now);
         }
       } else {
         p = pointOf(at, size);
         if (at.kind === "seat") sole = SEAT;
+      }
+
+      // Just landed: the trail fades and the leaves flutter.
+      const since = after ? now - after.end : Infinity;
+      if (!next && after && since < Math.max(TRAIL_FADE_MS, BURST_MS) && p) {
+        const a = pointOf(after.from, size) ?? after.start;
+        const here = unit(p);
+        const d = COCO[after.pose];
+        next = {
+          fx: {},
+          trail:
+            d.trail && since < TRAIL_FADE_MS
+              ? {
+                  points: trailOf(
+                    after.pose,
+                    unit(a),
+                    here,
+                    Math.max(0, 1 - d.trail / after.dur),
+                    1,
+                  ),
+                  opacity: 1 - since / TRAIL_FADE_MS,
+                }
+              : undefined,
+          leaves:
+            d.leaves && since < BURST_MS
+              ? { ...here, p: since / BURST_MS }
+              : undefined,
+        };
+      } else if (!next) after = null;
+      if (next || drawing) {
+        drawing = !!next;
+        setDrawn(next);
+      }
+
+      // The move's turn and squash, about its pivot.
+      const bd = body.current;
+      if (bd) {
+        bd.style.transform = f
+          ? `rotate(${f.rot}deg) scale(${f.sx}, ${f.sy})`
+          : "";
+        bd.style.transformOrigin = f
+          ? `${f.pivot.px * 100}% ${f.pivot.py * 100}%`
+          : "";
       }
 
       // The ring follows his card; it shows only while he stands on it.
@@ -392,39 +477,13 @@ export function ChunkGuide() {
         el.style.visibility = "visible";
       } else el.style.visibility = "hidden";
 
-      // The trail: a dashed line along the path his feet took, fading towards
-      // its tail. Old points drop off, so after landing it shrinks into him.
-      while (trail.length && trail[0].t < now - TAIL_MS) trail.shift();
-      const ln = line.current;
-      const g = fade.current;
-      if (ln && g) {
-        if (trail.length < 2) ln.setAttribute("points", "");
-        else {
-          const sx = scrollX;
-          const sy = scrollY;
-          ln.setAttribute(
-            "points",
-            trail
-              .map((q) => `${(q.x - sx).toFixed(1)},${(q.y - sy).toFixed(1)}`)
-              .join(" "),
-          );
-          // Dashes keep their place on the path as the tail drops points.
-          ln.style.strokeDashoffset = String(trail[0].d);
-          const [tail, head] = [trail[0], trail.at(-1)!];
-          g.setAttribute("x1", String(tail.x - sx));
-          g.setAttribute("y1", String(tail.y - sy));
-          g.setAttribute("x2", String(head.x - sx));
-          g.setAttribute("y2", String(head.y - sy));
-        }
-      }
-
       if (!move && now - lastLook > LOOK_MS) look(now);
     };
     raf = requestAnimationFrame(frame);
 
     return () => {
       cancelAnimationFrame(raf);
-      delete document.documentElement.dataset.chunkGuide;
+      delete document.documentElement.dataset.mascotGuide;
     };
   }, []);
 
@@ -433,7 +492,7 @@ export function ChunkGuide() {
   return (
     <div aria-hidden className="print:hidden">
       {nudged ? (
-        <span key={nudged} ref={ring} className="chunk-ring invisible z-30" />
+        <span key={nudged} ref={ring} className="guide-ring invisible z-30" />
       ) : null}
       <svg
         className={cn(
@@ -441,29 +500,11 @@ export function ChunkGuide() {
           layer,
         )}
       >
-        <defs>
-          <linearGradient
-            ref={fade}
-            id="chunk-trail-fade"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0" stopColor="var(--brand-caramel)" stopOpacity="0" />
-            <stop
-              offset="1"
-              stopColor="var(--brand-caramel)"
-              stopOpacity="0.85"
-            />
-          </linearGradient>
-        </defs>
-        <polyline
-          ref={line}
-          fill="none"
-          stroke="url(#chunk-trail-fade)"
-          strokeWidth="3"
-          strokeDasharray="9 7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        {drawn ? (
+          <g transform={`scale(${size / SIZE})`}>
+            <Behind fx={drawn.fx} trail={drawn.trail} />
+          </g>
+        ) : null}
       </svg>
       <div
         ref={root}
@@ -475,57 +516,39 @@ export function ChunkGuide() {
         onClick={() => setHappy(true)}
       >
         {/* Facing the way he travels; the squash on landing plays on this. */}
-        <div ref={art} className="origin-bottom">
-          <div className={flip ? "-scale-x-100" : undefined}>
-            <Mascot
-              mood={mood}
-              size={size}
-              say={
-                happy
-                  ? undefined
-                  : pose === "wave"
-                    ? t.delight.mascotFooter
-                    : pose === "point"
-                      ? (say ?? undefined)
-                      : undefined
-              }
-              sayAt="left"
-            />
+        <div ref={body}>
+          <div ref={art} className="origin-bottom">
+            <div className={flip ? "-scale-x-100" : undefined}>
+              <Mascot
+                mood={mood}
+                size={size}
+                say={
+                  happy
+                    ? undefined
+                    : pose === "wave"
+                      ? t.delight.mascotFooter
+                      : pose === "point"
+                        ? (say ?? undefined)
+                        : undefined
+                }
+                sayAt="left"
+              />
+            </div>
           </div>
         </div>
-        {landed ? (
-          <span
-            key={landed}
-            className="chunk-dust pointer-events-none absolute inset-x-0 bottom-0"
-          >
-            {DUST.map(([dx, dy, s], i) => (
-              <i
-                key={i}
-                style={
-                  {
-                    "--dx": `${dx * size}px`,
-                    "--dy": `${dy * size}px`,
-                    "--s": `${s * size}px`,
-                    animationDelay: `${i * 12}ms`,
-                  } as React.CSSProperties
-                }
-              />
-            ))}
-          </span>
-        ) : null}
       </div>
+      {drawn?.leaves ? (
+        <svg
+          className={cn(
+            "pointer-events-none fixed inset-0 size-full overflow-visible",
+            layer,
+          )}
+        >
+          <g transform={`scale(${size / SIZE})`}>
+            <InFront leaves={drawn.leaves} />
+          </g>
+        </svg>
+      ) : null}
     </div>
   );
 }
-
-/** Puffs of cocoa dust on landing: [x, y, size] as shares of his width. */
-const DUST: [number, number, number][] = [
-  [-0.85, -0.18, 0.16],
-  [-0.6, -0.34, 0.12],
-  [-0.4, -0.08, 0.1],
-  [0.4, -0.1, 0.1],
-  [0.62, -0.32, 0.13],
-  [0.88, -0.16, 0.16],
-  [-0.15, -0.4, 0.08],
-  [0.18, -0.42, 0.08],
-];

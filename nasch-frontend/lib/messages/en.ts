@@ -587,7 +587,7 @@ export const en = {
     ropeDownpour: "A downpour!",
     mascotPage: "Treat yourself!",
     mascotFooter: "Come back soon!",
-    /** Chunk pointing at a card on the home page (D-107), in turn. */
+    /** The mascot pointing at a card on the home page (D-107), in turn. */
     mascotPoint: [
       "Try this one!",
       "Ooh, look at this!",

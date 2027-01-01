@@ -70,7 +70,7 @@ export function CocoaFlurry() {
     setRunning(false);
   }, []);
 
-  // Requests from the rope (or anywhere else). Chunk takes no notice (D-107).
+  // Requests from the rope (or anywhere else). Coco takes no notice (D-107).
   useEffect(() => {
     if (!siteConfig.delight.cocoaFlurry) return;
     const on = (e: Event) => {

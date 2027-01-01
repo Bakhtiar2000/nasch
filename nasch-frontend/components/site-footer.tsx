@@ -187,13 +187,13 @@ export function SiteFooter() {
               </RuntimeOnly>
             </Suspense>
           </div>
-          {/* Chunk stands on the rule above the copyright, waving goodbye (D-106).
-              On the home page the guide Chunk lands here instead (D-107).
+          {/* Coco stands on the rule above the copyright, waving goodbye (D-106).
+              On the home page the guide lands here instead (D-107).
               Absolutely placed so it takes no row of its own; the phone margin
               leaves room so its bubble never covers the last links. */}
           <div className="relative mt-28 flex flex-wrap items-center justify-between gap-4 border-t border-ivory/15 py-3 text-sm text-cream/70 lg:mt-10">
             <div
-              data-chunk-seat="footer"
+              data-guide-seat="footer"
               className="absolute bottom-full inset-e-2 sm:inset-e-6"
             >
               <Mascot

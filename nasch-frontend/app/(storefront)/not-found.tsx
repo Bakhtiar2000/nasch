@@ -3,7 +3,7 @@ import { Mascot } from "@/components/delight/mascot";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/messages";
 
-/** A page that is not there (or moved without a redirect): Chunk looks puzzled. */
+/** A page that is not there (or moved without a redirect): Coco looks puzzled. */
 export default function NotFound() {
   return (
     <main className="mx-auto flex max-w-xl flex-col items-center py-16 text-center">

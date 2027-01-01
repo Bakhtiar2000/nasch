@@ -27,7 +27,7 @@ export function CollectionCards({
       {collections.map((c) => (
         <li
           key={c.slug}
-          data-chunk-card
+          data-guide-card
           className={carousel ? undefined : "reveal"}
         >
           <Link

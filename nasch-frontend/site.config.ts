@@ -70,11 +70,11 @@ export const siteConfig = {
      */
     rainRope: true,
     /**
-     * Chunk, the chocolate-square mascot (D-82): waves in the home banner, peeks from
-     * page banners and the footer, and cheers whenever it rains chocolate.
+     * Coco, the cocoa-brown monkey mascot (D-112): guides the home page from
+     * card to card, peeks from page banners and waves from the footer.
      */
     mascot: true,
-    mascotName: "Chunk",
+    mascotName: "Coco",
     /** A truffle hops into the basket when something is added. */
     truffleToBasket: true,
   },

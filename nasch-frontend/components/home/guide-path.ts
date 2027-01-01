@@ -1,6 +1,6 @@
 /**
- * Where Chunk goes next on the home page (D-107): the rules only, no DOM, so
- * they can be tested. `chunk-guide.tsx` measures the page and moves him.
+ * Where Coco goes next on the home page (D-107, D-112): the rules only, no DOM, so
+ * they can be tested. `mascot-guide.tsx` measures the page and moves him.
  *
  * Everything is in viewport pixels. Boxes are the home page's cards in
  * document order; `group` tells cards of one list (one section) apart.

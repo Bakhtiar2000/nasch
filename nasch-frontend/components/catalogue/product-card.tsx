@@ -32,7 +32,7 @@ export function ProductCard({
     />
   );
   return (
-    <li data-chunk-card className="group reveal">
+    <li data-guide-card className="group reveal">
       <Link
         href={`/product/${p.slug}`}
         className="block rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-burgundy"

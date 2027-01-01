@@ -73,7 +73,7 @@ async function StaffMessage({ pageKey }: { pageKey: PageBannerKey }) {
 /**
  * The banner at the top of a storefront page (D-74): a cocoa band, full
  * width, with the breadcrumb trail, an eyebrow, the page's h1 and a line of
- * text, and Chunk peeking up from the lower edge. Staff can add a picture and
+ * text, and Coco peeking up from the lower edge. Staff can add a picture and
  * a message to it per page (Content → Banners → "Top of a page"); without
  * one the band stands on its own. The page's title always stays the h1.
  */
@@ -166,7 +166,7 @@ export function PageHeader({
           </div>
         </div>
 
-        {/* Chunk peeks up from the band's lower edge now and then. */}
+        {/* Coco peeks up from the band's lower edge now and then. */}
         <div className="pointer-events-none absolute bottom-0 end-6 hidden sm:block lg:end-16 [&_button]:pointer-events-auto">
           <Mascot
             mood="curious"

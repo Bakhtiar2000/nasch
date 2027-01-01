@@ -86,7 +86,7 @@ export function PostCards({
         // A reveal would follow the carousel's own scrolling, not the page's.
         <li
           key={p.slug}
-          data-chunk-card
+          data-guide-card
           className={carousel ? undefined : "reveal"}
         >
           <Link href={`/blog/${p.slug}`} className="group block">

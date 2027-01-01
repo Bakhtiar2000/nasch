@@ -47,7 +47,7 @@ export function HeaderFallback() {
   return (
     <div className="site-header sticky top-0 z-40 border-b border-biscuit/50 bg-ivory/80 backdrop-blur-xl print:hidden">
       <div
-        data-chunk-seat="logo"
+        data-guide-seat="logo"
         className="mx-auto flex h-16 max-w-7xl items-center px-4 sm:px-6 md:h-[4.5rem]"
       >
         <Wordmark />
@@ -160,9 +160,9 @@ export function SiteHeader({ nav }: { nav?: React.ReactNode }) {
 
   return (
     <header className="site-header sticky top-0 z-40 border-b border-biscuit/50 bg-ivory/80 backdrop-blur-xl backdrop-saturate-150 print:hidden">
-      {/* Chunk sits on this row's lower edge, beside the wordmark (D-107). */}
+      {/* Coco sits on this row's lower edge, beside the wordmark (D-107). */}
       <div
-        data-chunk-seat="logo"
+        data-guide-seat="logo"
         className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-6 sm:px-6 md:h-[4.5rem]"
       >
         <div className="flex flex-1 items-center">

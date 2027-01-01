@@ -339,159 +339,92 @@ body {
   }
 }
 
-/* ── Chunk, the mascot (components/delight/mascot.tsx, D-82) ────────────── */
-.mascot-body,
-.mascot-eyes,
-.mascot-arm-left,
-.mascot-arm-right,
-.mascot-sparkle,
-.mascot-flake,
-.mascot-look {
+/* ── Coco, the mascot (components/delight/mascot.tsx, D-112) ─────────────── */
+.coco-tail,
+.coco-eyes,
+.coco-swing-l,
+.coco-swing-r,
+.coco-wave,
+.coco-beat-l,
+.coco-beat-r,
+.coco-tilt {
   transform-box: fill-box;
 }
-.mascot-body {
+.coco-tail {
+  transform-origin: 0% 100%;
+}
+.coco-eyes {
+  transform-origin: 50% 50%;
+}
+.coco-swing-l,
+.coco-swing-r {
+  transform-origin: 50% 0%;
+}
+.coco-wave {
+  transform-origin: 20% 100%;
+}
+.coco-beat-l {
+  transform-origin: 0% 0%;
+}
+.coco-beat-r {
+  transform-origin: 100% 0%;
+}
+.coco-tilt {
   transform-origin: 50% 100%;
 }
-.mascot-eyes,
-.mascot-sparkle,
-.mascot-flake {
-  transform-origin: center;
-}
-.mascot-arm-right {
-  transform-origin: 15% 85%;
-}
-.mascot-arm-left {
-  transform-origin: 85% 85%;
-}
-/* The travelling poses (D-107). Held poses are static, so they show even
-   with reduced motion; only the movement below is gated. */
-.mascot-leg-left,
-.mascot-leg-right,
-.mascot-foot-left,
-.mascot-foot-right,
-.mascot-point,
-.mascot-tap {
-  transform-box: fill-box;
-}
-.mascot-leg-left,
-.mascot-leg-right {
-  transform-origin: 50% 0;
-}
-.mascot-point {
-  transform-origin: 100% 0;
-}
-.mascot-tap {
-  transform-origin: center;
-  opacity: 0;
-}
-.mascot[data-mood="jump"] .mascot-arm-right {
-  transform: rotate(-55deg);
-}
-.mascot[data-mood="jump"] .mascot-arm-left {
-  transform: rotate(55deg);
-}
-.mascot[data-mood="jump"] .mascot-foot-left {
-  transform: translate(3px, -3px) rotate(-12deg);
-}
-.mascot[data-mood="jump"] .mascot-foot-right {
-  transform: translate(-3px, -3px) rotate(12deg);
-}
-.mascot[data-mood="jump"] .mascot-shadow,
-.mascot[data-mood="sit"] .mascot-shadow {
-  opacity: 0;
-}
-
-@keyframes mascot-bob {
+@keyframes coco-swish {
   0%,
   100% {
-    transform: translateY(0) scale(1, 1);
+    transform: rotate(-9deg);
   }
   50% {
-    transform: translateY(-4px) scale(1.012, 0.99);
+    transform: rotate(9deg);
   }
 }
-@keyframes mascot-blink {
+@keyframes coco-blink {
   0%,
-  91%,
-  97%,
+  92%,
   100% {
     transform: scaleY(1);
   }
-  94% {
-    transform: scaleY(0.08);
+  95% {
+    transform: scaleY(0.1);
   }
 }
-@keyframes mascot-wave {
+@keyframes coco-rock {
   0%,
   100% {
-    transform: rotate(0);
-  }
-  20%,
-  60% {
-    transform: rotate(-38deg);
-  }
-  40%,
-  80% {
     transform: rotate(-8deg);
   }
-}
-@keyframes mascot-hop {
-  0%,
-  100% {
-    transform: translateY(0) scale(1.05, 0.95);
-  }
-  35%,
-  60% {
-    transform: translateY(-16px) scale(0.97, 1.04);
+  50% {
+    transform: rotate(8deg);
   }
 }
-@keyframes mascot-cheer-right {
+@keyframes coco-leg {
   0%,
   100% {
-    transform: rotate(-20deg);
+    transform: rotate(18deg);
   }
   50% {
-    transform: rotate(-70deg);
+    transform: rotate(-18deg);
   }
 }
-@keyframes mascot-cheer-left {
+@keyframes coco-beat {
   0%,
   100% {
-    transform: rotate(20deg);
+    transform: translate(0, 0);
   }
   50% {
-    transform: rotate(70deg);
+    transform: translate(0, -5px) rotate(-10deg);
   }
 }
-@keyframes mascot-twinkle {
+@keyframes coco-hop {
   0%,
   100% {
-    transform: scale(0.3) rotate(0);
-    opacity: 0.2;
+    transform: translateY(0);
   }
-  50% {
-    transform: scale(1.25) rotate(45deg);
-    opacity: 1;
-  }
-}
-@keyframes mascot-tilt {
-  0%,
-  100% {
-    transform: rotate(-5deg);
-  }
-  50% {
-    transform: rotate(5deg);
-  }
-}
-@keyframes mascot-look {
-  0%,
-  40%,
-  100% {
-    transform: translateX(-2px);
-  }
-  55%,
-  85% {
-    transform: translateX(2.5px);
+  40% {
+    transform: translateY(-12%);
   }
 }
 @keyframes mascot-enter {
@@ -502,63 +435,6 @@ body {
   to {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes mascot-swing {
-  0%,
-  100% {
-    transform: rotate(22deg);
-  }
-  50% {
-    transform: rotate(-22deg);
-  }
-}
-@keyframes mascot-sway {
-  0%,
-  100% {
-    transform: rotate(-2deg);
-  }
-  50% {
-    transform: rotate(2deg);
-  }
-}
-@keyframes mascot-jab {
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-  50% {
-    transform: translate(-3.5px, 4.5px);
-  }
-}
-@keyframes mascot-run-body {
-  0%,
-  100% {
-    transform: translateY(0) rotate(7deg);
-  }
-  50% {
-    transform: translateY(-3px) rotate(9deg);
-  }
-}
-@keyframes mascot-step {
-  0%,
-  100% {
-    transform: translate(-5px, 0);
-  }
-  25% {
-    transform: translate(0, -4px);
-  }
-  50% {
-    transform: translate(5px, 0);
-  }
-}
-@keyframes mascot-pump {
-  0%,
-  100% {
-    transform: rotate(-25deg);
-  }
-  50% {
-    transform: rotate(25deg);
   }
 }
 @keyframes mascot-peek {
@@ -585,45 +461,25 @@ body {
   }
 }
 
-/* ── Chunk the guide (components/home/chunk-guide.tsx, D-107) ───────────── */
+/* ── The home-page guide (components/home/mascot-guide.tsx, D-107) ──────── */
 /* On the home page the guide lands in the footer's spot, so the footer's own
-   Chunk steps aside while he is about. */
-html[data-chunk-guide] [data-chunk-seat="footer"] > .mascot {
+   Coco steps aside while he is about. */
+html[data-mascot-guide] [data-guide-seat="footer"] > .mascot {
   visibility: hidden;
-}
-.chunk-dust > i {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: var(--s);
-  height: var(--s);
-  border-radius: 9999px;
-  background: color-mix(in oklab, var(--brand-biscuit) 85%, var(--brand-cocoa));
-  opacity: 0;
-}
-@keyframes chunk-dust {
-  0% {
-    opacity: 0.9;
-    transform: translate(-50%, 0) scale(0.6);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(calc(-50% + var(--dx)), var(--dy)) scale(1.4);
-  }
 }
 /* The ring round the card he points at: it fades in and out for everyone;
    with motion allowed it also pulses outward (below). */
-.chunk-ring {
+.guide-ring {
   position: fixed;
   left: 0;
   top: 0;
   pointer-events: none;
   border: 2.5px solid var(--brand-gold);
   background: color-mix(in oklab, var(--brand-gold) 7%, transparent);
-  animation: chunk-ring-fade 2.6s ease-in-out both;
+  animation: guide-ring-fade 2.6s ease-in-out both;
   will-change: transform;
 }
-@keyframes chunk-ring-fade {
+@keyframes guide-ring-fade {
   0%,
   100% {
     opacity: 0;
@@ -633,7 +489,7 @@ html[data-chunk-guide] [data-chunk-seat="footer"] > .mascot {
     opacity: 1;
   }
 }
-@keyframes chunk-ring-pulse {
+@keyframes guide-ring-pulse {
   0% {
     box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand-gold) 60%, transparent);
   }
@@ -641,14 +497,33 @@ html[data-chunk-guide] [data-chunk-seat="footer"] > .mascot {
     box-shadow: 0 0 0 18px transparent;
   }
 }
-@keyframes mascot-tap {
-  0% {
-    opacity: 0.95;
-    transform: scale(0.5);
+@media (prefers-reduced-motion: no-preference) {
+  .coco-tail {
+    animation: coco-swish 2.4s ease-in-out infinite;
   }
-  100% {
-    opacity: 0;
-    transform: scale(2.6);
+  .coco-eyes {
+    animation: coco-blink 5.5s infinite;
+  }
+  .coco-swing-l {
+    animation: coco-leg 0.9s ease-in-out infinite;
+  }
+  .coco-swing-r {
+    animation: coco-leg 0.9s ease-in-out -0.45s infinite;
+  }
+  .coco-wave {
+    animation: coco-rock 0.5s ease-in-out infinite;
+  }
+  .coco-beat-l {
+    animation: coco-beat 0.36s ease-in-out infinite;
+  }
+  .coco-beat-r {
+    animation: coco-beat 0.36s ease-in-out -0.18s infinite;
+  }
+  .coco-tilt {
+    animation: coco-rock 3s ease-in-out infinite;
+  }
+  .coco-happy {
+    animation: coco-hop 0.6s ease-in-out infinite;
   }
 }
 
@@ -766,36 +641,6 @@ html[data-chunk-guide] [data-chunk-seat="footer"] > .mascot {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .mascot .mascot-body {
-    animation: mascot-bob 3.6s ease-in-out infinite;
-  }
-  .mascot .mascot-eyes {
-    animation: mascot-blink 5.5s infinite;
-  }
-  .mascot .mascot-flake {
-    animation: mascot-twinkle 3.2s ease-in-out infinite;
-  }
-  .mascot[data-mood="wave"] .mascot-arm-right {
-    animation: mascot-wave 1.8s ease-in-out infinite;
-  }
-  .mascot[data-mood="happy"] .mascot-body {
-    animation: mascot-hop 0.62s var(--ease-soft) infinite;
-  }
-  .mascot[data-mood="happy"] .mascot-arm-right {
-    animation: mascot-cheer-right 0.31s ease-in-out infinite;
-  }
-  .mascot[data-mood="happy"] .mascot-arm-left {
-    animation: mascot-cheer-left 0.31s ease-in-out infinite;
-  }
-  .mascot[data-mood="curious"] .mascot-body {
-    animation: mascot-tilt 3s ease-in-out infinite;
-  }
-  .mascot .mascot-look {
-    animation: mascot-look 4s ease-in-out infinite;
-  }
-  .mascot .mascot-sparkle {
-    animation: mascot-twinkle 0.9s ease-in-out infinite;
-  }
   .mascot .mascot-bubble {
     animation:
       pop-in 0.35s var(--ease-soft) both,
@@ -804,47 +649,11 @@ html[data-chunk-guide] [data-chunk-seat="footer"] > .mascot {
   .mascot-enter {
     animation: mascot-enter 0.9s var(--ease-soft) 0.4s both;
   }
-  .mascot[data-mood="sit"] .mascot-body {
-    animation: mascot-sway 3s ease-in-out infinite;
-  }
-  .mascot[data-mood="sit"] .mascot-leg-left {
-    animation: mascot-swing 0.9s ease-in-out infinite;
-  }
-  .mascot[data-mood="sit"] .mascot-leg-right {
-    animation: mascot-swing 0.9s ease-in-out -0.45s infinite;
-  }
-  .mascot[data-mood="point"] .mascot-point {
-    animation: mascot-jab 0.8s ease-in-out infinite;
-  }
-  .mascot[data-mood="point"] .mascot-tap {
-    animation: mascot-tap 0.8s ease-out 0.4s infinite;
-  }
-  .mascot[data-mood="run"] .mascot-body {
-    animation: mascot-run-body 0.32s ease-in-out infinite;
-  }
-  .mascot[data-mood="run"] .mascot-foot-left {
-    animation: mascot-step 0.32s linear infinite;
-  }
-  .mascot[data-mood="run"] .mascot-foot-right {
-    animation: mascot-step 0.32s linear -0.16s infinite;
-  }
-  .mascot[data-mood="run"] .mascot-arm-right {
-    animation: mascot-pump 0.32s ease-in-out infinite;
-  }
-  .mascot[data-mood="run"] .mascot-arm-left {
-    animation: mascot-pump 0.32s ease-in-out -0.16s infinite;
-  }
-  .mascot[data-mood="jump"] .mascot-body {
-    animation: none;
-  }
-  /* Chunk the guide (components/home/chunk-guide.tsx, D-107). */
-  .chunk-ring {
+  /* The home-page guide (components/home/mascot-guide.tsx, D-107). */
+  .guide-ring {
     animation:
-      chunk-ring-fade 2.6s ease-in-out both,
-      chunk-ring-pulse 0.85s ease-out 0.3s 3;
-  }
-  .chunk-dust > i {
-    animation: chunk-dust 0.6s var(--ease-soft) both;
+      guide-ring-fade 2.6s ease-in-out both,
+      guide-ring-pulse 0.85s ease-out 0.3s 3;
   }
   .mascot-peek {
     animation: mascot-peek 9s var(--ease-soft) 1s infinite both;

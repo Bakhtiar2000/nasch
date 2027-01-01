@@ -7,7 +7,7 @@ import {
   type Box,
   type Signals,
   type View,
-} from "./chunk-path";
+} from "./guide-path";
 
 const view: View = { navBottom: 72, height: 900, width: 1280, reach: 60 };
 

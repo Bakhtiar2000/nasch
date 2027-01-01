@@ -6,7 +6,7 @@ import { DEFAULT_HOME, getHome } from "@/lib/content/server";
 import type { HomeContent, HomeSectionView } from "@/lib/content/types";
 import { t } from "@/lib/messages";
 import { siteConfig } from "@/site.config";
-import { ChunkGuide } from "./chunk-guide";
+import { MascotGuide } from "./mascot-guide";
 import { HomeHero } from "./hero";
 import { GAP, TONE, type Tone } from "./parts";
 import {
@@ -113,7 +113,7 @@ export async function HomeSections() {
   const home = await getHome().catch(() => DEFAULT_HOME);
   // Product photos morph into the product page from the first shelf only.
   const morphId = home.sections.find((s) => s.type === "products")?.id;
-  // Chunk guides the page (D-107) unless staff switched him off on the hero.
+  // Coco guides the page (D-107) unless staff switched him off on the hero.
   const hero = home.sections.find((s) => s.type === "hero");
   const guide =
     siteConfig.delight.mascot &&
@@ -138,7 +138,7 @@ export async function HomeSections() {
           <Section s={s} at={at} home={home} morph={s.id === morphId} />
         </Suspense>
       ))}
-      {guide ? <ChunkGuide /> : null}
+      {guide ? <MascotGuide /> : null}
     </>
   );
 }
