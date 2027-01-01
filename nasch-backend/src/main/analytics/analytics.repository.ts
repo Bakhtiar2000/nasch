@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from 'src/generated/prisma';
+import type { Prisma, VisitorLinkSource } from 'src/generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 @Injectable()
@@ -20,6 +20,25 @@ export class AnalyticsRepository {
 
   insert(rows: Prisma.AnalyticsEventCreateManyInput[]) {
     return this.prisma.analyticsEvent.createMany({ data: rows });
+  }
+
+  /** The latest owner of a browser wins (D-114): an account or a guest order. */
+  linkVisitor(
+    visitorKey: string,
+    owner: { userId: string } | { orderId: string },
+    via: VisitorLinkSource,
+  ) {
+    const data = {
+      userId: 'userId' in owner ? owner.userId : null,
+      orderId: 'orderId' in owner ? owner.orderId : null,
+      via,
+      linkedAt: new Date(),
+    };
+    return this.prisma.analyticsVisitor.upsert({
+      where: { visitorKey },
+      create: { visitorKey, ...data },
+      update: data,
+    });
   }
 
   /** When the oldest raw event happened; null when there are none. */

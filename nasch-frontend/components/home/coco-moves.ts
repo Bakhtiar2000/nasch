@@ -12,8 +12,8 @@
 
 export type Pt = { x: number; y: number };
 
-/** The pose a move asks for: crossing sideways or going down. */
-export type Pose = "side" | "down";
+/** The pose a move asks for: crossing sideways, going down, or leaping up. */
+export type Pose = "side" | "down" | "up";
 
 /** A point of the art as shares of its box (viewBox 0 0 120 132). */
 export type Pivot = { px: number; py: number };
@@ -92,7 +92,7 @@ function pendulum(a: Pt, b: Pt) {
 /** How much his body lines up with the vine: in, hold, out. */
 const lean = (u: number) => Math.min(1, u / 0.2, (1 - u) / 0.2);
 
-export const COCO = {
+export const COCO: Record<Pose, Move> = {
   /** Along a row: the vine drops, he swings across, it springs back up. */
   side: {
     ms: 1600,
@@ -153,10 +153,29 @@ export const COCO = {
       };
     },
   },
+  /**
+   * Up to something he can grab (the rain rope, D-114): he springs up, rising
+   * fast and easing in, so he reaches it from below without overshooting.
+   */
+  up: {
+    ms: 650,
+    run: (k, a, b) => {
+      const rise = 1 - (1 - k) ** 2;
+      return {
+        f: {
+          x: lerp(a.x, b.x, ease(k)),
+          y: lerp(a.y, b.y, rise) + arc(k, 18),
+          rot: 12 * Math.sin(Math.PI * k),
+          sy: 1 + 0.06 * Math.sin(Math.PI * k),
+          pivot: MID,
+        },
+      };
+    },
+  },
 } satisfies Record<Pose, Move>;
 
 /** The typical distance of each move, for durations. */
-const BASE: Record<Pose, number> = { side: 200, down: 114 };
+const BASE: Record<Pose, number> = { side: 200, down: 114, up: 120 };
 
 /** How long a move takes over `dist` units: longer for longer, within reason. */
 export function durationOf(which: Pose, dist: number) {

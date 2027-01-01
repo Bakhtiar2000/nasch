@@ -69,7 +69,7 @@ export function LoginForm() {
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form data-clarity-mask="true" onSubmit={onSubmit} noValidate className="space-y-5">
       <Field
         id="identifier"
         label={t.login.identifier}

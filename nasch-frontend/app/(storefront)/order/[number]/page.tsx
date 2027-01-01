@@ -24,7 +24,8 @@ async function Content({ params, searchParams }: PageProps<"/order/[number]">) {
 
 export default function Page(props: PageProps<"/order/[number]">) {
   return (
-    <main>
+    // Personal details: hidden from session recordings (D-114).
+    <main data-clarity-mask="true">
       <Suspense fallback={<Loading />}>
         <Content {...props} />
       </Suspense>

@@ -95,7 +95,7 @@ export function ReviewForm({ slug }: { slug: string }) {
   });
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form data-clarity-mask="true" onSubmit={submit} noValidate className="space-y-4">
       <Controller
         control={form.control}
         name="rating"

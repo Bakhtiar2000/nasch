@@ -64,7 +64,7 @@ export function RegisterForm() {
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form data-clarity-mask="true" onSubmit={onSubmit} noValidate className="space-y-5">
       <Field
         id="fullName"
         label={t.register.fullName}

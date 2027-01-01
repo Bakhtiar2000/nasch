@@ -1,5 +1,6 @@
 import {
   DEFAULT_MAX_IN_FLIGHT,
+  kindOf,
   maxInFlight,
   shouldShed,
 } from './load-shedding.middleware';
@@ -17,6 +18,20 @@ describe('load shedding', () => {
     expect(shouldShed(100, 100, 'GET', '/api/v1/products')).toBe(true);
     expect(shouldShed(100, 100, 'POST', '/api/v1/orders')).toBe(false);
     expect(shouldShed(125, 100, 'POST', '/api/v1/orders')).toBe(true);
+  });
+
+  it('sheds visit statistics first, at three quarters of the cap', () => {
+    expect(kindOf('POST', '/api/v1/events')).toBe('analytics');
+    expect(kindOf('POST', '/api/v1/events/identify')).toBe('analytics');
+    expect(kindOf('POST', '/api/v1/vitals')).toBe('analytics');
+    expect(kindOf('POST', '/api/v1/eventsx')).toBe('write');
+    expect(kindOf('GET', '/api/v1/admin/reports/visitors')).toBe('read');
+    expect(shouldShed(74, 100, 'POST', '/api/v1/events')).toBe(false);
+    expect(shouldShed(75, 100, 'POST', '/api/v1/events')).toBe(true);
+    expect(shouldShed(75, 100, 'POST', '/api/v1/vitals')).toBe(true);
+    // A page read and an order are still admitted at that load.
+    expect(shouldShed(75, 100, 'GET', '/api/v1/products')).toBe(false);
+    expect(shouldShed(75, 100, 'POST', '/api/v1/orders')).toBe(false);
   });
 
   it('never sheds monitoring, and never when switched off', () => {

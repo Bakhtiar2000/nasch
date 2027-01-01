@@ -223,7 +223,7 @@ export function OrderPanel({
   if (lookup && result.isLoading) return <Loading />;
 
   return (
-    <form
+    <form data-clarity-mask="true"
       className="max-w-md space-y-4"
       onSubmit={(e) => {
         e.preventDefault();

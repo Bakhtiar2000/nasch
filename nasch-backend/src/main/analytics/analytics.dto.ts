@@ -30,10 +30,17 @@ export const BROWSER_EVENTS = [
   'begin_checkout',
   'add_shipping_info',
   'add_payment_info',
+  // D-114: attention on a page. Several per page view, batched with the rest.
+  'scroll',
+  'user_engagement',
 ] as const;
 export type BrowserEvent = (typeof BROWSER_EVENTS)[number];
 
 const BROWSER_ID = /^[0-9a-f]{32}$/;
+
+export const SCROLL_STEPS = [25, 50, 75, 90] as const;
+/** One engagement piece covers at most this much visible time. */
+export const MAX_ENGAGED_SECONDS = 1800;
 
 export class TouchDto {
   @IsOptional() @IsString() @MaxLength(200) source?: string;
@@ -62,6 +69,19 @@ export class BrowserEventDto {
   @IsOptional() @IsInt() @Min(1) @Max(999) quantity?: number;
   @IsOptional() @IsString() @MaxLength(100) searchTerm?: string;
   @IsOptional() @IsString() @MaxLength(100) listName?: string;
+  /** `scroll` only: how far down the page, in steps. */
+  @IsOptional() @IsIn(SCROLL_STEPS) scrollPercent?: number;
+  /** `user_engagement` only: seconds the page was on screen since the last piece. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ENGAGED_SECONDS)
+  engagedSeconds?: number;
+}
+
+/** A signed-in customer's browser says which visitor id it carries (D-114). */
+export class IdentifyDto {
+  @Matches(BROWSER_ID) visitorId: string;
 }
 
 export class EventBatchDto {

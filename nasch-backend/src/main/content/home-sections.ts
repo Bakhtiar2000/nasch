@@ -162,7 +162,7 @@ export const HOME_SECTION_TYPES = {
         'layout',
         'Design',
         [
-          ['classic', 'Cocoa with Chunk (a picture is optional)'],
+          ['classic', 'Cocoa with Coco (a picture is optional)'],
           ['full', 'Full picture, words on the left'],
           ['fixed', 'Fixed picture: it stays still while the page scrolls'],
           ['splitRight', 'Words on the left, picture on the right'],
@@ -188,8 +188,8 @@ export const HOME_SECTION_TYPES = {
       }),
       {
         key: 'showMascot',
-        // Chunk guides the whole home page from the header (D-107).
-        label: 'Show Chunk guiding the home page',
+        // Coco guides the whole home page from the header (D-107, D-112).
+        label: 'Show Coco guiding the home page',
         kind: 'toggle',
         default: true,
       },

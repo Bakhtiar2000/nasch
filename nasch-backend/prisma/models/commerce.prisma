@@ -21,8 +21,8 @@ model Coupon {
   updatedAt        DateTime   @updatedAt
 
   redemptions    CouponRedemption[]
-  referrer       User?           @relation("ReferralCode", fields: [referrerId], references: [id], onDelete: SetNull)
-  referralReward ReferralReward? @relation("RewardCoupon")
+  referrer       User?              @relation("ReferralCode", fields: [referrerId], references: [id], onDelete: SetNull)
+  referralReward ReferralReward?    @relation("RewardCoupon")
 
   @@map("coupons")
 }
@@ -56,6 +56,9 @@ model Cart {
   userId     String?  @unique
   // Random 256-bit token the browser keeps; stored hashed.
   guestToken String?  @unique
+  // A guest basket's browser (keyed hash, D-114), so the console can say
+  // whose it is once that browser is known. Never set on an account basket.
+  visitorKey String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -174,6 +177,7 @@ model Order {
   returns          ReturnRequest[]
   refunds          Refund[]
   batchAllocations BatchAllocation[]
+  visitors         AnalyticsVisitor[]
   lead             Lead?
   quote            Quote?
   referralReward   ReferralReward?

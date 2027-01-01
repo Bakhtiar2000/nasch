@@ -1,7 +1,8 @@
 /**
  * First-party analytics, browser half (M-42). Pure rules here; side effects
  * in `client.ts`. The server normalises touches and hashes ids; this side only
- * collects what the URL and referrer say and keeps ids random.
+ * collects what the URL and referrer say and keeps ids random. A signed-in
+ * customer's browser is linked to their account by the server (D-114).
  */
 
 export const BROWSER_EVENTS = [
@@ -17,6 +18,9 @@ export const BROWSER_EVENTS = [
   "begin_checkout",
   "add_shipping_info",
   "add_payment_info",
+  // D-114: attention on a page.
+  "scroll",
+  "user_engagement",
 ] as const;
 export type BrowserEvent = (typeof BROWSER_EVENTS)[number];
 
@@ -26,6 +30,8 @@ export interface EventProps {
   quantity?: number;
   searchTerm?: string;
   listName?: string;
+  scrollPercent?: number;
+  engagedSeconds?: number;
 }
 
 export interface RawTouch {
@@ -126,4 +132,37 @@ export function optedOut(nav: {
   doNotTrack?: string | null;
 }): boolean {
   return nav.globalPrivacyControl === true || nav.doNotTrack === "1";
+}
+
+/** How far down a page counts, in steps (the server accepts only these). */
+export const SCROLL_STEPS = [25, 50, 75, 90] as const;
+/** The server's cap on one piece of visible time. */
+export const MAX_ENGAGED_SECONDS = 1800;
+
+/**
+ * How far down the page the bottom of the screen is, in percent; null when
+ * the page does not scroll (it is all on screen, which says nothing).
+ */
+export function scrollDepth(
+  scrollTop: number,
+  viewport: number,
+  pageHeight: number,
+): number | null {
+  if (pageHeight <= viewport + 1) return null;
+  return Math.min(100, ((scrollTop + viewport) / pageHeight) * 100);
+}
+
+/** Steps reached at this depth and not reported yet, smallest first. */
+export function stepsReached(
+  depth: number | null,
+  reported: ReadonlySet<number>,
+): number[] {
+  if (depth === null) return [];
+  return SCROLL_STEPS.filter((s) => depth >= s && !reported.has(s));
+}
+
+/** Visible time worth a piece: whole seconds, at least one, capped. */
+export function engagedSeconds(ms: number): number | null {
+  const s = Math.round(ms / 1000);
+  return s >= 1 ? Math.min(s, MAX_ENGAGED_SECONDS) : null;
 }

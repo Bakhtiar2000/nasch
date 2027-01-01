@@ -1,13 +1,25 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from 'src/generated/prisma';
 import { toCsv } from 'src/utils/csv';
 import { money, subtract, sum, ZERO, type Money } from 'src/utils/money';
 import { DELIVERY_DEFINITIONS, rollUp } from './delivery-outcomes';
 import type {
+  InterestQueryDto,
   ReportQueryDto,
   ReportType,
+  VisitorRangeDto,
+  VisitorsQueryDto,
   WebVitalsQueryDto,
 } from './report.dto';
+import {
+  INTEREST_DEFINITIONS,
+  parsePerson,
+  type Person,
+} from './visitor-interest';
 import type { WebVitalMetric } from 'src/generated/prisma';
 import { rate as rateVital, THRESHOLDS } from 'src/main/analytics/web-vitals';
 import {
@@ -19,7 +31,9 @@ import {
 import {
   ReportRepository,
   UNKNOWN,
+  type InterestSort,
   type ReportFilter,
+  type VisitorRow,
   type VitalRow,
 } from './report.repository';
 import { dhakaDate, dhakaDayStart } from 'src/common/dhaka-time';
@@ -29,11 +43,78 @@ const TOP = 10;
 /** Fewer samples than this and a percentile says little; the page says so. */
 export const VITALS_MIN_SAMPLES = 20;
 const EXPORT_ROWS = 500;
+const INTEREST_ROWS = 50;
+const VISITOR_PAGE = 25;
+const TIMELINE_ROWS = 300;
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
 const m = (v: Prisma.Decimal | null | undefined): Money =>
   v ? money(v) : ZERO;
 const fixed = (v: Money) => v.toFixed(2);
+/** A guest checkout's synthetic address is not an email anyone reads. */
+const realEmail = (e: string | null) =>
+  e && !e.endsWith('@guest.local') ? e : null;
+
+type InterestRow = Awaited<
+  ReturnType<ReportRepository['productInterest']>
+>[number];
+
+function interestRow(p: InterestRow) {
+  return {
+    productId: p.productId,
+    name: p.name,
+    slug: p.slug,
+    views: p.views,
+    viewers: p.viewers,
+    wishlisted: p.wishlisted,
+    addedToBasket: p.addedToBasket,
+    basketRate: rate(p.addedToBasket, p.viewers),
+    viewerBuyers: p.viewerBuyers,
+    notBought: Math.max(0, p.viewers - p.viewerBuyers),
+    buyRate: rate(p.viewerBuyers, p.viewers),
+    readMostRate: rate(p.readMost, p.viewers),
+    averageSeconds: p.views ? Math.round(p.engagedSeconds / p.views) : null,
+    orders: p.orders,
+    units: p.units,
+  };
+}
+
+/** Who a visitor row is, as the console shows it (D-114). */
+function visitorRow(v: VisitorRow) {
+  return {
+    personId: v.personId,
+    who: v.userId
+      ? {
+          kind: 'customer' as const,
+          customerId: v.userId,
+          name: v.fullName,
+          phone: v.phone,
+          email: realEmail(v.email),
+        }
+      : v.orderId
+        ? {
+            kind: 'guest' as const,
+            name: v.guestName,
+            phone: v.guestPhone,
+            email: null,
+          }
+        : null,
+    level: v.level,
+    returning: v.returning,
+    browsers: v.browsers,
+    sessions: v.sessions,
+    pageViews: v.pageViews,
+    productsViewed: v.productsViewed,
+    wishlistAdds: v.wishlistAdds,
+    basketAdds: v.basketAdds,
+    checkouts: v.checkouts,
+    orders: v.orders,
+    engagedSeconds: v.engagedSeconds,
+    firstSeenAt: v.firstSeenAt,
+    lastSeenAt: v.lastSeenAt,
+    source: v.source,
+  };
+}
 
 @Injectable()
 export class ReportService {
@@ -205,6 +286,121 @@ export class ReportService {
     };
   }
 
+  /**
+   * Visit data older than 13 months is folded into daily totals, which know
+   * no people or products: a range reaching past that counts from there.
+   */
+  private rawRange(r: ReportRange) {
+    const keptFrom = rawKeptFrom(new Date());
+    const partial = r.from < keptFrom;
+    return {
+      start: partial ? dhakaDayStart(keptFrom) : r.start,
+      countedFrom: partial ? keptFrom : null,
+    };
+  }
+
+  /** Per product: looked, basket, bought, attention (D-114). */
+  async productInterest(q: InterestQueryDto) {
+    const r = this.range(q);
+    const f = this.filter(q);
+    const sort: InterestSort = q.sort ?? 'viewers';
+    const { start, countedFrom } = this.rawRange(r);
+    const rows = await this.repo.productInterest(
+      start,
+      r.end,
+      f,
+      sort,
+      INTEREST_ROWS,
+    );
+    return {
+      range: { from: r.from, to: r.to },
+      filter: { source: f.source ?? null, campaign: f.campaign ?? null },
+      sort,
+      countedFrom,
+      rows: rows.map(interestRow),
+      definitions: INTEREST_DEFINITIONS,
+    };
+  }
+
+  /** The people behind the visits, most interested first (D-114). */
+  async visitors(q: VisitorsQueryDto) {
+    const r = this.range(q);
+    const { start, countedFrom } = this.rawRange(r);
+    const page = q.page ?? 1;
+    const [rows, summary] = await Promise.all([
+      this.repo.visitors(
+        start,
+        r.end,
+        {
+          level: q.level,
+          identified: q.identified === 'yes',
+          productId: q.productId,
+          q: q.q,
+        },
+        (page - 1) * VISITOR_PAGE,
+        VISITOR_PAGE,
+      ),
+      this.repo.visitorSummary(start, r.end),
+    ]);
+    const total = n(rows[0]?.total);
+    return {
+      range: { from: r.from, to: r.to },
+      countedFrom,
+      summary,
+      rows: rows.map(visitorRow),
+      meta: {
+        pageNumber: page,
+        pageSize: VISITOR_PAGE,
+        totalPages: Math.max(1, Math.ceil(total / VISITOR_PAGE)),
+        totalCount: total,
+      },
+      definitions: INTEREST_DEFINITIONS,
+    };
+  }
+
+  /** One person: their figures for the period and what they did, newest first. */
+  async visitor(personId: string, q: VisitorRangeDto) {
+    const person: Person | null = parsePerson(personId);
+    if (!person) throw new NotFoundException('Unknown visitor');
+    const r = this.range(q);
+    const { start, countedFrom } = this.rawRange(r);
+    const [rows, keys] = await Promise.all([
+      this.repo.visitors(start, r.end, { person }, 0, 1),
+      this.repo.visitorKeysOf(person),
+    ]);
+    const timeline = await this.repo.visitorTimeline(
+      keys,
+      start,
+      r.end,
+      TIMELINE_ROWS,
+    );
+    return {
+      range: { from: r.from, to: r.to },
+      countedFrom,
+      visitor: rows[0] ? visitorRow(rows[0]) : null,
+      timeline: timeline.map((e) => ({
+        name: e.name,
+        at: e.occurredAt,
+        path: e.path,
+        product: e.productId ? { id: e.productId, name: e.productName } : null,
+        quantity: e.quantity,
+        searchTerm: e.searchTerm,
+        listName: e.listName,
+        scrollPercent: e.scrollPercent,
+        engagedSeconds: e.engagedSeconds,
+        orderNumber: e.orderNumber,
+        value: e.value ? fixed(m(e.value)) : null,
+        source: e.source,
+        medium: e.medium,
+        campaign: e.campaign,
+        // Which visit it belongs to; an opaque label, not the stored key.
+        visit: e.sessionKey ? e.sessionKey.slice(0, 8) : null,
+      })),
+      truncated: timeline.length === TIMELINE_ROWS,
+      definitions: INTEREST_DEFINITIONS,
+    };
+  }
+
   /** A report as CSV (formula-safe, UTF-8 with BOM for Excel). */
   async csv(type: ReportType, q: ReportQueryDto) {
     const r = this.range(q);
@@ -234,6 +430,46 @@ export class ReportService {
           d.paidOrders,
           d.delivered,
         ]),
+      );
+    }
+    if (type === 'interest') {
+      const { start } = this.rawRange(r);
+      const rows = await this.repo.productInterest(
+        start,
+        r.end,
+        f,
+        'viewers',
+        EXPORT_ROWS,
+      );
+      return toCsv(
+        [
+          'product',
+          'views',
+          'viewers',
+          'wishlisted',
+          'added_to_basket',
+          'viewers_who_ordered',
+          'viewers_not_ordered',
+          'read_most_pct',
+          'average_seconds',
+          'orders',
+          'units',
+        ],
+        rows
+          .map(interestRow)
+          .map((p) => [
+            p.name,
+            p.views,
+            p.viewers,
+            p.wishlisted,
+            p.addedToBasket,
+            p.viewerBuyers,
+            p.notBought,
+            p.readMostRate ?? '',
+            p.averageSeconds ?? '',
+            p.orders,
+            p.units,
+          ]),
       );
     }
     if (type === 'products') {

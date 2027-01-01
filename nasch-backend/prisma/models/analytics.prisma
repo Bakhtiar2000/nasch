@@ -1,5 +1,7 @@
-// M-42: first-party analytics (D-23). Anonymous: the browser's random visitor
-// and session ids are stored only as keyed hashes; no user id, phone or email.
+// M-42: first-party analytics (D-23). The browser's random visitor and session
+// ids are stored only as keyed hashes; an event row holds no user id, phone or
+// email. Who a browser belongs to is kept apart, in `analytics_visitors`
+// (D-114), so a person is shown by joining, and erasing them drops the link.
 // Browser events describe behaviour; purchase, refund, generate_lead and
 // subscribe_newsletter are written by the server only, so money and leads in
 // reports never depend on what a browser says. Append-only (trigger); rows
@@ -22,33 +24,67 @@ enum AnalyticsEventName {
   refund
   generate_lead
   subscribe_newsletter
+  // D-114: how far down a page the visitor scrolled (25/50/75/90 %), and how
+  // long it was on screen (seconds, sent in pieces when the page is hidden).
+  scroll
+  user_engagement
 }
 
 model AnalyticsEvent {
-  id         String             @id @default(uuid())
-  name       AnalyticsEventName
+  id             String             @id @default(uuid())
+  name           AnalyticsEventName
   // Server time: a browser clock is not trusted.
-  occurredAt DateTime           @default(now())
-  visitorKey String?
-  sessionKey String?
-  path       String?
-  locale     Locale?
-  productId  String?
-  orderId    String?
-  quantity   Int?
-  value      Decimal?           @db.Decimal(12, 2)
-  currency   String?
-  searchTerm String?
-  listName   String?
+  occurredAt     DateTime           @default(now())
+  visitorKey     String?
+  sessionKey     String?
+  path           String?
+  locale         Locale?
+  productId      String?
+  orderId        String?
+  quantity       Int?
+  value          Decimal?           @db.Decimal(12, 2)
+  currency       String?
+  searchTerm     String?
+  listName       String?
+  // scroll: 25, 50, 75 or 90. user_engagement: visible seconds (1–1800).
+  scrollPercent  Int?
+  engagedSeconds Int?
   // The session's last-touch traffic source, for funnel filters.
-  source     String?
-  medium     String?
-  campaign   String?
+  source         String?
+  medium         String?
+  campaign       String?
 
   @@index([occurredAt])
   @@index([name, occurredAt])
   @@index([sessionKey])
+  // A visitor's history (the console's visitor page, "returning" checks).
+  @@index([visitorKey, occurredAt])
   @@map("analytics_events")
+}
+
+enum VisitorLinkSource {
+  SIGN_IN
+  ORDER
+}
+
+/// Who a browser belongs to (D-114): a customer account, or, for a guest, the
+/// order it placed (name and phone are on the order). Written when a signed-in
+/// customer's browser says which visitor id it has, or when an order is placed
+/// from it. The latest link wins; signing out gives the browser a new visitor
+/// id, so a shared computer does not mix two people. Deleting the account
+/// deletes the link; the events stay, anonymous again.
+model AnalyticsVisitor {
+  visitorKey String            @id
+  userId     String?
+  orderId    String?
+  via        VisitorLinkSource
+  linkedAt   DateTime          @default(now())
+
+  user  User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("analytics_visitors")
 }
 
 /// Events older than 13 months, folded into one row per Dhaka day, event and

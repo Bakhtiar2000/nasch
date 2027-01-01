@@ -47,7 +47,7 @@ export function ForgotForm() {
 
   if (!identifier)
     return (
-      <form
+      <form data-clarity-mask="true"
         noValidate
         className="space-y-5"
         onSubmit={ask.handleSubmit(async (v) => {
@@ -96,7 +96,7 @@ export function ForgotForm() {
 
   const errs = set.formState.errors;
   return (
-    <form
+    <form data-clarity-mask="true"
       noValidate
       className="space-y-5"
       onSubmit={set.handleSubmit(async (v) => {

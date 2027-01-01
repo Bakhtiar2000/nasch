@@ -47,12 +47,23 @@ function markUsed() {
   usedListeners.forEach((f) => f());
 }
 
+/**
+ * Coco pulling the rope (D-114): `by` stretches it this many pixels, then
+ * `release` lets go with that strength. His pull rains like the visitor's but
+ * is not theirs, so the rope keeps hinting until they pull it themselves.
+ */
+const ROPE_TUG = "nasch:rope-tug";
+type Tug = { by: number } | { release: number };
+export function tugRope(detail: Tug) {
+  window.dispatchEvent(new CustomEvent<Tug>(ROPE_TUG, { detail }));
+}
+
 /** How strong a pull of `dy` pixels is, 0..1. */
 export const strengthOf = (dy: number) =>
   Math.min(1, Math.max(0, dy / MAX_PULL));
 
 /** How long the rope looks for a strength: it resists towards the end. */
-const stretchOf = (s: number) => MAX_PULL * (1 - (1 - s) ** 2);
+export const stretchOf = (s: number) => MAX_PULL * (1 - (1 - s) ** 2);
 
 /** What the rain will be, for the meter beside the rope. */
 export function rainWord(s: number): string {
@@ -88,8 +99,13 @@ export function RainRope() {
     };
   }, []);
 
-  if (!siteConfig.delight.rainRope || !siteConfig.delight.cocoaFlurry)
-    return null;
+  // Coco's pull: the same stretch, meter and rain, without marking it used.
+  const tug = useRef<(d: Tug) => void>(() => {});
+  useEffect(() => {
+    const on = (e: Event) => tug.current((e as CustomEvent<Tug>).detail);
+    window.addEventListener(ROPE_TUG, on);
+    return () => window.removeEventListener(ROPE_TUG, on);
+  }, []);
 
   /** Back to rest with a little bounce (at once for reduced motion). */
   const springBack = (from: number) => {
@@ -117,17 +133,32 @@ export function RainRope() {
     spring.current = requestAnimationFrame(step);
   };
 
-  const release = (s: number) => {
+  const release = (s: number, byCoco = false) => {
     setDragging(false);
     start.current = null;
     if (s >= MIN_STRENGTH) {
       startFlurry(s);
-      navigator.vibrate?.(Math.round(10 + 30 * s));
-      markUsed();
+      if (!byCoco) {
+        navigator.vibrate?.(Math.round(10 + 30 * s));
+        markUsed();
+      }
     }
     setStrength(0);
     springBack(stretchOf(s));
   };
+
+  useEffect(() => {
+    tug.current = (d) => {
+      if ("release" in d) return release(d.release, true);
+      if (spring.current) cancelAnimationFrame(spring.current);
+      const by = Math.min(MAX_PULL, Math.max(0, d.by));
+      setExtra(by);
+      setStrength(1 - Math.sqrt(1 - by / MAX_PULL));
+    };
+  });
+
+  if (!siteConfig.delight.rainRope || !siteConfig.delight.cocoaFlurry)
+    return null;
 
   const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -212,6 +243,7 @@ export function RainRope() {
         </svg>
         <button
           type="button"
+          data-rope-handle
           aria-label={t.delight.ropeLabel}
           aria-describedby={`${id}-hint`}
           onPointerDown={onPointerDown}

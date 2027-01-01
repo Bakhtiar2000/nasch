@@ -39,7 +39,11 @@ export interface AbandonedReport {
   };
   rows: {
     cartId: string;
+    /** A guest's basket (D-114): listed, never reminded. */
+    guest: boolean;
     customer: { id: string; name: string } | null;
+    /** A guest known only by an order placed from the same browser. */
+    guestContact: { name: string; phone: string } | null;
     lastActivityAt: string;
     items: number;
     remindersSent: number;

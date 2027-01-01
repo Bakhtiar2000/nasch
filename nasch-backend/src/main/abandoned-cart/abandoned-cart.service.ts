@@ -150,30 +150,44 @@ export class AbandonedCartService
     const rule = await this.rule();
     const { from, to } = activityWindow(now, rule);
     const size = 25;
+    // The list shows guests' baskets too (D-114); only signed-in customers
+    // can be reminded, because only they have an address to remind.
     const [carts, total, stats, enabled] = await Promise.all([
-      this.repo.carts(from, to, (pageNumber - 1) * size, size),
-      this.repo.count(from, to),
+      this.repo.carts(from, to, (pageNumber - 1) * size, size, true),
+      this.repo.count(from, to, true),
       this.repo.stats(new Date(now.getTime() - 30 * 24 * 3_600_000)),
       this.settings.get<boolean>('cartReminder.enabled'),
     ]);
-    const users = new Map(
-      (await this.repo.users(carts.map((c) => c.userId!))).map((u) => [
-        u.id,
-        u,
-      ]),
-    );
+    const [accounts, owners] = await Promise.all([
+      this.repo.users(carts.flatMap((c) => (c.userId ? [c.userId] : []))),
+      this.repo.guestOwners(
+        carts.flatMap((c) => (!c.userId && c.visitorKey ? [c.visitorKey] : [])),
+      ),
+    ]);
+    const users = new Map(accounts.map((u) => [u.id, u]));
+    const guests = new Map(owners.map((o) => [o.visitorKey, o] as const));
     return {
       enabled,
       rule,
       last30Days: stats,
       rows: carts.map((c) => {
-        const u = users.get(c.userId!);
+        const u = c.userId ? users.get(c.userId) : undefined;
+        const g = c.visitorKey ? guests.get(c.visitorKey) : undefined;
         const sent = c.reminders.filter(
           (r) => r.cartUpdatedAt.getTime() === c.updatedAt.getTime(),
         );
         return {
           cartId: c.id,
-          customer: u ? { id: u.id, name: u.fullName } : null,
+          guest: !c.userId,
+          customer: u
+            ? { id: u.id, name: u.fullName }
+            : g?.user
+              ? { id: g.user.id, name: g.user.fullName }
+              : null,
+          /** A guest known only by an order placed from the same browser. */
+          guestContact: g?.order
+            ? { name: g.order.customerName, phone: g.order.customerPhone }
+            : null,
           lastActivityAt: c.updatedAt,
           items: c.items.reduce((n, i) => n + i.quantity, 0),
           remindersSent: sent.length,

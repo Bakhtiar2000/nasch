@@ -12,6 +12,7 @@ import {
   needsChoice,
   purchaseEvents,
   readConsent,
+  recordable,
   safeTerm,
   tagsFrom,
 } from "./consent";
@@ -26,6 +27,10 @@ describe("tags", () => {
       tagsFrom({ ga4: "UA-1-1", gtm: "GTM-<script>", metaPixel: "abc" }),
     ).toEqual({});
     expect(tagsFrom({ ga4: " G-ABC1234 " })).toEqual({ ga4: "G-ABC1234" });
+    expect(tagsFrom({ clarity: " abc123xyz " })).toEqual({
+      clarity: "abc123xyz",
+    });
+    expect(tagsFrom({ clarity: "ABC-<x>" })).toEqual({});
   });
 });
 
@@ -62,26 +67,45 @@ describe("consent record", () => {
       ga4: false,
       gtm: false,
       metaPixel: false,
+      clarity: false,
     });
     expect(allowedVendors(all, consentOf(true, false, now), false)).toEqual({
       ga4: true,
       gtm: true,
       metaPixel: false,
+      clarity: false,
     });
     expect(allowedVendors(all, consentOf(false, true, now), false)).toEqual({
       ga4: false,
       gtm: false,
       metaPixel: true,
+      clarity: false,
     });
     // Global Privacy Control wins over a stored yes.
     expect(allowedVendors(all, consentOf(true, true, now), true)).toEqual({
       ga4: false,
       gtm: false,
       metaPixel: false,
+      clarity: false,
     });
     expect(
       allowedVendors({ ga4: "G-ABC1234" }, consentOf(true, true, now), false),
-    ).toEqual({ ga4: true, gtm: false, metaPixel: false });
+    ).toEqual({ ga4: true, gtm: false, metaPixel: false, clarity: false });
+  });
+
+  it("loads Clarity with measurement consent only, never under GPC", () => {
+    const now = new Date(NOW);
+    const tags = { clarity: "abc123xyz" };
+    expect(
+      allowedVendors(tags, consentOf(true, false, now), false).clarity,
+    ).toBe(true);
+    expect(
+      allowedVendors(tags, consentOf(false, true, now), false).clarity,
+    ).toBe(false);
+    expect(allowedVendors(tags, consentOf(true, true, now), true).clarity).toBe(
+      false,
+    );
+    expect(needsChoice(tags, null, false)).toBe(true);
   });
 
   it("maps a choice to Consent Mode signals, denied by default", () => {
@@ -152,7 +176,46 @@ describe("what a vendor may see", () => {
   });
 });
 
+describe("where recordings may start (D-114)", () => {
+  it("starts on catalogue and content pages only", () => {
+    for (const p of [
+      "/",
+      "/shop",
+      "/product/dark-truffle",
+      "/collections",
+      "/collection/eid",
+      "/category/cookies",
+      "/search",
+      "/blog/new-box",
+      "/cart",
+      "/about",
+    ])
+      expect(recordable(p, ""), p).toBe(true);
+    for (const p of [
+      "/checkout",
+      "/login",
+      "/register",
+      "/forgot-password",
+      "/custom-orders",
+      "/account/orders",
+      "/order/NSC-1001",
+      "/track",
+      "/newsletter/confirm",
+    ])
+      expect(recordable(p, ""), p).toBe(false);
+    // A token in the address makes any page private.
+    expect(recordable("/shop", "?t=abc123")).toBe(false);
+    expect(recordable("/shop", "?utm_source=fb&sort=price")).toBe(true);
+  });
+});
+
 describe("event mapping", () => {
+  it("leaves scrolling and engagement to GA's own measurement", () => {
+    expect(gaEvent("scroll", { scrollPercent: 50 })).toBeNull();
+    expect(gaEvent("user_engagement", { engagedSeconds: 9 })).toBeNull();
+    expect(metaEvent("scroll", { scrollPercent: 50 })).toBeNull();
+  });
+
   it("maps to GA4 names with item ids, and never sends page views this way", () => {
     expect(gaEvent("page_view", { path: "/" })).toBeNull();
     expect(gaEvent("add_to_cart", { productId: "p1", quantity: 2 })).toEqual([

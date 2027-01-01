@@ -6,6 +6,7 @@ import { ConsentSettingsButton } from "@/components/consent-banner";
 import { SocialLinks } from "@/components/brand/social-icons";
 import { MenuLink } from "@/components/content/menu-link";
 import { Mascot } from "@/components/delight/mascot";
+import { FooterHello } from "@/components/footer-hello";
 import { RuntimeOnly } from "@/components/runtime-only";
 import { BRAND_ART } from "@/lib/brand";
 import { getFooterPages, getMenus } from "@/lib/content/server";
@@ -187,22 +188,22 @@ export function SiteFooter() {
               </RuntimeOnly>
             </Suspense>
           </div>
-          {/* Coco stands on the rule above the copyright, waving goodbye (D-106).
-              On the home page the guide lands here instead (D-107).
-              Absolutely placed so it takes no row of its own; the phone margin
-              leaves room so its bubble never covers the last links. */}
-          <div className="relative mt-28 flex flex-wrap items-center justify-between gap-4 border-t border-ivory/15 py-3 text-sm text-cream/70 lg:mt-10">
+          {/* Coco stands on the rule above the copyright, waving goodbye (D-106),
+              kept in from the right edge so the floating WhatsApp button never
+              covers him. His card with the store's phone, email and WhatsApp
+              (D-113) floats over the links beside him and takes no room.
+              On the home page the guide lands here instead (D-107). */}
+          <div className="relative mt-24 flex flex-wrap items-center justify-between gap-4 border-t border-ivory/15 py-3 text-sm text-cream/70 lg:mt-10">
             <div
               data-guide-seat="footer"
-              className="absolute bottom-full inset-e-2 sm:inset-e-6"
+              className="absolute bottom-full inset-e-20 flex sm:inset-e-24"
             >
-              <Mascot
-                mood="wave"
-                size={72}
-                say={t.delight.mascotFooter}
-                sayAt="left"
-                interactive
-              />
+              <Mascot mood="wave" size={72} interactive />
+              <Suspense fallback={null}>
+                <RuntimeOnly>
+                  <FooterHello />
+                </RuntimeOnly>
+              </Suspense>
             </div>
             <p>
               © {t.brand} · {t.footer.rights}

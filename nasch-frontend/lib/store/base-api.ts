@@ -8,6 +8,7 @@ import {
 import type { RootState } from "./store";
 import { signedOut, tokenRefreshed } from "./auth-slice";
 import { getCartToken } from "../cart/token";
+import { visitorIdForBasket } from "../analytics/client";
 import { toast } from "../toast";
 import { messageOf, noticeFor, type ApiExtra } from "./notices";
 
@@ -17,11 +18,17 @@ export const API_BASE = "/backend";
 const raw = fetchBaseQuery({
   baseUrl: API_BASE,
   credentials: "include",
-  prepareHeaders: (headers, { getState }) => {
+  prepareHeaders: (headers, { getState, endpoint }) => {
     const token = (getState() as RootState).auth.accessToken;
     if (token) headers.set("authorization", `Bearer ${token}`);
     const cart = getCartToken();
     if (cart) headers.set("x-cart-token", cart);
+    // A guest basket remembers its browser, so the console can name it
+    // once the browser is known (D-114). Only on "add to basket".
+    if (endpoint === "addToCart" && !token) {
+      const visitor = visitorIdForBasket();
+      if (visitor) headers.set("x-visitor-id", visitor);
+    }
     return headers;
   },
 });

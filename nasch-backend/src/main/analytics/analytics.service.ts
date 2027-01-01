@@ -1,7 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { analyticsSecret } from 'src/common/link-secrets';
-import type { AnalyticsEventName, Locale, Prisma } from 'src/generated/prisma';
+import {
+  UserRole,
+  VisitorLinkSource,
+  type AnalyticsEventName,
+  type Locale,
+  type Prisma,
+} from 'src/generated/prisma';
 import type { Money } from 'src/utils/money';
 import {
   anonymousKey,
@@ -18,6 +24,17 @@ import type {
 } from './analytics.dto';
 import { plausible, rate, vitalRoute } from './web-vitals';
 import { AnalyticsRepository } from './analytics.repository';
+
+/**
+ * An attention event without its measure says nothing; any other event needs
+ * no measure.
+ */
+const measured = (e: EventBatchDto['events'][number]) =>
+  e.name === 'scroll'
+    ? e.scrollPercent !== undefined
+    : e.name === 'user_engagement'
+      ? e.engagedSeconds !== undefined
+      : true;
 
 /** Server-only events: what reports count as money and leads. */
 type ServerEvent = Extract<
@@ -57,6 +74,11 @@ export class AnalyticsService {
     }
   }
 
+  /** The stored key for a browser's visitor id; null for a malformed one. */
+  visitorKeyOf(visitorId: string | undefined): string | null {
+    return anonymousKey(this.secret, visitorId);
+  }
+
   /** Browser events. Bots are dropped; nothing here can claim money. */
   async ingest(batch: EventBatchDto, userAgent: string | undefined) {
     if (isBot(userAgent)) return { accepted: 0 };
@@ -65,7 +87,7 @@ export class AnalyticsService {
     const touch = batch.touch
       ? normalizeTouch(batch.touch, this.ownHost)
       : null;
-    const rows = batch.events.map((e) => ({
+    const rows = batch.events.filter(measured).map((e) => ({
       name: e.name,
       visitorKey,
       sessionKey,
@@ -75,12 +97,34 @@ export class AnalyticsService {
       quantity: e.quantity ?? null,
       searchTerm: e.searchTerm?.trim().slice(0, 100) || null,
       listName: e.listName?.trim().slice(0, 100) || null,
+      scrollPercent: e.name === 'scroll' ? e.scrollPercent! : null,
+      engagedSeconds: e.name === 'user_engagement' ? e.engagedSeconds! : null,
       source: touch?.source ?? null,
       medium: touch?.medium ?? null,
       campaign: touch?.campaign ?? null,
     }));
-    await this.repo.insert(rows);
+    if (rows.length) await this.repo.insert(rows);
     return { accepted: rows.length };
+  }
+
+  /**
+   * A signed-in customer's browser is theirs from now on (D-114): its events,
+   * before and after, show under their name in the console. Staff browsing the
+   * shop are not visitors, so their browsers are never linked.
+   */
+  async identify(
+    user: { id: string; role: UserRole },
+    visitorId: string,
+  ): Promise<{ linked: boolean }> {
+    if (user.role !== UserRole.CUSTOMER) return { linked: false };
+    const visitorKey = anonymousKey(this.secret, visitorId);
+    if (!visitorKey) return { linked: false };
+    await this.repo.linkVisitor(
+      visitorKey,
+      { userId: user.id },
+      VisitorLinkSource.SIGN_IN,
+    );
+    return { linked: true };
   }
 
   /**
@@ -129,6 +173,8 @@ export class AnalyticsService {
       visitorKey?: string | null;
       sessionKey?: string | null;
       touch?: Pick<Touch, 'source' | 'medium' | 'campaign'> | null;
+      /** purchase: whose order it was, to link the browser (D-114). */
+      userId?: string | null;
     } = {},
   ) {
     try {
@@ -150,6 +196,21 @@ export class AnalyticsService {
       this.logger.error(
         `Analytics ${name} not recorded: ${e instanceof Error ? e.message : 'unknown'}`,
       );
+    }
+    // The browser that ordered belongs to the account, or to the guest whose
+    // name and phone are on the order. Best effort, like the event.
+    if (name === 'purchase' && data.visitorKey && data.orderId) {
+      try {
+        await this.repo.linkVisitor(
+          data.visitorKey,
+          data.userId ? { userId: data.userId } : { orderId: data.orderId },
+          VisitorLinkSource.ORDER,
+        );
+      } catch (e) {
+        this.logger.error(
+          `Visitor not linked to order: ${e instanceof Error ? e.message : 'unknown'}`,
+        );
+      }
     }
   }
 }

@@ -14,7 +14,7 @@ const cases: [string, Pt, Pt][] = [
   ["far down the page", { x: 300, y: 100 }, { x: 320, y: 1400 }],
 ];
 
-describe.each(["side", "down"] as const)("the %s move", (which) => {
+describe.each(["side", "down", "up"] as const)("the %s move", (which) => {
   it.each(cases)("%s starts and ends on its spots, upright", (_, a, b) => {
     const s = stepAt(which, 0, a, b).frame;
     const e = stepAt(which, 1, a, b).frame;
@@ -82,6 +82,22 @@ describe("the drop", () => {
     const pts = trailOf("down", a, b, 0, 1);
     expect(pts[0].x).toBeCloseTo(a.x, 1);
     expect(pts.at(-1)!.y).toBeCloseTo(b.y, 1);
+  });
+});
+
+describe("the leap up", () => {
+  it.each([
+    ["a short way", { x: 300, y: 400 }, { x: 360, y: 250 }],
+    ["from the foot of the screen", { x: 900, y: 900 }, { x: 1380, y: 170 }],
+  ])("rises %s to what he grabs without going past it", (_, a, b) => {
+    for (let i = 0; i <= 20; i++) {
+      const { frame } = stepAt("up", i / 20, a, b);
+      expect(frame.y).toBeGreaterThanOrEqual(b.y - 18);
+      expect(frame.y).toBeLessThanOrEqual(a.y);
+    }
+    const e = stepAt("up", 1, a, b).frame;
+    expect(e.x).toBeCloseTo(b.x, 1);
+    expect(e.y).toBeCloseTo(b.y, 1);
   });
 });
 

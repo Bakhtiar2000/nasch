@@ -6,6 +6,14 @@ import { registry } from './metrics';
 export const DEFAULT_MAX_IN_FLIGHT = 100;
 /** Writes (an order, a payment callback) get this much more room than reads. */
 const WRITE_HEADROOM = 1.25;
+/**
+ * Visit statistics and page-speed samples are turned away first, before a
+ * single page read: losing a few costs a report a few rows, while admitting
+ * them under load costs shoppers. Browsers send them with a beacon and never
+ * wait, so a 503 here is invisible to the visitor.
+ */
+const ANALYTICS_SHARE = 0.75;
+const ANALYTICS = /^\/api\/v1\/(events|vitals)(\/|$)/;
 /** Never shed: monitors must see an overloaded instance, not a 503. */
 const EXEMPT = /^\/(health|metrics)(\/|$)/;
 const RETRY_AFTER_SECONDS = 5;
@@ -30,6 +38,19 @@ export function maxInFlight(raw: string | undefined): number {
   return Number.isInteger(n) && n >= 0 ? n : DEFAULT_MAX_IN_FLIGHT;
 }
 
+export type RequestKind = 'analytics' | 'read' | 'write';
+
+export function kindOf(method: string, path: string): RequestKind {
+  if (ANALYTICS.test(path)) return 'analytics';
+  return method === 'GET' || method === 'HEAD' ? 'read' : 'write';
+}
+
+const SHARE: Record<RequestKind, number> = {
+  analytics: ANALYTICS_SHARE,
+  read: 1,
+  write: WRITE_HEADROOM,
+};
+
 /** Whether a request arriving now is turned away. */
 export function shouldShed(
   inFlight: number,
@@ -38,11 +59,7 @@ export function shouldShed(
   path: string,
 ): boolean {
   if (max === 0 || EXEMPT.test(path)) return false;
-  const limit =
-    method === 'GET' || method === 'HEAD'
-      ? max
-      : Math.ceil(max * WRITE_HEADROOM);
-  return inFlight >= limit;
+  return inFlight >= Math.ceil(max * SHARE[kindOf(method, path)]);
 }
 
 /**
@@ -53,7 +70,7 @@ export function shouldShed(
  * draining 20 s later). With a cap on requests in flight, the excess gets an
  * immediate 503 with Retry-After while the admitted ones keep their normal
  * speed. Writes have headroom over reads, so placing an order is the last
- * thing to be turned away.
+ * thing to be turned away; visit statistics are the first (D-114).
  */
 @Injectable()
 export class LoadSheddingMiddleware implements NestMiddleware {
@@ -63,10 +80,11 @@ export class LoadSheddingMiddleware implements NestMiddleware {
   private lastLog = 0;
 
   use(req: Request, res: Response, next: NextFunction): void {
-    if (shouldShed(this.inFlight, this.max, req.method, req.path)) {
-      const kind =
-        req.method === 'GET' || req.method === 'HEAD' ? 'read' : 'write';
-      shedTotal.inc({ kind });
+    // The address as the client sent it: `req.path` is relative to wherever
+    // the middleware was mounted, and the rules name full paths.
+    const path = (req.originalUrl || req.url).split('?')[0];
+    if (shouldShed(this.inFlight, this.max, req.method, path)) {
+      shedTotal.inc({ kind: kindOf(req.method, path) });
       const now = Date.now();
       if (now - this.lastLog >= LOG_EVERY_MS) {
         this.lastLog = now;

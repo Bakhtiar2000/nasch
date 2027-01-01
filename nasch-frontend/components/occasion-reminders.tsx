@@ -86,7 +86,7 @@ function AddForm() {
   });
 
   return (
-    <form
+    <form data-clarity-mask="true"
       onSubmit={submit}
       noValidate
       className="space-y-4 rounded-lg border border-biscuit bg-ivory p-4"

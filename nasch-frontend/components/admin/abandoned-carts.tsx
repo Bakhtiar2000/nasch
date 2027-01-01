@@ -7,7 +7,10 @@ import { Button } from "@/components/ui/button";
 import { can } from "@/lib/permissions";
 import { apiMessage } from "@/lib/store/base-api";
 import { useAppSelector } from "@/lib/store/hooks";
-import { useAbandonedCartsQuery } from "@/lib/store/settings-api";
+import {
+  useAbandonedCartsQuery,
+  type AbandonedReport,
+} from "@/lib/store/settings-api";
 import { Loading } from "@/components/ui/loading";
 
 const when = (iso: string | null) =>
@@ -19,7 +22,11 @@ const when = (iso: string | null) =>
       })
     : "—";
 
-/** Baskets signed-in customers left, and whether reminders brought them back. */
+/**
+ * Baskets left behind, and whether reminders brought them back. Guests'
+ * baskets are listed too (D-114), named when their browser is known; only
+ * signed-in customers who agreed to offers are reminded.
+ */
 export function AbandonedCarts() {
   const user = useAppSelector((s) => s.auth.user);
   const [page, setPage] = useState(1);
@@ -42,7 +49,9 @@ export function AbandonedCarts() {
               {data.enabled
                 ? `: first after ${data.rule.firstAfterHours} h, then every ${data.rule.repeatAfterHours} h, at most ${data.rule.maxReminders} per basket, none after ${data.rule.stopAfterDays} days.`
                 : "."}{" "}
-              Only customers who agreed to offers get one.
+              Only signed-in customers who agreed to offers get one; guests’
+              baskets are listed so you can see them, and named when the same
+              browser has ordered or signed in before.
               {can(user, "settings.manage") ? (
                 <>
                   {" "}
@@ -76,7 +85,9 @@ export function AbandonedCarts() {
                 <tbody>
                   {data.rows.map((r) => (
                     <tr key={r.cartId} className="border-b border-biscuit/60">
-                      <td className="py-2">{r.customer?.name ?? "—"}</td>
+                      <td className="py-2">
+                        <Who row={r} />
+                      </td>
                       <td>{r.items}</td>
                       <td>{when(r.lastActivityAt)}</td>
                       <td>
@@ -115,5 +126,18 @@ export function AbandonedCarts() {
         </>
       ) : null}
     </div>
+  );
+}
+
+function Who({ row: r }: { row: AbandonedReport["rows"][number] }) {
+  const name = r.customer?.name ?? r.guestContact?.name ?? null;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span>{name ?? (r.guest ? "Unknown guest" : "—")}</span>
+      {r.guestContact ? (
+        <span className="text-cocoa/70">{r.guestContact.phone}</span>
+      ) : null}
+      {r.guest ? <Badge>Guest</Badge> : null}
+    </span>
   );
 }

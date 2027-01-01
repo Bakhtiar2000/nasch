@@ -43,7 +43,7 @@ export function AcceptInviteForm() {
     );
 
   return (
-    <form
+    <form data-clarity-mask="true"
       noValidate
       className="space-y-5"
       onSubmit={handleSubmit(async (v) => {

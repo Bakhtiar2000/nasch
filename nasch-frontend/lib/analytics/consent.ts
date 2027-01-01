@@ -19,30 +19,37 @@ export interface Tags {
   ga4?: string;
   gtm?: string;
   metaPixel?: string;
+  /** Microsoft Clarity: heatmaps and recordings (D-114), a "measurement" tag. */
+  clarity?: string;
 }
 
 const GA4 = /^G-[A-Z0-9]{4,16}$/;
 const GTM = /^GTM-[A-Z0-9]{4,12}$/;
 const PIXEL = /^\d{6,20}$/;
+const CLARITY = /^[a-z0-9]{6,20}$/;
 
 /** The configured tags; a malformed id is treated as absent, not loaded. */
 export function tagsFrom(env: {
   ga4?: string;
   gtm?: string;
   metaPixel?: string;
+  clarity?: string;
 }): Tags {
   const t: Tags = {};
   const ga4 = env.ga4?.trim();
   const gtm = env.gtm?.trim();
   const px = env.metaPixel?.trim();
+  const cl = env.clarity?.trim();
   if (ga4 && GA4.test(ga4)) t.ga4 = ga4;
   if (gtm && GTM.test(gtm)) t.gtm = gtm;
   if (px && PIXEL.test(px)) t.metaPixel = px;
+  if (cl && CLARITY.test(cl)) t.clarity = cl;
   return t;
 }
 
-export const hasTags = (t: Tags) => !!(t.ga4 || t.gtm || t.metaPixel);
-export const hasAnalyticsTags = (t: Tags) => !!(t.ga4 || t.gtm);
+export const hasTags = (t: Tags) =>
+  !!(t.ga4 || t.gtm || t.metaPixel || t.clarity);
+export const hasAnalyticsTags = (t: Tags) => !!(t.ga4 || t.gtm || t.clarity);
 
 export interface Consent {
   v: 1;
@@ -103,6 +110,7 @@ export function allowedVendors(
     ga4: a && !!tags.ga4,
     gtm: a && !!tags.gtm,
     metaPixel: m && !!tags.metaPixel,
+    clarity: a && !!tags.clarity,
   };
 }
 
@@ -119,6 +127,24 @@ export function consentMode(consent: Consent | null) {
 }
 
 const PRIVATE = /^\/(order|account|track|newsletter)(\/|$)/;
+
+/**
+ * Where Clarity may start recording (D-114): catalogue and content pages.
+ * Forms with personal details (checkout, sign-in, account, inquiries) are
+ * never where a recording starts, and their fields are masked besides
+ * (`data-clarity-mask`), because a recording that started on the shop goes on
+ * through in-app navigation and Clarity has no documented way to stop it.
+ */
+const NOT_RECORDED =
+  /^\/(checkout|login|register|forgot-password|reset-password|accept-invite|custom-orders)(\/|$)/;
+const CATALOGUE =
+  /^\/(shop|collections?|category|product|search|blog|cart)?(\/|$)/;
+
+export function recordable(path: string, search: string): boolean {
+  if (isPrivate(path, search) || NOT_RECORDED.test(path)) return false;
+  // Catalogue pages, or a one-segment content page (`/about`).
+  return CATALOGUE.test(path) || /^\/[a-z0-9-]+$/.test(path);
+}
 
 /** A path a vendor may see: order pages collapse to a pattern. */
 export function cleanPath(path: string): string {
@@ -200,6 +226,8 @@ export function gaEvent(
   props: EventProps,
 ): [string, Params] | null {
   if (name === "page_view") return null; // sent with the clean address instead
+  // GA measures scrolling and engagement itself.
+  if (name === "scroll" || name === "user_engagement") return null;
   const p: Params = {};
   if (GA_ITEM_EVENTS.has(name) && props.productId)
     p.items = [{ item_id: props.productId, quantity: props.quantity ?? 1 }];

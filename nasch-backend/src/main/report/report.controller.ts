@@ -11,7 +11,15 @@ import type { Response } from 'express';
 import { AuthGuard } from 'src/guard/auth.guard';
 import { Can } from 'src/guard/permission.guard';
 import sendResponse from 'src/utils/sendResponse';
-import { ReportQueryDto, ReportTypeDto, WebVitalsQueryDto } from './report.dto';
+import {
+  InterestQueryDto,
+  PersonParamDto,
+  ReportQueryDto,
+  ReportTypeDto,
+  VisitorRangeDto,
+  VisitorsQueryDto,
+  WebVitalsQueryDto,
+} from './report.dto';
 import { ReportService } from './report.service';
 
 @Controller('admin/reports')
@@ -50,6 +58,48 @@ export class ReportController {
       success: true,
       message: 'Delivery outcomes fetched successfully',
       data: await this.reports.delivery(q),
+    });
+  }
+
+  /** Interest per product (D-114); counts only, no people. */
+  @Get('interest')
+  @UseGuards(AuthGuard, Can('reports.view'))
+  async interest(@Query() q: InterestQueryDto, @Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Product interest fetched successfully',
+      data: await this.reports.productInterest(q),
+    });
+  }
+
+  /**
+   * The people behind the visits (D-114). Names, phones and emails: it needs
+   * the customer right as well as the reports one.
+   */
+  @Get('visitors')
+  @UseGuards(AuthGuard, Can('reports.view', 'customers.view'))
+  async visitors(@Query() q: VisitorsQueryDto, @Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Visitors fetched successfully',
+      data: await this.reports.visitors(q),
+    });
+  }
+
+  @Get('visitors/:person')
+  @UseGuards(AuthGuard, Can('reports.view', 'customers.view'))
+  async visitor(
+    @Param() p: PersonParamDto,
+    @Query() q: VisitorRangeDto,
+    @Res() res: Response,
+  ) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: 'Visitor fetched successfully',
+      data: await this.reports.visitor(p.person, q),
     });
   }
 

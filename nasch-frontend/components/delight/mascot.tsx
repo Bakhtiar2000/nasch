@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { siteConfig } from "@/site.config";
 import { cn } from "@/lib/utils";
+import { isRaining, subscribeRain } from "./cocoa-flurry";
 
 /** Make every mascot on the page happy for a while (a tap does this). */
 export const MASCOT_EVENT = "nasch:mascot";
@@ -14,6 +15,7 @@ export function cheerMascot(ms = 3200) {
 /**
  * `sit` dangles his legs off an edge and looks down, `point` points down-left
  * at what he stands on, `run` is his vine swing and `jump` his drop (D-107).
+ * `peek` is the page banner's: each time he comes up he waves once (D-114).
  */
 export type MascotMood =
   | "idle"
@@ -23,14 +25,15 @@ export type MascotMood =
   | "sit"
   | "point"
   | "run"
-  | "jump";
+  | "jump"
+  | "peek";
 
 const C = siteConfig.brand.colors;
 const INK = "#1a0f0c";
 const FUR = "#5b3a29";
 const FACE = "#e2bf96";
 
-function Eyes({ mood }: { mood: MascotMood }) {
+function Eyes({ mood, wow }: { mood: MascotMood; wow: boolean }) {
   if (mood === "happy")
     return (
       <g fill="none" stroke={INK} strokeWidth="2.8" strokeLinecap="round">
@@ -41,20 +44,37 @@ function Eyes({ mood }: { mood: MascotMood }) {
   const down = mood === "point" || mood === "sit";
   const dx = mood === "point" ? -1.1 : mood === "curious" ? 1.4 : 0;
   const dy = down ? 2.2 : 0;
+  // Wow (it is raining chocolate): a little wider and rounder, looking up.
   return (
     <g className="coco-eyes">
       {[50, 70].map((x) => (
         <g key={x}>
-          <ellipse cx={x} cy="52" rx="5.5" ry="6.3" fill={C.ivory} />
-          <circle cx={x + 1 + dx} cy={53 + dy} r="3" fill={INK} />
-          <circle cx={x + 2 + dx} cy={51 + dy} r="1.1" fill="#fff" />
+          <ellipse
+            cx={x}
+            cy={wow ? 51.5 : 52}
+            rx={wow ? 6.1 : 5.5}
+            ry={wow ? 7.3 : 6.3}
+            fill={C.ivory}
+          />
+          <circle
+            cx={x + (wow ? 0.6 : 1 + dx)}
+            cy={wow ? 51 : 53 + dy}
+            r={wow ? 2.7 : 3}
+            fill={INK}
+          />
+          <circle
+            cx={x + (wow ? 1.5 : 2 + dx)}
+            cy={wow ? 49.2 : 51 + dy}
+            r="1.1"
+            fill="#fff"
+          />
         </g>
       ))}
     </g>
   );
 }
 
-function Mouth({ mood }: { mood: MascotMood }) {
+function Mouth({ mood, wow }: { mood: MascotMood; wow: boolean }) {
   if (mood === "happy")
     return (
       <path
@@ -63,6 +83,19 @@ function Mouth({ mood }: { mood: MascotMood }) {
         stroke={INK}
         strokeWidth="2"
         strokeLinejoin="round"
+      />
+    );
+  // A small round "oh", not a gasp.
+  if (wow)
+    return (
+      <ellipse
+        cx="60"
+        cy="70.5"
+        rx="2.9"
+        ry="3.6"
+        fill={C.burgundy}
+        stroke={INK}
+        strokeWidth="1.8"
       />
     );
   if (mood === "curious")
@@ -129,28 +162,63 @@ function Arms({ mood }: { mood: MascotMood }) {
           </g>
         </>
       );
+    case "peek":
+      // Coming up from below the banner: his right arm rises and waves once
+      // each time (globals.css times it to the peek), then rests again.
+      return (
+        <>
+          <path d="M44 94Q36 104 35 114" {...limb} />
+          <circle cx="35" cy="116" r="5" fill={FACE} />
+          <g className="coco-peek-rest">
+            <path d="M76 94Q84 104 85 114" {...limb} />
+            <circle cx="85" cy="116" r="5" fill={FACE} />
+          </g>
+          <g className="coco-peek-wave">
+            <path d="M76 92Q100 84 104 62" {...limb} />
+            <circle cx="104" cy="58" r="6" fill={FACE} />
+          </g>
+        </>
+      );
+    case "point":
+      // A long arm reaching down past his feet to the card, a finger out,
+      // jabbing at it with a gold tap at the tip.
+      return (
+        <>
+          <path d="M76 94Q84 104 85 114" {...limb} />
+          <circle cx="85" cy="116" r="5" fill={FACE} />
+          <circle className="coco-tap" cx="3" cy="139" r="7" />
+          <g className="coco-jab">
+            <path d="M46 93Q26 100 12 126" {...limb} strokeWidth={9} />
+            <circle cx="10" cy="129" r="6.5" fill={FACE} />
+            <path
+              d="M8 133L4 139"
+              stroke={FACE}
+              strokeWidth="4.2"
+              strokeLinecap="round"
+            />
+          </g>
+        </>
+      );
     case "wave":
       return (
         <>
           <path d="M44 94Q36 104 35 114" {...limb} />
           <circle cx="35" cy="116" r="5" fill={FACE} />
           <g className="coco-wave">
-            <path d="M76 92Q92 76 90 56" {...limb} />
-            <circle cx="90" cy="54" r="5.5" fill={FACE} />
+            <path d="M76 92Q100 84 104 62" {...limb} />
+            <circle cx="104" cy="58" r="6" fill={FACE} />
           </g>
         </>
       );
-    default: {
-      const p = mood === "point";
+    default:
       return (
         <>
-          <path d={p ? "M45 94L20 110" : "M44 94Q36 104 35 114"} {...limb} />
+          <path d="M44 94Q36 104 35 114" {...limb} />
           <path d="M76 94Q84 104 85 114" {...limb} />
-          <circle cx={p ? 17 : 35} cy={p ? 112 : 116} r="5" fill={FACE} />
+          <circle cx="35" cy="116" r="5" fill={FACE} />
           <circle cx="85" cy="116" r="5" fill={FACE} />
         </>
       );
-    }
   }
 }
 
@@ -158,8 +226,9 @@ function Arms({ mood }: { mood: MascotMood }) {
  * Coco, the Nasch mascot (D-112, replacing Chunk of D-82): a cocoa-brown
  * monkey from the cacao trees. He swishes his curly tail, waves when
  * `mood="wave"`, and beats his chest for joy when tapped (if `interactive`)
- * or cheered. Pure SVG and CSS (globals.css, `.coco-*`): all movement stops
- * for visitors who ask for reduced motion.
+ * or cheered. While chocolate rains he makes a small "wow" face (D-114).
+ * Pure SVG and CSS (globals.css, `.coco-*`): all movement stops for visitors
+ * who ask for reduced motion.
  */
 export function Mascot({
   mood = "idle",
@@ -183,6 +252,7 @@ export function Mascot({
   label?: string;
 }) {
   const [cheer, setCheer] = useState(false);
+  const raining = useSyncExternalStore(subscribeRain, isRaining, () => false);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -201,6 +271,7 @@ export function Mascot({
 
   if (!siteConfig.delight.mascot) return null;
   const shown: MascotMood = cheer ? "happy" : mood;
+  const wow = raining && shown !== "happy";
   const sit = shown === "sit";
   const fur = { fill: "none", stroke: FUR, strokeLinecap: "round" as const };
 
@@ -226,57 +297,73 @@ export function Mascot({
           opacity="0.16"
         />
       )}
-      <path
-        className="coco-tail"
-        d={
-          sit
-            ? "M76 110C90 118 96 132 86 138"
-            : "M78 110C104 112 112 86 98 78C88 73 84 88 94 89"
-        }
-        {...fur}
-        strokeWidth="6"
-      />
-      {sit ? (
-        // Sitting on an edge: his legs hang over it and swing.
-        [50, 70].map((x, i) => (
-          <g key={x} className={i ? "coco-swing-r" : "coco-swing-l"}>
-            <rect
-              x={x - 4.5}
-              y="110"
-              width="9"
-              height="13"
-              rx="4.5"
-              fill={FUR}
-            />
-            <ellipse cx={x} cy="123" rx="6.8" ry="4" fill={FUR} />
+      <g transform={shown === "point" ? "rotate(-12 60 125)" : undefined}>
+        <path
+          className="coco-tail"
+          d={
+            sit
+              ? "M76 110C90 118 96 132 86 138"
+              : "M78 110C104 112 112 86 98 78C88 73 84 88 94 89"
+          }
+          {...fur}
+          strokeWidth="6"
+        />
+        {sit ? null : (
+          <>
+            <ellipse cx="49" cy="122" rx="9" ry="4.5" fill={FUR} />
+            <ellipse cx="71" cy="122" rx="9" ry="4.5" fill={FUR} />
+          </>
+        )}
+        <ellipse cx="60" cy="102" rx="21" ry="20" fill={FUR} />
+        <ellipse cx="60" cy="106" rx="13" ry="13" fill={FACE} />
+        {sit
+          ? // Sitting on an edge: his legs hang well over it and swing, big
+            // feet with pale soles, so they show below the header's edge.
+            [48, 72].map((x, i) => (
+              <g key={x} className={i ? "coco-swing-r" : "coco-swing-l"}>
+                <rect
+                  x={x - 5.5}
+                  y="106"
+                  width="11"
+                  height="30"
+                  rx="5.5"
+                  fill={FUR}
+                />
+                <ellipse
+                  cx={x}
+                  cy="138"
+                  rx="10.5"
+                  ry="6.5"
+                  fill={FACE}
+                  stroke={FUR}
+                  strokeWidth="2"
+                />
+              </g>
+            ))
+          : null}
+        <Arms mood={shown} />
+        <g
+          className={shown === "curious" ? "coco-tilt" : undefined}
+          // Pointing, he leans his head towards the card.
+          transform={shown === "point" ? "rotate(-6 60 82)" : undefined}
+        >
+          <circle cx="31" cy="50" r="11" fill={FUR} />
+          <circle cx="31" cy="50" r="6" fill={FACE} />
+          <circle cx="89" cy="50" r="11" fill={FUR} />
+          <circle cx="89" cy="50" r="6" fill={FACE} />
+          <circle cx="60" cy="52" r="28" fill={FUR} />
+          <circle cx="50" cy="52" r="11" fill={FACE} />
+          <circle cx="70" cy="52" r="11" fill={FACE} />
+          <ellipse cx="60" cy="66" rx="17" ry="13" fill={FACE} />
+          <Eyes mood={shown} wow={wow} />
+          <circle cx="57" cy="63" r="1.4" fill={INK} />
+          <circle cx="63" cy="63" r="1.4" fill={INK} />
+          <g fill={C.burgundy} opacity="0.45">
+            <ellipse cx="42" cy="66" rx="4.5" ry="2.8" />
+            <ellipse cx="78" cy="66" rx="4.5" ry="2.8" />
           </g>
-        ))
-      ) : (
-        <>
-          <ellipse cx="49" cy="122" rx="9" ry="4.5" fill={FUR} />
-          <ellipse cx="71" cy="122" rx="9" ry="4.5" fill={FUR} />
-        </>
-      )}
-      <ellipse cx="60" cy="102" rx="21" ry="20" fill={FUR} />
-      <ellipse cx="60" cy="106" rx="13" ry="13" fill={FACE} />
-      <Arms mood={shown} />
-      <g className={shown === "curious" ? "coco-tilt" : undefined}>
-        <circle cx="31" cy="50" r="11" fill={FUR} />
-        <circle cx="31" cy="50" r="6" fill={FACE} />
-        <circle cx="89" cy="50" r="11" fill={FUR} />
-        <circle cx="89" cy="50" r="6" fill={FACE} />
-        <circle cx="60" cy="52" r="28" fill={FUR} />
-        <circle cx="50" cy="52" r="11" fill={FACE} />
-        <circle cx="70" cy="52" r="11" fill={FACE} />
-        <ellipse cx="60" cy="66" rx="17" ry="13" fill={FACE} />
-        <Eyes mood={shown} />
-        <circle cx="57" cy="63" r="1.4" fill={INK} />
-        <circle cx="63" cy="63" r="1.4" fill={INK} />
-        <g fill={C.burgundy} opacity="0.45">
-          <ellipse cx="42" cy="66" rx="4.5" ry="2.8" />
-          <ellipse cx="78" cy="66" rx="4.5" ry="2.8" />
+          <Mouth mood={shown} wow={wow} />
         </g>
-        <Mouth mood={shown} />
       </g>
     </svg>
   );

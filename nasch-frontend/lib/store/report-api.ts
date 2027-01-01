@@ -111,6 +111,111 @@ export interface DeliveryReport {
   byPayment: OutcomeGroup[];
 }
 
+/** Interest per product (D-114): browsers that looked, basketed, bought. */
+export interface InterestRow {
+  productId: string;
+  name: string;
+  slug: string;
+  views: number;
+  viewers: number;
+  wishlisted: number;
+  addedToBasket: number;
+  basketRate: number | null;
+  viewerBuyers: number;
+  notBought: number;
+  buyRate: number | null;
+  readMostRate: number | null;
+  averageSeconds: number | null;
+  orders: number;
+  units: number;
+}
+export type InterestSort = "viewers" | "notBought" | "basket";
+export interface InterestReport {
+  range: { from: string; to: string };
+  sort: InterestSort;
+  countedFrom: string | null;
+  rows: InterestRow[];
+  definitions: Record<string, string>;
+}
+
+export type InterestLevel = "HOT" | "WARM" | "ORDERED" | "BROWSING";
+export interface VisitorRow {
+  personId: string;
+  who: {
+    kind: "customer" | "guest";
+    customerId?: string;
+    name: string | null;
+    phone: string | null;
+    email: string | null;
+  } | null;
+  level: InterestLevel;
+  returning: boolean;
+  browsers: number;
+  sessions: number;
+  pageViews: number;
+  productsViewed: number;
+  wishlistAdds: number;
+  basketAdds: number;
+  checkouts: number;
+  orders: number;
+  engagedSeconds: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  source: string | null;
+}
+export interface VisitorsReport {
+  range: { from: string; to: string };
+  countedFrom: string | null;
+  summary: {
+    visitors: number;
+    identified: number;
+    returning: number;
+    hot: number;
+    warm: number;
+    ordered: number;
+    browsing: number;
+  };
+  rows: VisitorRow[];
+  meta: {
+    pageNumber: number;
+    pageSize: number;
+    totalPages: number;
+    totalCount: number;
+  };
+  definitions: Record<string, string>;
+}
+export interface VisitorsFilter {
+  from: string;
+  to: string;
+  level: "" | InterestLevel;
+  identified: boolean;
+  productId: string;
+  q: string;
+  page: number;
+}
+export interface TimelineEvent {
+  name: string;
+  at: string;
+  path: string | null;
+  product: { id: string; name: string | null } | null;
+  quantity: number | null;
+  searchTerm: string | null;
+  listName: string | null;
+  scrollPercent: number | null;
+  engagedSeconds: number | null;
+  orderNumber: string | null;
+  value: string | null;
+  source: string | null;
+  medium: string | null;
+  campaign: string | null;
+  visit: string | null;
+}
+export interface VisitorDetail {
+  visitor: VisitorRow | null;
+  timeline: TimelineEvent[];
+  truncated: boolean;
+}
+
 export const reportApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     reportOverview: b.query<Overview, ReportFilter>({
@@ -134,9 +239,44 @@ export const reportApi = baseApi.injectEndpoints({
       query: (params) => ({ url: "/admin/reports/delivery", params }),
       transformResponse: unwrap as (r: unknown) => DeliveryReport,
     }),
+    productInterest: b.query<
+      InterestReport,
+      ReportFilter & { sort: InterestSort }
+    >({
+      query: ({ sort, ...f }) => ({
+        url: "/admin/reports/interest",
+        params: { ...reportParams(f), sort },
+      }),
+      transformResponse: unwrap as (r: unknown) => InterestReport,
+    }),
+    visitors: b.query<VisitorsReport, VisitorsFilter>({
+      query: (f) => ({
+        url: "/admin/reports/visitors",
+        params: {
+          from: f.from,
+          to: f.to,
+          page: f.page,
+          ...(f.level ? { level: f.level } : {}),
+          ...(f.identified ? { identified: "yes" } : {}),
+          ...(f.productId ? { productId: f.productId } : {}),
+          ...(f.q.trim().length >= 2 ? { q: f.q.trim() } : {}),
+        },
+      }),
+      transformResponse: unwrap as (r: unknown) => VisitorsReport,
+    }),
+    visitor: b.query<
+      VisitorDetail,
+      { personId: string; from: string; to: string }
+    >({
+      query: ({ personId, from, to }) => ({
+        url: `/admin/reports/visitors/${encodeURIComponent(personId)}`,
+        params: { from, to },
+      }),
+      transformResponse: unwrap as (r: unknown) => VisitorDetail,
+    }),
     reportCsv: b.mutation<
       string,
-      ReportFilter & { type: "sales" | "products" | "sources" }
+      ReportFilter & { type: "sales" | "products" | "sources" | "interest" }
     >({
       query: ({ type, ...f }) => ({
         url: `/admin/reports/${type}.csv`,
@@ -149,6 +289,9 @@ export const reportApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useProductInterestQuery,
+  useVisitorsQuery,
+  useVisitorQuery,
   useReportOverviewQuery,
   useReportCsvMutation,
   useWebVitalsQuery,

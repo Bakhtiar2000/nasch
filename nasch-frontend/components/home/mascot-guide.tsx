@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isRaining } from "@/components/delight/cocoa-flurry";
 import { Mascot, type MascotMood } from "@/components/delight/mascot";
+import { stretchOf, tugRope } from "@/components/delight/rain-rope";
 import { t } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { Behind, InFront } from "./coco-fx";
 import {
   COCO,
+  REACH,
   SIZE,
   durationOf,
   stepAt,
@@ -39,13 +42,18 @@ import { decide, inView, type At, type Box, type View } from "./guide-path";
  *
  * He is fixed to the viewport and follows the spot he stands on every frame,
  * so carousels, late images and streamed sections move him with them. A tap
- * makes him happy; the chocolate rain leaves him be. He is decoration: hidden
+ * makes him happy. On the last card of a row, wherever it is on screen, he
+ * leaps up to the rain rope, pulls it and drops back (once per browser, the
+ * visitor's own pulls aside, D-114). He is decoration: hidden
  * from assistive technology and never focusable. With reduced motion he does
  * not travel or hop; he reappears at each new spot and the ring only fades.
  */
 
 type Spot =
-  { kind: "seat" } | { kind: "card"; el: Element } | { kind: "footer" };
+  | { kind: "seat" }
+  | { kind: "card"; el: Element }
+  | { kind: "footer" }
+  | { kind: "rope" };
 type Pose = "sit" | "point" | "wave" | "run" | "jump";
 type P = { x: number; y: number };
 
@@ -68,7 +76,33 @@ const NUDGES = 3;
 /** The ring stands this far outside the card. */
 const RING = 6;
 
-const MOOD: Record<MovePose, Pose> = { side: "run", down: "jump" };
+const MOOD: Record<MovePose, Pose> = { side: "run", down: "jump", up: "jump" };
+
+/** The rain rope (D-114): he grabs it, waits a beat, pulls, lets go. */
+const GRAB_MS = 200;
+const PULL_MS = 750;
+/** How hard he pulls (0..1): a shower. */
+const PULL = 0.4;
+/** Set once he has pulled it in this browser: he does it only once. */
+const PULLED_KEY = "nasch.rope.coco";
+let pulledNow = false;
+const cocoPulled = () => {
+  if (pulledNow) return true;
+  try {
+    return localStorage.getItem(PULLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const markPulled = () => {
+  pulledNow = true;
+  try {
+    localStorage.setItem(PULLED_KEY, "1");
+  } catch {
+    /* remembered for this page only */
+  }
+};
+const ease = (k: number) => 0.5 - Math.cos(Math.PI * k) / 2;
 
 /** What is drawn round him this frame, in mascot units. */
 type Drawn = {
@@ -115,9 +149,32 @@ function radiusOf(el: Element) {
   return `${(r || 0) + RING}px`;
 }
 
+/** Hanging from the rope's handle by his raised hand. */
+function ropePoint(size: number): P | null {
+  const el = document.querySelector("[data-rope-handle]");
+  const r = el?.getBoundingClientRect();
+  if (!r?.width) return null;
+  // The handle's knob is 13px down its button (rain-rope.tsx).
+  return { x: (r.left + r.right) / 2, y: r.top + 13 + (REACH * size) / SIZE };
+}
+
+/** No other card of his row, wholly on screen, to his right. */
+function lastInRow(boxes: Box[], i: number, width: number) {
+  const me = boxes[i];
+  return !boxes.some(
+    (b, j) =>
+      j !== i &&
+      b.group === me.group &&
+      Math.abs(b.top - me.top) < 8 &&
+      b.left > me.left &&
+      b.right <= width,
+  );
+}
+
 function pointOf(s: Spot, size: number): P | null {
   if (s.kind === "seat") return seatPoint(size);
   if (s.kind === "footer") return footerPoint();
+  if (s.kind === "rope") return ropePoint(size);
   return cardPoint(s.el, size);
 }
 
@@ -234,6 +291,8 @@ export function MascotGuide() {
     /** Whether the visitor could see his card at the last look. */
     let seen = true;
     let radius = "0px";
+    /** Pulling the rope: since when, and the card he drops back to. */
+    let pull: { t0: number; back: Spot } | null = null;
     let shownPose: Pose = "sit";
     let shownFlip = false;
     const show = (p: Pose, f: boolean) => {
@@ -265,15 +324,30 @@ export function MascotGuide() {
 
     const land = (to: Spot, now: number) => {
       if (move && move.to === to) after = { ...move, end: now };
+      const from = move?.from;
       move = null;
       at = to;
       quietSince = now;
       settleUntil = now + SETTLE_MS;
       show(
-        to.kind === "seat" ? "sit" : to.kind === "footer" ? "wave" : "point",
+        to.kind === "seat"
+          ? "sit"
+          : to.kind === "footer"
+            ? "wave"
+            : to.kind === "rope"
+              ? "run"
+              : "point",
         false,
       );
-      setFront(to.kind === "seat");
+      setFront(to.kind === "seat" || to.kind === "rope");
+      if (to.kind === "rope") {
+        // Hanging on by one hand: no squash, no nudge.
+        pull = { t0: now + GRAB_MS, back: from ?? { kind: "footer" } };
+        return;
+      }
+      // In the footer his card (D-113) speaks for him: CSS shows it now.
+      document.documentElement.dataset.mascotGuide =
+        to.kind === "footer" ? "footer" : "";
       setSay(null);
       nudges = 0;
       seen = true;
@@ -293,7 +367,7 @@ export function MascotGuide() {
       );
     };
 
-    const go = (to: Spot, run: boolean, now: number) => {
+    const go = (to: Spot, which: MovePose, now: number) => {
       const size = sizeRef.current;
       const a = pointOf(at, size);
       const b = pointOf(to, size);
@@ -301,7 +375,6 @@ export function MascotGuide() {
       // In mascot units, so every mascot moves the same at any size.
       const u = SIZE / size;
       const dist = Math.hypot(b.x - a.x, b.y - a.y) * u;
-      const which = run ? "side" : "down";
       move = {
         from: at,
         to,
@@ -314,7 +387,42 @@ export function MascotGuide() {
       show(MOOD[which], b.x < a.x - 0.5);
       setSay(null);
       // Over the header while leaving or reaching his seat in it.
-      setFront(at.kind === "seat" || to.kind === "seat");
+      setFront(
+        at.kind === "seat" ||
+          to.kind === "seat" ||
+          at.kind === "rope" ||
+          to.kind === "rope",
+      );
+    };
+
+    /**
+     * On the last card of his row, with the rope on screen, not raining, and
+     * he has never pulled it in this browser (the visitor's pulls do not count):
+     * go, from anywhere on screen (owner's call, 2027-01-02).
+     */
+    const tryRope = (now: number, boxes: Box[], i: number, v: View) => {
+      if (
+        reduced ||
+        at.kind !== "card" ||
+        nudges < 1 ||
+        now - lastNudge < SAY_MS ||
+        !inView(boxes[i], v) ||
+        !lastInRow(boxes, i, v.width) ||
+        isRaining() ||
+        cocoPulled()
+      )
+        return false;
+      const size = sizeRef.current;
+      const r = ropePoint(size);
+      const me = pointOf(at, size);
+      if (!r || !me) return false;
+      if (r.x < 0 || r.x > v.width) return false;
+      // The rope hangs above him (he leaps up) or, with his row just under
+      // the header, beside and below him (he drops onto it).
+      const dy = me.y - r.y;
+      markPulled();
+      go({ kind: "rope" }, dy > 0 ? "up" : "down", now);
+      return true;
     };
 
     const look = (now: number) => {
@@ -335,9 +443,17 @@ export function MascotGuide() {
       };
       const { els, boxes } = measure();
       const foot = footerPoint();
+      // On the rope he is busy (look is not called then).
+      if (at.kind === "rope") return;
       const here: At =
         at.kind === "card" ? { kind: "card", index: els.indexOf(at.el) } : at;
       const idle = now - quietSince >= IDLE_MS;
+      if (
+        here.kind === "card" &&
+        here.index !== -1 &&
+        tryRope(now, boxes, here.index, v)
+      )
+        return;
       const next = decide(here, boxes, v, {
         down: dy > 2,
         idle,
@@ -361,8 +477,12 @@ export function MascotGuide() {
         return;
       }
       if (next.kind === "card")
-        go({ kind: "card", el: els[next.index] }, !!next.run, now);
-      else go(next, false, now);
+        go(
+          { kind: "card", el: els[next.index] },
+          next.run ? "side" : "down",
+          now,
+        );
+      else go(next, "down", now);
     };
 
     let raf = 0;
@@ -379,11 +499,14 @@ export function MascotGuide() {
       if (move) {
         const m = move;
         const k = Math.min(1, (now - m.t0) / m.dur);
-        const a = pointOf(m.from, size) ?? m.start;
+        // Off the rope he drops from where he let go, not where it springs to.
+        const a =
+          (m.from.kind === "rope" ? null : pointOf(m.from, size)) ?? m.start;
         const b = pointOf(m.to, size);
         if (!b) {
-          // Where he was going went away (a section re-rendered): stay put.
-          land(m.from, now);
+          // Where he was going went away (a section re-rendered): stay put,
+          // or, off the rope, make for the footer.
+          land(m.from.kind === "rope" ? { kind: "footer" } : m.from, now);
           p = a;
         } else {
           const st = stepAt(m.pose, k, unit(a), unit(b));
@@ -410,13 +533,25 @@ export function MascotGuide() {
         }
       } else {
         p = pointOf(at, size);
+        if (at.kind === "rope" && pull) {
+          // Pull the rope down, hanging on, then let go and drop back.
+          const k = (now - pull.t0) / PULL_MS;
+          if (k >= 1) {
+            const back = pull.back;
+            pull = null;
+            tugRope({ release: PULL });
+            go(back, "down", now);
+          } else if (k > 0) tugRope({ by: stretchOf(PULL) * ease(k) });
+        }
         if (at.kind === "seat") sole = SEAT;
       }
 
       // Just landed: the trail fades and the leaves flutter.
       const since = after ? now - after.end : Infinity;
       if (!next && after && since < Math.max(TRAIL_FADE_MS, BURST_MS) && p) {
-        const a = pointOf(after.from, size) ?? after.start;
+        const a =
+          (after.from.kind === "rope" ? null : pointOf(after.from, size)) ??
+          after.start;
         const here = unit(p);
         const d = COCO[after.pose];
         next = {
@@ -477,7 +612,7 @@ export function MascotGuide() {
         el.style.visibility = "visible";
       } else el.style.visibility = "hidden";
 
-      if (!move && now - lastLook > LOOK_MS) look(now);
+      if (!move && at.kind !== "rope" && now - lastLook > LOOK_MS) look(now);
     };
     raf = requestAnimationFrame(frame);
 
@@ -523,13 +658,7 @@ export function MascotGuide() {
                 mood={mood}
                 size={size}
                 say={
-                  happy
-                    ? undefined
-                    : pose === "wave"
-                      ? t.delight.mascotFooter
-                      : pose === "point"
-                        ? (say ?? undefined)
-                        : undefined
+                  !happy && pose === "point" ? (say ?? undefined) : undefined
                 }
                 sayAt="left"
               />

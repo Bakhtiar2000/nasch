@@ -484,6 +484,7 @@ export class OrderService {
           locale: order.locale,
           visitorKey: origin.visitorKey,
           sessionKey,
+          userId: order.userId,
           touch: {
             source: origin.trafficSource ?? '(unknown)',
             medium: origin.trafficMedium ?? '(unknown)',

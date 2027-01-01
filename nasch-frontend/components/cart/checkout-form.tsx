@@ -212,7 +212,7 @@ export function CheckoutForm() {
   const resendCode = handleSubmit((v) => send(v, true));
 
   return (
-    <form
+    <form data-clarity-mask="true"
       onSubmit={submit}
       noValidate
       className="grid gap-8 lg:grid-cols-[1fr_22rem]"

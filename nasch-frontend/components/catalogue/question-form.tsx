@@ -74,7 +74,7 @@ export function QuestionForm({ slug }: { slug: string }) {
         </div>
       ) : null}
       {open ? (
-        <form onSubmit={submit} noValidate className="space-y-3">
+        <form data-clarity-mask="true" onSubmit={submit} noValidate className="space-y-3">
           <Field id="question-text" label={q.label} hint={q.hint} error={error}>
             <Textarea
               id="question-text"

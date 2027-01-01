@@ -30,22 +30,23 @@ model User {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  teamRole      TeamRole?               @relation(fields: [teamRoleId], references: [id], onDelete: Restrict)
-  sessions      RefreshSession[]
-  loginHistory  LoginHistory[]
-  recoveryCodes TwoFactorRecoveryCode[]
-  addresses     Address[]
-  reviews       Review[]
-  questions     ProductQuestion[]
-  wishlist      WishlistItem[]
-  stockAlerts   StockAlert[]
-  occasions     OccasionReminder[]
-  referralCode    Coupon?          @relation("ReferralCode")
+  teamRole        TeamRole?               @relation(fields: [teamRoleId], references: [id], onDelete: Restrict)
+  sessions        RefreshSession[]
+  loginHistory    LoginHistory[]
+  recoveryCodes   TwoFactorRecoveryCode[]
+  addresses       Address[]
+  reviews         Review[]
+  questions       ProductQuestion[]
+  wishlist        WishlistItem[]
+  stockAlerts     StockAlert[]
+  occasions       OccasionReminder[]
+  referralCode    Coupon?                 @relation("ReferralCode")
   referralRewards ReferralReward[]
-  leads         Lead[]                  @relation("LeadAssignee")
-  customerTags  CustomerTagAssignment[]
-  invitesSent   StaffInvite[]           @relation("InviteInviter")
-  auditLogs     AuditLog[]
+  leads           Lead[]                  @relation("LeadAssignee")
+  customerTags    CustomerTagAssignment[]
+  invitesSent     StaffInvite[]           @relation("InviteInviter")
+  auditLogs       AuditLog[]
+  visitors        AnalyticsVisitor[]
 
   @@index([role, status])
   @@index([teamRoleId])

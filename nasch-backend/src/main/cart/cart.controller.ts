@@ -38,6 +38,15 @@ export const cartToken = (req: Request) => {
   return typeof t === 'string' && /^[a-f0-9]{64}$/.test(t) ? t : undefined;
 };
 
+/**
+ * The browser's analytics visitor id (D-114), sent only with "add to basket",
+ * so a guest basket can be matched to the browser's owner in the console.
+ */
+export const visitorId = (req: Request) => {
+  const v = req.headers['x-visitor-id'];
+  return typeof v === 'string' && /^[0-9a-f]{32}$/.test(v) ? v : undefined;
+};
+
 @Controller('cart')
 @UseGuards(OptionalAuthGuard)
 export class CartController {
@@ -64,6 +73,7 @@ export class CartController {
       dto.variantId,
       dto.quantity,
       resolveLocale(req),
+      visitorId(req),
     );
     // The shop says "basket"; a short shelf is said, not hidden (D-110).
     ok(

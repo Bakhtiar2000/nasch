@@ -372,7 +372,8 @@ export const SETTING_REGISTRY = {
   'store.supportPhone': {
     type: 'text',
     label: 'Support phone',
-    description: 'Shown on the order confirmation and tracking pages.',
+    description:
+      'Shown on the order confirmation and tracking pages, and in the footer beside Coco.',
     maxLength: 30,
     default: '',
     isPublic: true,
@@ -380,7 +381,8 @@ export const SETTING_REGISTRY = {
   'store.supportEmail': {
     type: 'text',
     label: 'Support email',
-    description: 'Shown on the order confirmation and tracking pages.',
+    description:
+      'Shown on the order confirmation and tracking pages, and in the footer beside Coco.',
     maxLength: 120,
     default: '',
     isPublic: true,

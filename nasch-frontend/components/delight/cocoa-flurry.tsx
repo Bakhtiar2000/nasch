@@ -13,6 +13,15 @@ export const FLURRY_STATE = "nasch:flurry-state";
 
 type Request = { action: "start"; intensity: number } | { action: "stop" };
 
+// Whether it is raining now, for anyone who asks later than the last
+// FLURRY_STATE (a mascot that mounts mid-rain still makes its face).
+let raining = false;
+export const isRaining = () => raining;
+export function subscribeRain(f: () => void) {
+  window.addEventListener(FLURRY_STATE, f);
+  return () => window.removeEventListener(FLURRY_STATE, f);
+}
+
 /** Rain chocolate: `intensity` is how hard the rope was pulled (0..1). Again while it rains: heavier. */
 export function startFlurry(intensity: number) {
   window.dispatchEvent(
@@ -112,6 +121,7 @@ export function CocoaFlurry() {
 
   // Run the engine while the canvas is up; it is fetched only when needed.
   useEffect(() => {
+    raining = running;
     window.dispatchEvent(new CustomEvent(FLURRY_STATE, { detail: running }));
     if (!running) return;
     let live = true;

@@ -1,6 +1,8 @@
 /**
- * Loads GA4 / GTM / the Meta Pixel after consent and forwards our events to
- * them (M-44). Rules are in `consent.ts`; this file only does the side
+ * Loads GA4 / GTM / the Meta Pixel / Microsoft Clarity after consent and
+ * forwards our events to them (M-44, D-114). Their scripts load when the
+ * browser is idle, so they do not compete with the page for the first paint
+ * or the first tap; calls made before then are queued by each vendor's stub. Rules are in `consent.ts`; this file only does the side
  * effects. Tag ids are build-time configuration (`NEXT_PUBLIC_*`), because the
  * Content-Security-Policy that lets their scripts in is fixed at build too
  * (D-12, `next.config.ts`).
@@ -19,6 +21,7 @@ import {
   metaEvent,
   purchaseEvents,
   readConsent,
+  recordable,
   tagsFrom,
   type Consent,
 } from "./consent";
@@ -28,6 +31,7 @@ export const TAGS = tagsFrom({
   ga4: process.env.NEXT_PUBLIC_GA_ID,
   gtm: process.env.NEXT_PUBLIC_GTM_ID,
   metaPixel: process.env.NEXT_PUBLIC_META_PIXEL_ID,
+  clarity: process.env.NEXT_PUBLIC_CLARITY_ID,
 });
 
 const KEY = "nasch_consent";
@@ -41,9 +45,22 @@ type Fbq = Fn & {
   version: string;
   disablePushState?: boolean;
 };
-type W = Window & { dataLayer?: unknown[]; gtag?: Fn; fbq?: Fbq; _fbq?: Fbq };
+type Clarity = Fn & { q?: unknown[] };
+type W = Window & {
+  dataLayer?: unknown[];
+  gtag?: Fn;
+  fbq?: Fbq;
+  _fbq?: Fbq;
+  clarity?: Clarity;
+};
 
-const loaded = { google: false, ga4: false, gtm: false, metaPixel: false };
+const loaded = {
+  google: false,
+  ga4: false,
+  gtm: false,
+  metaPixel: false,
+  clarity: false,
+};
 const listeners = new Set<() => void>();
 
 const win = () => window as W;
@@ -72,11 +89,29 @@ export function subscribeConsent(fn: () => void) {
   };
 }
 
+/** A vendor script, added once the browser has a quiet moment (≤ 3 s). */
 function script(src: string) {
-  const s = document.createElement("script");
-  s.async = true;
-  s.src = src;
-  document.head.appendChild(s);
+  const add = () => {
+    const s = document.createElement("script");
+    s.async = true;
+    s.src = src;
+    document.head.appendChild(s);
+  };
+  if (typeof requestIdleCallback === "function")
+    requestIdleCallback(add, { timeout: 3000 });
+  else setTimeout(add, 1500);
+}
+
+function clarity(...args: unknown[]) {
+  const w = win();
+  if (!w.clarity) {
+    // Clarity's queueing stub, written out instead of injected inline.
+    const c = function (...a: unknown[]) {
+      (c.q = c.q ?? []).push(a);
+    } as Clarity;
+    w.clarity = c;
+  }
+  w.clarity(...args);
 }
 
 function gtag(...args: unknown[]) {
@@ -156,11 +191,22 @@ function ensureLoaded(consent: Consent | null) {
     fbq("init", TAGS.metaPixel);
     script("https://connect.facebook.net/en_US/fbevents.js");
   }
+  // Recordings start only on catalogue and content pages (D-114); fields
+  // with personal details are masked wherever the visitor goes next.
+  if (
+    allow.clarity &&
+    !loaded.clarity &&
+    recordable(location.pathname, location.search)
+  ) {
+    loaded.clarity = true;
+    clarity("consent");
+    script(`https://www.clarity.ms/tag/${TAGS.clarity}`);
+  }
   return allow;
 }
 
 const COOKIES = {
-  analytics: ["_ga", "_gid", "_gat"],
+  analytics: ["_ga", "_gid", "_gat", "_clck", "_clsk"],
   marketing: ["_fbp", "_fbc", "_gcl"],
 };
 

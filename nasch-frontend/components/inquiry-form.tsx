@@ -75,7 +75,7 @@ function Form({ topic }: { topic?: (typeof TOPICS)[number] }) {
 
   const today = new Date().toISOString().slice(0, 10);
   return (
-    <form onSubmit={submit} noValidate className="max-w-2xl space-y-5">
+    <form data-clarity-mask="true" onSubmit={submit} noValidate className="max-w-2xl space-y-5">
       <Field id="topic" label={q.topic} error={err("topic")}>
         <Select id="topic" {...form.register("topic")}>
           {TOPICS.map((k) => (

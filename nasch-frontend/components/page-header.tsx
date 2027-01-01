@@ -168,12 +168,7 @@ export function PageHeader({
 
         {/* Coco peeks up from the band's lower edge now and then. */}
         <div className="pointer-events-none absolute bottom-0 end-6 hidden sm:block lg:end-16 [&_button]:pointer-events-auto">
-          <Mascot
-            mood="curious"
-            size={92}
-            interactive
-            className="mascot-peek"
-          />
+          <Mascot mood="peek" size={92} interactive className="mascot-peek" />
         </div>
       </div>
       <ChocolateDrip className="-mt-px text-cocoa" />

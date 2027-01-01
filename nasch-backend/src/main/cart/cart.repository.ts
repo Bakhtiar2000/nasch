@@ -59,20 +59,25 @@ export class CartRepository {
     });
   }
   /** A change to the basket is activity: abandoned-cart timing starts from it. */
-  private touch(cartId: string) {
+  private touch(cartId: string, visitorKey?: string | null) {
     return this.prisma.cart.update({
       where: { id: cartId },
-      data: { updatedAt: new Date() },
+      data: { updatedAt: new Date(), ...(visitorKey ? { visitorKey } : {}) },
     });
   }
-  upsertItem(cartId: string, variantId: string, quantity: number) {
+  upsertItem(
+    cartId: string,
+    variantId: string,
+    quantity: number,
+    visitorKey?: string | null,
+  ) {
     return this.prisma.$transaction([
       this.prisma.cartItem.upsert({
         where: { cartId_variantId: { cartId, variantId } },
         create: { cartId, variantId, quantity },
         update: { quantity },
       }),
-      this.touch(cartId),
+      this.touch(cartId, visitorKey),
     ]);
   }
   currentQuantity(cartId: string, variantId: string) {

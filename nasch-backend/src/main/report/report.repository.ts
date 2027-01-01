@@ -9,6 +9,7 @@ import {
   UserRole,
 } from 'src/generated/prisma';
 import { RISK_LEVELS } from 'src/main/order/order-risk';
+import { WARM, type InterestLevel, type Person } from './visitor-interest';
 import { PrismaService } from 'src/prisma/prisma.service';
 
 export const UNKNOWN = '(unknown)';
@@ -59,6 +60,57 @@ function eventFilter(f: ReportFilter): Prisma.Sql {
 }
 
 type Dec = Prisma.Decimal | null;
+
+export interface VisitorFilter {
+  level?: InterestLevel;
+  identified?: boolean;
+  productId?: string;
+  q?: string;
+  person?: Person;
+}
+
+export type InterestSort = 'viewers' | 'notBought' | 'basket';
+
+export interface VisitorRow {
+  personId: string;
+  userId: string | null;
+  orderId: string | null;
+  browsers: number;
+  sessions: number;
+  pageViews: number;
+  productsViewed: number;
+  wishlistAdds: number;
+  basketAdds: number;
+  checkouts: number;
+  orders: number;
+  engagedSeconds: number;
+  firstSeenAt: Date;
+  lastSeenAt: Date;
+  source: string | null;
+  returning: boolean;
+  level: InterestLevel;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  isGuest: boolean | null;
+  guestName: string | null;
+  guestPhone: string | null;
+  total: bigint;
+}
+
+/** A search term for ILIKE: its own % and _ are literal. */
+const contains = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * Who an event's browser belongs to (D-114), for grouping: the account, else
+ * the guest's phone from the linked order (so a guest's orders from two
+ * browsers are one person), else the browser itself. Internal only: the
+ * phone never leaves the query, the API gets `personId`.
+ */
+const PERSON = Prisma.sql`COALESCE('u_' || v."userId", 'g_' || go."customerPhone", 'v_' || e."visitorKey")`;
+const LINKS = Prisma.sql`
+  LEFT JOIN "analytics_visitors" v ON v."visitorKey" = e."visitorKey"
+  LEFT JOIN "orders" go ON go."id" = v."orderId"`;
 
 @Injectable()
 export class ReportRepository {
@@ -334,5 +386,288 @@ export class ReportRepository {
       GROUP BY 1, 2
       ORDER BY 1, 2`;
     return rows;
+  }
+
+  /**
+   * The people behind the visits in [start, end) (D-114), with what they did
+   * and how interested that looks. `total` is the filtered row count.
+   */
+  visitors(
+    start: Date,
+    end: Date,
+    f: VisitorFilter,
+    skip: number,
+    take: number,
+  ) {
+    const where: Prisma.Sql[] = [];
+    if (f.level) where.push(Prisma.sql`s.level = ${f.level}`);
+    if (f.identified)
+      where.push(
+        Prisma.sql`(s."userId" IS NOT NULL OR s."orderId" IS NOT NULL)`,
+      );
+    if (f.productId)
+      where.push(Prisma.sql`s.person IN (
+        SELECT person FROM ev WHERE name = 'view_item' AND "productId" = ${f.productId})`);
+    if (f.q) {
+      const like = contains(f.q);
+      where.push(Prisma.sql`(u."fullName" ILIKE ${like} OR u."email" ILIKE ${like}
+        OR u."phone" ILIKE ${like} OR g."customerName" ILIKE ${like} OR g."customerPhone" ILIKE ${like})`);
+    }
+    const p = f.person;
+    if (p?.kind === 'account') where.push(Prisma.sql`s."userId" = ${p.userId}`);
+    if (p?.kind === 'guest')
+      where.push(Prisma.sql`s.person = (
+        SELECT 'g_' || o."customerPhone" FROM "orders" o WHERE o."id" = ${p.orderId})`);
+    if (p?.kind === 'browser')
+      where.push(Prisma.sql`${p.visitorKey} = ANY(s.keys)`);
+    const filter = where.length
+      ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}`
+      : Prisma.empty;
+    return this.prisma.$queryRaw<VisitorRow[]>`
+      ${this.scored(start, end)}
+      SELECT
+        CASE WHEN s."userId" IS NOT NULL THEN 'u_' || s."userId"
+             WHEN s."orderId" IS NOT NULL THEN 'o_' || s."orderId"
+             ELSE 'v_' || s.keys[1] END AS "personId",
+        s."userId", s."orderId", s.browsers, s.sessions, s."pageViews",
+        s."productsViewed", s."wishlistAdds", s."basketAdds", s.checkouts,
+        s.orders, s."engagedSeconds", s."firstSeenAt", s."lastSeenAt",
+        s.source, s."returning", s.level,
+        u."fullName", u."email", u."phone", u."isGuest",
+        g."customerName" AS "guestName", g."customerPhone" AS "guestPhone",
+        count(*) OVER () AS total
+      FROM scored s
+      LEFT JOIN "users" u ON u."id" = s."userId"
+      LEFT JOIN "orders" g ON g."id" = s."orderId"
+      ${filter}
+      ORDER BY CASE s.level WHEN 'HOT' THEN 0 WHEN 'WARM' THEN 1 WHEN 'ORDERED' THEN 2 ELSE 3 END,
+               s."lastSeenAt" DESC, 1
+      OFFSET ${skip} LIMIT ${take}`;
+  }
+
+  /** Head counts for the visitor list: everyone in the period, unfiltered. */
+  async visitorSummary(start: Date, end: Date) {
+    const [row] = await this.prisma.$queryRaw<
+      {
+        visitors: number;
+        identified: number;
+        returning: number;
+        hot: number;
+        warm: number;
+        ordered: number;
+        browsing: number;
+      }[]
+    >`
+      ${this.scored(start, end)}
+      SELECT
+        count(*)::int AS visitors,
+        count(*) FILTER (WHERE "userId" IS NOT NULL OR "orderId" IS NOT NULL)::int AS identified,
+        count(*) FILTER (WHERE "returning")::int AS "returning",
+        count(*) FILTER (WHERE level = 'HOT')::int AS hot,
+        count(*) FILTER (WHERE level = 'WARM')::int AS warm,
+        count(*) FILTER (WHERE level = 'ORDERED')::int AS ordered,
+        count(*) FILTER (WHERE level = 'BROWSING')::int AS browsing
+      FROM scored`;
+    return row;
+  }
+
+  /**
+   * People in [start, end) with what they did (D-114): events grouped by
+   * person, "returning" from any earlier event of any of their browsers, level
+   * by the thresholds in `visitor-interest.ts`. Ends with the `scored` CTE.
+   */
+  private scored(start: Date, end: Date) {
+    return Prisma.sql`
+      WITH ev AS (
+        SELECT e."visitorKey" AS vk, e."name", e."sessionKey", e."productId",
+               e."occurredAt", e."engagedSeconds", e."source",
+               v."userId", v."orderId", ${PERSON} AS person
+        FROM "analytics_events" e ${LINKS}
+        WHERE e."occurredAt" >= ${start} AND e."occurredAt" < ${end}
+          AND e."visitorKey" IS NOT NULL
+      ),
+      earlier AS (
+        SELECT DISTINCT ${PERSON} AS person
+        FROM "analytics_events" e ${LINKS}
+        WHERE e."occurredAt" < ${start} AND e."visitorKey" IN (
+          SELECT vk FROM ev
+          UNION
+          SELECT v2."visitorKey" FROM "analytics_visitors" v2
+          WHERE v2."userId" IN (SELECT "userId" FROM ev WHERE "userId" IS NOT NULL))
+      ),
+      people AS (
+        SELECT person,
+          max("userId") AS "userId",
+          (array_agg("orderId" ORDER BY "occurredAt" DESC) FILTER (WHERE "orderId" IS NOT NULL))[1] AS "orderId",
+          array_agg(DISTINCT vk) AS keys,
+          count(DISTINCT vk)::int AS browsers,
+          count(DISTINCT "sessionKey")::int AS sessions,
+          count(*) FILTER (WHERE name = 'page_view')::int AS "pageViews",
+          count(DISTINCT "productId") FILTER (WHERE name = 'view_item')::int AS "productsViewed",
+          count(*) FILTER (WHERE name = 'add_to_wishlist')::int AS "wishlistAdds",
+          count(*) FILTER (WHERE name = 'add_to_cart')::int AS "basketAdds",
+          count(*) FILTER (WHERE name = 'begin_checkout')::int AS checkouts,
+          count(*) FILTER (WHERE name = 'purchase')::int AS orders,
+          coalesce(sum("engagedSeconds"), 0)::int AS "engagedSeconds",
+          min("occurredAt") AS "firstSeenAt",
+          max("occurredAt") AS "lastSeenAt",
+          (array_agg(source ORDER BY "occurredAt" DESC) FILTER (WHERE source IS NOT NULL))[1] AS source
+        FROM ev GROUP BY person
+      ),
+      scored AS (
+        SELECT p.*, (p.person IN (SELECT person FROM earlier)) AS "returning",
+          CASE
+            WHEN p.orders > 0 THEN 'ORDERED'
+            WHEN p.checkouts > 0 OR p."basketAdds" > 0 THEN 'HOT'
+            WHEN p."productsViewed" >= ${WARM.products}
+              OR p.sessions >= ${WARM.sessions}
+              OR p."wishlistAdds" > 0
+              OR p."engagedSeconds" >= ${WARM.seconds}
+              OR p.person IN (SELECT person FROM earlier) THEN 'WARM'
+            ELSE 'BROWSING'
+          END AS level
+        FROM people p
+      )`;
+  }
+
+  /** Every browser that belongs to a person (D-114). */
+  async visitorKeysOf(p: Person): Promise<string[]> {
+    if (p.kind === 'browser') {
+      // A named browser speaks for its owner's other browsers too.
+      const link = await this.prisma.analyticsVisitor.findUnique({
+        where: { visitorKey: p.visitorKey },
+        select: { userId: true, orderId: true },
+      });
+      if (link?.userId)
+        return this.visitorKeysOf({ kind: 'account', userId: link.userId });
+      if (link?.orderId)
+        return this.visitorKeysOf({ kind: 'guest', orderId: link.orderId });
+      return [p.visitorKey];
+    }
+    if (p.kind === 'account') {
+      const rows = await this.prisma.analyticsVisitor.findMany({
+        where: { userId: p.userId },
+        select: { visitorKey: true },
+      });
+      return rows.map((r) => r.visitorKey);
+    }
+    const rows = await this.prisma.$queryRaw<{ visitorKey: string }[]>`
+      SELECT v."visitorKey" FROM "analytics_visitors" v
+      JOIN "orders" o ON o."id" = v."orderId"
+      WHERE o."customerPhone" = (SELECT "customerPhone" FROM "orders" WHERE "id" = ${p.orderId})`;
+    return rows.map((r) => r.visitorKey);
+  }
+
+  /** What those browsers did in [start, end), newest first. */
+  visitorTimeline(keys: string[], start: Date, end: Date, limit: number) {
+    return this.prisma.$queryRaw<
+      {
+        name: string;
+        occurredAt: Date;
+        path: string | null;
+        productId: string | null;
+        productName: string | null;
+        quantity: number | null;
+        searchTerm: string | null;
+        listName: string | null;
+        scrollPercent: number | null;
+        engagedSeconds: number | null;
+        orderNumber: string | null;
+        value: Dec;
+        source: string | null;
+        medium: string | null;
+        campaign: string | null;
+        sessionKey: string | null;
+      }[]
+    >`
+      SELECT e."name", e."occurredAt", e."path", e."productId",
+             t."name" AS "productName", e."quantity", e."searchTerm", e."listName",
+             e."scrollPercent", e."engagedSeconds", o."orderNumber", e."value",
+             e."source", e."medium", e."campaign", e."sessionKey"
+      FROM "analytics_events" e
+      LEFT JOIN "product_translations" t
+        ON t."productId" = e."productId" AND t."locale" = 'en'
+      LEFT JOIN "orders" o ON o."id" = e."orderId"
+      WHERE e."visitorKey" = ANY(${keys}::text[])
+        AND e."occurredAt" >= ${start} AND e."occurredAt" < ${end}
+      ORDER BY e."occurredAt" DESC
+      LIMIT ${limit}`;
+  }
+
+  /**
+   * Interest per product (D-114): who looked, who put it in the basket, who
+   * then bought it — all counted in browsers, so the rates compare like with
+   * like — next to orders from every channel.
+   */
+  productInterest(
+    start: Date,
+    end: Date,
+    f: ReportFilter,
+    sort: InterestSort,
+    limit: number,
+  ) {
+    const order =
+      sort === 'notBought'
+        ? Prisma.sql`(s.viewers - coalesce(b."viewerBuyers", 0)) DESC`
+        : sort === 'basket'
+          ? Prisma.sql`s."addedToBasket" DESC`
+          : Prisma.sql`s.viewers DESC`;
+    return this.prisma.$queryRaw<
+      {
+        productId: string;
+        name: string;
+        slug: string;
+        views: number;
+        viewers: number;
+        wishlisted: number;
+        addedToBasket: number;
+        readMost: number;
+        engagedSeconds: number;
+        orders: number;
+        units: number;
+        viewerBuyers: number;
+      }[]
+    >`
+      WITH ev AS (
+        SELECT e."productId", e."name", e."visitorKey", e."scrollPercent", e."engagedSeconds"
+        FROM "analytics_events" e
+        WHERE e."occurredAt" >= ${start} AND e."occurredAt" < ${end}
+          AND e."productId" IS NOT NULL
+          AND e."name" IN ('view_item', 'add_to_wishlist', 'add_to_cart', 'scroll', 'user_engagement')
+          ${eventFilter(f)}
+      ),
+      seen AS (
+        SELECT "productId",
+          count(*) FILTER (WHERE name = 'view_item')::int AS views,
+          count(DISTINCT "visitorKey") FILTER (WHERE name = 'view_item')::int AS viewers,
+          count(DISTINCT "visitorKey") FILTER (WHERE name = 'add_to_wishlist')::int AS wishlisted,
+          count(DISTINCT "visitorKey") FILTER (WHERE name = 'add_to_cart')::int AS "addedToBasket",
+          count(DISTINCT "visitorKey") FILTER (WHERE name = 'scroll' AND "scrollPercent" >= 75)::int AS "readMost",
+          coalesce(sum("engagedSeconds") FILTER (WHERE name = 'user_engagement'), 0)::int AS "engagedSeconds"
+        FROM ev GROUP BY 1
+      ),
+      bought AS (
+        SELECT i."productId", count(DISTINCT o."id")::int AS orders,
+               sum(i."quantity")::int AS units,
+               count(DISTINCT o."visitorKey") FILTER (WHERE EXISTS (
+                 SELECT 1 FROM ev
+                 WHERE ev."productId" = i."productId" AND ev."name" = 'view_item'
+                   AND ev."visitorKey" = o."visitorKey"))::int AS "viewerBuyers"
+        FROM "order_items" i JOIN "orders" o ON o."id" = i."orderId"
+        WHERE o."placedAt" >= ${start} AND o."placedAt" < ${end}
+          AND o."status" NOT IN ${OFF} ${orderFilter(f)}
+        GROUP BY 1
+      )
+      SELECT s."productId", coalesce(t."name", p."slug") AS name, p."slug",
+             s.views, s.viewers, s.wishlisted, s."addedToBasket", s."readMost",
+             s."engagedSeconds", coalesce(b.orders, 0) AS orders,
+             coalesce(b.units, 0) AS units, coalesce(b."viewerBuyers", 0) AS "viewerBuyers"
+      FROM seen s
+      JOIN "products" p ON p."id" = s."productId"
+      LEFT JOIN "product_translations" t ON t."productId" = p."id" AND t."locale" = 'en'
+      LEFT JOIN bought b ON b."productId" = s."productId"
+      WHERE s.views > 0
+      ORDER BY ${order}, s.views DESC, name
+      LIMIT ${limit}`;
   }
 }

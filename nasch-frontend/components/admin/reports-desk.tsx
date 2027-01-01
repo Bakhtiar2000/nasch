@@ -73,6 +73,9 @@ export function ReportsDesk() {
     <div className="space-y-8">
       <p className="text-sm text-cocoa/70">
         Days are Bangladesh days. Revenue is money received, not orders placed.
+        Google Analytics and Meta will show fewer visitors than this page: they
+        count only people who accepted cookies and do not block them. Use these
+        figures for money and orders, and theirs for ads.
       </p>
 
       <div

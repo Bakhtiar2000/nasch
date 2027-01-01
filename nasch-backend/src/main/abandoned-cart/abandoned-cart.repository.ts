@@ -12,24 +12,28 @@ import { RECOVERY_WINDOW_MS } from './cart-reminder-rules';
 export class AbandonedCartRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  private where(from: Date, to: Date): Prisma.CartWhereInput {
+  /**
+   * Baskets with items, last touched inside the window: signed-in customers'
+   * only (the reminder sweep), or guests' too (the console's list, D-114).
+   */
+  private where(from: Date, to: Date, guests: boolean): Prisma.CartWhereInput {
     return {
-      userId: { not: null },
+      ...(guests ? {} : { userId: { not: null } }),
       updatedAt: { gte: from, lte: to },
       items: { some: {} },
     };
   }
 
-  /** Signed-in baskets with items, last touched inside the window. */
-  carts(from: Date, to: Date, skip: number, take: number) {
+  carts(from: Date, to: Date, skip: number, take: number, guests = false) {
     return this.prisma.cart.findMany({
-      where: this.where(from, to),
+      where: this.where(from, to, guests),
       orderBy: { updatedAt: 'asc' },
       skip,
       take,
       select: {
         id: true,
         userId: true,
+        visitorKey: true,
         updatedAt: true,
         items: { select: { quantity: true } },
         reminders: {
@@ -45,8 +49,23 @@ export class AbandonedCartRepository {
     });
   }
 
-  count(from: Date, to: Date) {
-    return this.prisma.cart.count({ where: this.where(from, to) });
+  count(from: Date, to: Date, guests = false) {
+    return this.prisma.cart.count({ where: this.where(from, to, guests) });
+  }
+
+  /**
+   * Whose browser each guest basket came from, where known (D-114): an
+   * account that signed in on it, or the guest named on an order placed from it.
+   */
+  guestOwners(visitorKeys: string[]) {
+    return this.prisma.analyticsVisitor.findMany({
+      where: { visitorKey: { in: visitorKeys } },
+      select: {
+        visitorKey: true,
+        user: { select: { id: true, fullName: true } },
+        order: { select: { customerName: true, customerPhone: true } },
+      },
+    });
   }
 
   users(ids: string[]) {

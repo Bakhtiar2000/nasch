@@ -587,6 +587,10 @@ export const en = {
     ropeDownpour: "A downpour!",
     mascotPage: "Treat yourself!",
     mascotFooter: "Come back soon!",
+    /** His card in the footer (D-113), after his name. */
+    mascotHello:
+      "You made it all the way down! Need help choosing? Talk to us.",
+    mascotWhatsApp: "WhatsApp",
     /** The mascot pointing at a card on the home page (D-107), in turn. */
     mascotPoint: [
       "Try this one!",
@@ -617,13 +621,13 @@ export const en = {
   },
   consent: {
     title: "Cookies and measurement",
-    body: "Our own statistics are anonymous and keep the shop working well. With your permission we also use Google and Meta tools to measure visits and our ads. They never receive your name, phone number or email. You can change this at any time from the bottom of the page.",
+    body: "We keep our own statistics of what is looked at and bought, to run the shop well; when you sign in or order, they are kept with your account. With your permission we also use Google, Microsoft and Meta tools to measure visits, see where the shop is hard to use, and measure our ads. They never receive your name, phone number or email. You can change this at any time from the bottom of the page.",
     acceptAll: "Accept",
     necessaryOnly: "Necessary only",
     choose: "Choose",
     analytics: "Measurement",
     analyticsHint:
-      "Google Analytics / Tag Manager: which pages are visited and what sells.",
+      "Google Analytics / Tag Manager: which pages are visited and what sells. Microsoft Clarity: how pages are used (taps and scrolling), with anything you type hidden.",
     marketing: "Advertising",
     marketingHint: "Meta Pixel: measuring our ads on Facebook and Instagram.",
     save: "Save choice",

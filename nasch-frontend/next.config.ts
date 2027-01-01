@@ -41,10 +41,17 @@ const google =
   /^G-[A-Z0-9]{4,16}$/.test(process.env.NEXT_PUBLIC_GA_ID ?? "") ||
   /^GTM-[A-Z0-9]{4,12}$/.test(process.env.NEXT_PUBLIC_GTM_ID ?? "");
 const meta = /^\d{6,20}$/.test(process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "");
+// Microsoft Clarity (D-114): Microsoft's documented hosts. It load-balances
+// across lettered subdomains, hence the wildcard.
+const clarity = /^[a-z0-9]{6,20}$/.test(
+  process.env.NEXT_PUBLIC_CLARITY_ID?.trim() ?? "",
+);
+const CLARITY = ["https://*.clarity.ms", "https://c.bing.com"];
 const vendors = {
   script: [
     ...(google ? ["https://www.googletagmanager.com"] : []),
     ...(meta ? ["https://connect.facebook.net"] : []),
+    ...(clarity ? CLARITY : []),
   ],
   connect: [
     ...(google
@@ -57,12 +64,14 @@ const vendors = {
     ...(meta
       ? ["https://www.facebook.com", "https://connect.facebook.net"]
       : []),
+    ...(clarity ? CLARITY : []),
   ],
   img: [
     ...(google
       ? ["https://www.googletagmanager.com", "https://*.google-analytics.com"]
       : []),
     ...(meta ? ["https://www.facebook.com"] : []),
+    ...(clarity ? CLARITY : []),
   ],
 };
 const extra = (list: string[]) => (list.length ? ` ${list.join(" ")}` : "");

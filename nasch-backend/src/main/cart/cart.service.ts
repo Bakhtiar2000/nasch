@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'crypto';
 import { pickTranslation } from 'src/common/translation';
 import type { Cart, Locale } from 'src/generated/prisma';
 import { PricingService } from 'src/main/pricing/pricing.service';
+import { AnalyticsService } from 'src/main/analytics/analytics.service';
 import { cardImage } from 'src/main/product/product-rules';
 import { ZERO, lineTotal, sum, type Money } from 'src/utils/money';
 import {
@@ -48,6 +49,7 @@ export class CartService {
   constructor(
     private readonly repo: CartRepository,
     private readonly pricing: PricingService,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   /**
@@ -172,6 +174,7 @@ export class CartService {
     variantId: string,
     quantity: number,
     locale: Locale,
+    visitorId?: string,
   ) {
     const { cart, newToken } = await this.resolve(userId, token, true);
     const variant = await this.repo.buyableVariant(variantId);
@@ -184,7 +187,10 @@ export class CartService {
     const fit = fitQuantity(have + quantity, variant.stockQuantity);
     if (fit.problem === 'OUT_OF_STOCK')
       throw new HttpException('This item is sold out', HttpStatus.CONFLICT);
-    await this.repo.upsertItem(cart!.id, variantId, fit.quantity);
+    // A guest basket remembers its browser (D-114); an account basket is
+    // already the account's.
+    const visitorKey = userId ? null : this.analytics.visitorKeyOf(visitorId);
+    await this.repo.upsertItem(cart!.id, variantId, fit.quantity, visitorKey);
     const view = await this.view(userId, newToken ?? token, locale);
     return {
       ...view,

@@ -121,7 +121,7 @@ export function ReturnRequest({ order }: { order: OrderView }) {
       ) : null}
 
       {canAsk ? (
-        <form
+        <form data-clarity-mask="true"
           className="space-y-4 rounded-lg border border-biscuit p-5"
           onSubmit={(e) => void submit(e)}
           noValidate

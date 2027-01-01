@@ -73,8 +73,10 @@ draining 20 seconds after the load stopped. 600 reads/s gave 91 % errors.
 flight, a new read is answered `503` with `Retry-After: 5` and *"The shop is very busy.
 Please try again in a few seconds."* without touching the database. Writes get 25 %
 more room than reads, so a shopper already at checkout is turned away last.
+Visit statistics (`/events`, `/events/identify`, `/vitals`) get 25 % less (D-114):
+they are turned away before any page read, and browsers never wait for them.
 `/health` and `/metrics` are never shed. Recovery is immediate when the load drops.
-Counted in `nasch_http_shed_total{kind}`; alert `NaschAtCapacity`.
+Counted in `nasch_http_shed_total{kind}` (`analytics`, `read`, `write`); alert `NaschAtCapacity`.
 
 ## Interruptions
 

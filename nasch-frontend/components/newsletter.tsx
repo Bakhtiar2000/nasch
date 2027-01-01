@@ -29,7 +29,7 @@ function Signup() {
   const [subscribe, s] = useSubscribeMutation();
   const bot = useBotCheck();
   return (
-    <form
+    <form data-clarity-mask="true"
       noValidate
       className="flex w-full flex-wrap items-start justify-center gap-2"
       onSubmit={async (e) => {

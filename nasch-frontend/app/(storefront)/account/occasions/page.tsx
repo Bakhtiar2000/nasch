@@ -12,7 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Page() {
   return (
-    <main>
+    // Personal details: hidden from session recordings (D-114).
+    <main data-clarity-mask="true">
       <PageHeader
         title={t.occasions.title}
         crumbs={[{ label: t.occasions.title, href: "/account/occasions" }]}
