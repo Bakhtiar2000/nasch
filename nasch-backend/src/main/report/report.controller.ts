@@ -49,6 +49,18 @@ export class ReportController {
     });
   }
 
+  /** Coco's greetings (D-117): counts per kind, no people. */
+  @Get('coco')
+  @UseGuards(AuthGuard, Can('reports.view'))
+  async coco(@Query() q: ReportQueryDto, @Res() res: Response) {
+    sendResponse(res, {
+      statusCode: HttpStatus.OK,
+      success: true,
+      message: "Coco's greetings fetched successfully",
+      data: await this.reports.coco(q),
+    });
+  }
+
   /** Delivery outcomes (M-62, D-95): aggregates only. */
   @Get('delivery')
   @UseGuards(AuthGuard, Can('reports.view'))

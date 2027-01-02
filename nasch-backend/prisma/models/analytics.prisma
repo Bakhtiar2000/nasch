@@ -28,6 +28,11 @@ enum AnalyticsEventName {
   // long it was on screen (seconds, sent in pieces when the page is hidden).
   scroll
   user_engagement
+  // D-117: Coco's greeting shown / its button used / Coco hushed; listName
+  // holds the greeting's stage.
+  coco_shown
+  coco_clicked
+  coco_hushed
 }
 
 model AnalyticsEvent {

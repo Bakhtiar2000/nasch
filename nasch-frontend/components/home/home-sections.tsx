@@ -1,11 +1,15 @@
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/catalogue/skeleton";
 import { NewsletterSignup } from "@/components/newsletter";
+import { RuntimeOnly } from "@/components/runtime-only";
+import { WithStore } from "@/components/store-provider";
 import { read } from "@/lib/content/home";
 import { DEFAULT_HOME, getHome } from "@/lib/content/server";
+import { getCocoConfig } from "@/lib/settings/server";
 import type { HomeContent, HomeSectionView } from "@/lib/content/types";
 import { t } from "@/lib/messages";
 import { siteConfig } from "@/site.config";
+import { CocoHello } from "./coco-hello";
 import { MascotGuide } from "./mascot-guide";
 import { HomeHero } from "./hero";
 import { GAP, TONE, type Tone } from "./parts";
@@ -104,6 +108,15 @@ function Section({
   }
 }
 
+async function Greeting() {
+  const config = await getCocoConfig();
+  return (
+    <WithStore>
+      <CocoHello config={config} />
+    </WithStore>
+  );
+}
+
 /**
  * The homepage in the order staff set (D-81): each switched-on section, drawn
  * by its type with its settings. A section with nothing to show (no
@@ -139,6 +152,14 @@ export async function HomeSections() {
         </Suspense>
       ))}
       {guide ? <MascotGuide /> : null}
+      {guide ? (
+        // His greeting (D-117): personal, so request-time, with the store.
+        <Suspense fallback={null}>
+          <RuntimeOnly>
+            <Greeting />
+          </RuntimeOnly>
+        </Suspense>
+      ) : null}
     </>
   );
 }

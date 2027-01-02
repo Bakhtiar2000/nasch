@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { ShoppingBag } from "lucide-react";
 import { BasketDrawer } from "@/components/cart/basket-drawer";
+import { useCocoMemory } from "@/components/coco-memory";
 import { formatNumber } from "@/lib/format";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import { useCartQuery } from "@/lib/store/shop-api";
@@ -26,6 +27,8 @@ export function CartLink() {
     { skip: status === "loading" },
   );
   const count = data?.itemCount ?? 0;
+  // Coco counts visits and notes a basket left for next time (D-117).
+  useCocoMemory(data ? count : null);
   const bag = useRef<HTMLSpanElement>(null);
   const seen = useRef<number | null>(null);
 

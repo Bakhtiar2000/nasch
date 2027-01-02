@@ -11,6 +11,7 @@ import {
 import { RISK_LEVELS } from 'src/main/order/order-risk';
 import { WARM, type InterestLevel, type Person } from './visitor-interest';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { COCO_EVENTS, type CocoRow } from './coco-report';
 
 export const UNKNOWN = '(unknown)';
 
@@ -160,6 +161,23 @@ export class ReportRepository {
    * outcome. "Left" = the first move to shipped, out for delivery or
    * delivered; failed = a failed-delivery return that was not rejected.
    */
+  /** Coco's greeting events in [start, end), by stage and event (D-117). */
+  async cocoEvents(start: Date, end: Date): Promise<CocoRow[]> {
+    const rows = await this.prisma.analyticsEvent.groupBy({
+      by: ['listName', 'name'],
+      where: {
+        name: { in: [...COCO_EVENTS] },
+        occurredAt: { gte: start, lt: end },
+      },
+      _count: { _all: true },
+    });
+    return rows.map((r) => ({
+      stage: r.listName,
+      name: r.name as CocoRow['name'],
+      count: r._count._all,
+    }));
+  }
+
   deliveryOutcomes(start: Date, end: Date, f: ReportFilter) {
     const LEFT = Prisma.sql`(${OrderStatus.SHIPPED}::"OrderStatus", ${OrderStatus.OUT_FOR_DELIVERY}::"OrderStatus", ${OrderStatus.DELIVERED}::"OrderStatus")`;
     return this.prisma.$queryRaw<

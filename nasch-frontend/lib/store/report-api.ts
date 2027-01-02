@@ -87,6 +87,23 @@ export interface WebVitalsReport {
   }[];
 }
 
+/** Coco's greetings (D-117): said, button used, hushed, per kind. */
+export interface CocoLineFigures {
+  stage: string;
+  shown: number;
+  clicked: number;
+  hushed: number;
+  clickRate: number | null;
+  hushRate: number | null;
+}
+export interface CocoReport {
+  from: string;
+  to: string;
+  definitions: { shown: string; clicked: string; hushed: string };
+  total: CocoLineFigures;
+  stages: CocoLineFigures[];
+}
+
 /** Delivery outcomes (M-62, D-95): what left in the period and how it ended. */
 export interface OutcomeFigures {
   dispatched: number;
@@ -235,6 +252,10 @@ export const reportApi = baseApi.injectEndpoints({
       }),
       transformResponse: unwrap as (r: unknown) => WebVitalsReport,
     }),
+    cocoReport: b.query<CocoReport, { from: string; to: string }>({
+      query: (params) => ({ url: "/admin/reports/coco", params }),
+      transformResponse: unwrap as (r: unknown) => CocoReport,
+    }),
     deliveryReport: b.query<DeliveryReport, { from: string; to: string }>({
       query: (params) => ({ url: "/admin/reports/delivery", params }),
       transformResponse: unwrap as (r: unknown) => DeliveryReport,
@@ -296,4 +317,5 @@ export const {
   useReportCsvMutation,
   useWebVitalsQuery,
   useDeliveryReportQuery,
+  useCocoReportQuery,
 } = reportApi;

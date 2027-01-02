@@ -287,6 +287,7 @@ function SettingRow({
                       ? "tel"
                       : undefined
               }
+              type={s.format === "date" ? "date" : undefined}
               placeholder={s.format === "url" ? "https://" : undefined}
               value={String(draft)}
               disabled={disabled}

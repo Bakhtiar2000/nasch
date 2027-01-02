@@ -217,6 +217,15 @@ export function visitorIdForBasket(): string | undefined {
 }
 
 /**
+ * The browser's visitor id, for Coco to ask about the order this browser
+ * placed as a guest (D-117); none when opted out.
+ */
+export function visitorIdForCoco(): string | undefined {
+  if (off()) return undefined;
+  return load()?.visitorId;
+}
+
+/**
  * A signed-in customer's browser tells the server whose it is (D-114), once
  * per account and visitor id. Signed in, so it needs the access token; the
  * server ignores staff accounts.

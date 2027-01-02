@@ -228,6 +228,8 @@ export function gaEvent(
   if (name === "page_view") return null; // sent with the clean address instead
   // GA measures scrolling and engagement itself.
   if (name === "scroll" || name === "user_engagement") return null;
+  // Coco's greetings (D-117) are ours alone.
+  if (name.startsWith("coco_")) return null;
   const p: Params = {};
   if (GA_ITEM_EVENTS.has(name) && props.productId)
     p.items = [{ item_id: props.productId, quantity: props.quantity ?? 1 }];

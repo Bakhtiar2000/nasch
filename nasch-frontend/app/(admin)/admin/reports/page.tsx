@@ -1,3 +1,4 @@
+import { CocoReport } from "@/components/admin/coco-report";
 import { DeliveryReport } from "@/components/admin/delivery-report";
 import { ProductInterest } from "@/components/admin/product-interest";
 import { ReportsDesk } from "@/components/admin/reports-desk";
@@ -22,6 +23,7 @@ export default function Page() {
           { id: "visitors", label: "Visitors", content: <VisitorsReport /> },
           { id: "delivery", label: "Delivery", content: <DeliveryReport /> },
           { id: "speed", label: "Page speed", content: <WebVitalsReport /> },
+          { id: "coco", label: "Coco", content: <CocoReport /> },
         ]}
       />
     </div>

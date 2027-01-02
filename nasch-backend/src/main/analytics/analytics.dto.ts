@@ -33,6 +33,11 @@ export const BROWSER_EVENTS = [
   // D-114: attention on a page. Several per page view, batched with the rest.
   'scroll',
   'user_engagement',
+  // D-117: Coco's greeting was shown, its button used, or Coco was hushed.
+  // `listName` carries which greeting (the stage). First-party only.
+  'coco_shown',
+  'coco_clicked',
+  'coco_hushed',
 ] as const;
 export type BrowserEvent = (typeof BROWSER_EVENTS)[number];
 

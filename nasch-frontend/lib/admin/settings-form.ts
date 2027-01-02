@@ -15,6 +15,7 @@ export const SECTIONS: Record<string, string> = {
   cartReminder: "Basket reminders",
   segments: "Customer segments",
   referral: "Referrals",
+  coco: "Coco (the mascot)",
   auth: "Sign-in and security",
   feature: "Features",
 };
@@ -35,6 +36,12 @@ const isHttps = (v: string) => {
     return false;
   }
 };
+
+/** A real calendar day, YYYY-MM-DD (the registry checks again). */
+const isDay = (v: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+  new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 
 /**
  * Settings by section, sections in `SECTIONS` order and settings in the order
@@ -78,6 +85,8 @@ export function parseSetting(
     }
     if (text && s.format === "url" && !isHttps(text))
       return { problem: "A full address starting with https://" };
+    if (text && s.format === "date" && !isDay(text))
+      return { problem: "A day written YYYY-MM-DD" };
     if (text && s.format === "hours") {
       // Commas are the separator; spaces around them do not matter.
       const tidy = text

@@ -80,6 +80,8 @@ const PUBLIC = new Set([
   'ConsentController.unsubscribe',
   'AnalyticsController.events',
   'AnalyticsController.vitals',
+  // D-117: a guest browser's own order, by the random visitor id it holds.
+  'JourneyController.guest',
   'CategoryController.list',
   'CategoryController.tree',
   'CategoryController.bySlug',

@@ -350,8 +350,32 @@ body {
 .coco-tilt,
 .coco-peek-wave,
 .coco-jab,
-.coco-tap {
+.coco-tap,
+.coco-breathe,
+.coco-head,
+.coco-ear-l,
+.coco-ear-r {
   transform-box: fill-box;
+}
+/* Alive (D-115): breathing from his seat, the head from the neck, the ears
+   from where they meet the head. Blinks come from the component (is-shut). */
+.coco-breathe {
+  transform-origin: 50% 100%;
+}
+.coco-head {
+  transform-origin: 50% 90%;
+}
+.coco-ear-l {
+  transform-origin: 90% 60%;
+}
+.coco-ear-r {
+  transform-origin: 10% 60%;
+}
+.coco-eyes {
+  transition: transform 70ms ease-out;
+}
+.coco-eyes.is-shut {
+  transform: scaleY(0.08);
 }
 /* The banner peek's wave (D-114): hidden until it plays, so a still Coco
    (reduced motion) rests both arms. */
@@ -398,14 +422,54 @@ body {
     transform: rotate(9deg);
   }
 }
-@keyframes coco-blink {
+@keyframes coco-breathe {
   0%,
-  92%,
   100% {
-    transform: scaleY(1);
+    transform: scale(1, 1);
   }
-  95% {
-    transform: scaleY(0.1);
+  45% {
+    transform: scale(0.994, 1.024);
+  }
+}
+@keyframes coco-drift {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+@keyframes coco-twitch-l {
+  0%,
+  90%,
+  100% {
+    transform: rotate(0);
+  }
+  92% {
+    transform: rotate(-12deg);
+  }
+  94% {
+    transform: rotate(5deg);
+  }
+  96% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes coco-twitch-r {
+  0%,
+  90%,
+  100% {
+    transform: rotate(0);
+  }
+  92% {
+    transform: rotate(12deg);
+  }
+  94% {
+    transform: rotate(-5deg);
+  }
+  96% {
+    transform: rotate(6deg);
   }
 }
 @keyframes coco-rock {
@@ -571,42 +635,21 @@ html[data-mascot-guide]:not([data-mascot-guide="footer"]) [data-footer-hello] {
   visibility: hidden;
   opacity: 0;
 }
-/* The ring round the card he points at: it fades in and out for everyone;
-   with motion allowed it also pulses outward (below). */
-.guide-ring {
-  position: fixed;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-  border: 2.5px solid var(--brand-gold);
-  background: color-mix(in oklab, var(--brand-gold) 7%, transparent);
-  animation: guide-ring-fade 2.6s ease-in-out both;
-  will-change: transform;
-}
-@keyframes guide-ring-fade {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  12%,
-  80% {
-    opacity: 1;
-  }
-}
-@keyframes guide-ring-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand-gold) 60%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 18px transparent;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .coco-tail {
     animation: coco-swish 2.4s ease-in-out infinite;
   }
-  .coco-eyes {
-    animation: coco-blink 5.5s infinite;
+  .coco-breathe {
+    animation: coco-breathe 3.4s ease-in-out infinite;
+  }
+  .coco-head {
+    animation: coco-drift 7s ease-in-out infinite;
+  }
+  .coco-ear-l {
+    animation: coco-twitch-l 7.3s ease-in-out 1.2s infinite;
+  }
+  .coco-ear-r {
+    animation: coco-twitch-r 10.9s ease-in-out 3.5s infinite;
   }
   .coco-swing-l {
     animation: coco-leg 0.9s ease-in-out infinite;
@@ -765,12 +808,6 @@ html[data-mascot-guide]:not([data-mascot-guide="footer"]) [data-footer-hello] {
   }
   .mascot-enter {
     animation: mascot-enter 0.9s var(--ease-soft) 0.4s both;
-  }
-  /* The home-page guide (components/home/mascot-guide.tsx, D-107). */
-  .guide-ring {
-    animation:
-      guide-ring-fade 2.6s ease-in-out both,
-      guide-ring-pulse 0.85s ease-out 0.3s 3;
   }
   .mascot-peek {
     animation: mascot-peek 9s var(--ease-soft) 1s infinite both;

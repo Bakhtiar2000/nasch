@@ -601,6 +601,96 @@ export const en = {
     mascotLost: "Hmm, this page melted away.",
     mascotEmpty: "Nothing in here yet. Shall we find a treat?",
   },
+  /**
+   * Coco greeting a visitor on the home page (D-117): one line a visit at
+   * most, chosen by `lib/coco/pick.ts`. Short, kind, no guilt, no hurry; an
+   * emoji or two at most. Each list is said in turn.
+   */
+  coco: {
+    region: "A note from Coco",
+    close: "Close",
+    hush: "Shh, Coco",
+    hushed: "Okay, I'll stay quiet for a while 🤫",
+    actions: {
+      track: "Track it",
+      review: "Leave a review",
+      gift: "Find a treat",
+      basket: "See basket",
+      signIn: "Sign in",
+    },
+    placed: (name: string | null) => [
+      name
+        ? `Got your order, ${name}! We're on it 🍫`
+        : "Got your order! We're on it 🍫",
+      "Your order's in! Sit tight 🙌",
+    ],
+    preparing: (name: string | null) => [
+      name
+        ? `We're making your treats right now, ${name} ✨`
+        : "We're making your treats right now ✨",
+      "Your order's being lovingly packed 🎀",
+    ],
+    onTheWay: (name: string | null) => [
+      name
+        ? `Your treats are on their way, ${name}! 🚚`
+        : "Your treats are on their way! 🚚",
+      "Guess what? Your order is on its way 🛵",
+    ],
+    delivered: (canReview: boolean) =>
+      canReview
+        ? [
+            "How were your treats? Tell us! 😋",
+            "Your treats arrived! Loved them? 💛",
+          ]
+        : [
+            "Your treats arrived! Hope you loved them 💛",
+            "Hope your treats made someone smile 😊",
+          ],
+    occasion: (label: string, days: number) =>
+      days === 0
+        ? `It's ${label} today! 🎉`
+        : days === 1
+          ? `${label} is tomorrow! Need a treat? 🎁`
+          : `${label} is in ${days} days 🎂 Shall we pick a treat?`,
+    regular: (name: string) => [
+      `My favourite regular! Welcome back, ${name} 🤎`,
+      `${name}! The treats missed you 😄`,
+      `Look who's here, it's ${name}! 🎉`,
+    ],
+    customer: (name: string | null) =>
+      name
+        ? [
+            `Welcome back, ${name}! Good to see you 😊`,
+            `Hey ${name}, back for more? 🍪`,
+          ]
+        : [
+            "Welcome back! Good to see you again 😊",
+            "Back for more treats? 🍪",
+          ],
+    firstTreat: (name: string) => [
+      `Hi ${name}! Want help picking your first treat? 🍫`,
+      `Hey ${name}! Shall we find your new favourite? ✨`,
+    ],
+    basket: [
+      "Psst… you left something sweet in your basket 🛍️",
+      "Your basket's still waiting for you 🍬",
+    ],
+    longAway: [
+      "It's been a while! We've baked new things 🧁",
+      "You're back! So much new to taste 🍰",
+    ],
+    signIn: ["Sign in and I'll remember you on every device 🐒"],
+    buddy: (part: "morning" | "afternoon" | "evening") => [
+      "Hey, look who's back! My buddy! 👋",
+      part === "morning"
+        ? "Morning, buddy! Treat o'clock? ☀️"
+        : part === "afternoon"
+          ? "Hey buddy, perfect time for a treat 🍫"
+          : "Evening, buddy! Something sweet? 🌙",
+      "Buddy! You came back 🤎",
+    ],
+    intro: ["Oh, hi again! I'm Coco, I look after the treats here 🐒"],
+  },
   social: {
     title: "Follow us",
     facebook: "Facebook",

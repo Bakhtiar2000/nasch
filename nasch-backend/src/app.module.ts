@@ -47,6 +47,7 @@ import { AbandonedCartModule } from './main/abandoned-cart/abandoned-cart.module
 import { CustomerModule } from './main/customer/customer.module';
 import { CampaignModule } from './main/campaign/campaign.module';
 import { AnalyticsModule } from './main/analytics/analytics.module';
+import { JourneyModule } from './main/journey/journey.module';
 import { IndexNowModule } from './main/indexnow/indexnow.module';
 import { ReportModule } from './main/report/report.module';
 import { ConsoleModule } from './main/console/console.module';
@@ -111,6 +112,7 @@ import { PrismaModule } from './prisma/prisma.module';
     CustomerModule,
     CampaignModule,
     AnalyticsModule,
+    JourneyModule,
     IndexNowModule,
     ReportModule,
     ConsoleModule,

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isRaining } from "@/components/delight/cocoa-flurry";
 import { Mascot, type MascotMood } from "@/components/delight/mascot";
 import { stretchOf, tugRope } from "@/components/delight/rain-rope";
+import { cocoHeld, setSeated } from "@/lib/coco/seat";
 import { t } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 import { Behind, InFront } from "./coco-fx";
@@ -31,8 +32,9 @@ import { decide, inView, type At, type Box, type View } from "./guide-path";
  * he takes the footer's spot. He never goes back up: when the visitor scrolls
  * up he waits on his card until they return. The rules are in guide-path.ts.
  *
- * So his pointing is not missed, each card he lands on gets a nudge: a gold
- * ring pulses round it, he hops, and a bubble says "Try this one!". Left alone
+ * So his pointing is not missed, each card he lands on gets a nudge: he hops
+ * and a bubble says "Try this one!"; the card itself is left as it is
+ * (D-118). Left alone
  * with nowhere to run he nudges twice more, and once again whenever the
  * visitor comes back to him.
  *
@@ -46,7 +48,10 @@ import { decide, inView, type At, type Box, type View } from "./guide-path";
  * leaps up to the rain rope, pulls it and drops back (once per browser, the
  * visitor's own pulls aside, D-114). He is decoration: hidden
  * from assistive technology and never focusable. With reduced motion he does
- * not travel or hop; he reappears at each new spot and the ring only fades.
+ * not travel or hop; he reappears at each new spot.
+ *
+ * Before he sets off he may greet the visitor from his seat (D-117, the
+ * `CocoHello` island): while it might speak, he stays put.
  */
 
 type Spot =
@@ -73,8 +78,6 @@ const SAY_MS = 2600;
 const NUDGE_MS = 8000;
 /** Nudges per card before he lets the visitor be (landing included). */
 const NUDGES = 3;
-/** The ring stands this far outside the card. */
-const RING = 6;
 
 const MOOD: Record<MovePose, Pose> = { side: "run", down: "jump", up: "jump" };
 
@@ -137,16 +140,6 @@ function cardPoint(el: Element, size: number): P | null {
     x: r.right - Math.max(size * 0.6, Math.min(r.width * 0.2, 56)),
     y: r.top,
   };
-}
-
-/** The card's corner rounding: on the card itself, or on its first child. */
-function radiusOf(el: Element) {
-  const own = getComputedStyle(el).borderTopLeftRadius;
-  const child = el.firstElementChild;
-  const r = parseFloat(
-    own !== "0px" || !child ? own : getComputedStyle(child).borderTopLeftRadius,
-  );
-  return `${(r || 0) + RING}px`;
 }
 
 /** Hanging from the rope's handle by his raised hand. */
@@ -219,14 +212,11 @@ export function MascotGuide() {
   /** Turns and squashes from the move, about the move's pivot. */
   const body = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLDivElement>(null);
-  const ring = useRef<HTMLSpanElement | null>(null);
   const [pose, setPose] = useState<Pose>("sit");
   const [flip, setFlip] = useState(false);
   const [front, setFront] = useState(true);
   const [happy, setHappy] = useState(false);
   const [drawn, setDrawn] = useState<Drawn | null>(null);
-  /** Each nudge replays the ring (a fresh key restarts its animation). */
-  const [nudged, setNudged] = useState(0);
   const [say, setSay] = useState<string | null>(null);
 
   useEffect(() => {
@@ -242,7 +232,6 @@ export function MascotGuide() {
       setFront(true);
       setHappy(false);
       setSay(null);
-      setNudged(0);
       setDrawn(null);
     },
     [],
@@ -269,6 +258,7 @@ export function MascotGuide() {
     document.documentElement.dataset.mascotGuide = "";
 
     let at: Spot = { kind: "seat" };
+    setSeated(true);
     type Trip = {
       from: Spot;
       to: Spot;
@@ -290,7 +280,6 @@ export function MascotGuide() {
     let lines = 0;
     /** Whether the visitor could see his card at the last look. */
     let seen = true;
-    let radius = "0px";
     /** Pulling the rope: since when, and the card he drops back to. */
     let pull: { t0: number; back: Spot } | null = null;
     let shownPose: Pose = "sit";
@@ -300,13 +289,11 @@ export function MascotGuide() {
       if (f !== shownFlip) setFlip((shownFlip = f));
     };
 
-    // Point the visitor at his card: ring, hop and a line.
+    // Point the visitor at his card: a hop and a line (the card stays as is).
     const nudge = (now: number) => {
       if (at.kind !== "card") return;
       nudges += 1;
       lastNudge = now;
-      radius = radiusOf(at.el);
-      setNudged((n) => n + 1);
       const said = t.delight.mascotPoint;
       setSay(said[lines++ % said.length]);
       if (!reduced)
@@ -329,6 +316,7 @@ export function MascotGuide() {
       at = to;
       quietSince = now;
       settleUntil = now + SETTLE_MS;
+      setSeated(to.kind === "seat");
       show(
         to.kind === "seat"
           ? "sit"
@@ -384,6 +372,7 @@ export function MascotGuide() {
         pose: which,
       };
       after = null;
+      setSeated(false);
       show(MOOD[which], b.x < a.x - 0.5);
       setSay(null);
       // Over the header while leaving or reaching his seat in it.
@@ -432,6 +421,8 @@ export function MascotGuide() {
       lastY = y;
       if (Math.abs(dy) > 2) quietSince = now;
       if (now < settleUntil) return;
+      // He may be about to greet the visitor from his seat (D-117).
+      if (at.kind === "seat" && cocoHeld()) return;
 
       const size = sizeRef.current;
       const nav = header()?.getBoundingClientRect().bottom ?? 0;
@@ -591,22 +582,6 @@ export function MascotGuide() {
           : "";
       }
 
-      // The ring follows his card; it shows only while he stands on it.
-      const r = ring.current;
-      if (r) {
-        const box =
-          !move && at.kind === "card" && at.el.isConnected
-            ? at.el.getBoundingClientRect()
-            : null;
-        if (box) {
-          r.style.transform = `translate3d(${box.left - RING}px, ${box.top - RING}px, 0)`;
-          r.style.width = `${box.width + RING * 2}px`;
-          r.style.height = `${box.height + RING * 2}px`;
-          r.style.borderRadius = radius;
-          r.style.visibility = "visible";
-        } else r.style.visibility = "hidden";
-      }
-
       if (p) {
         el.style.transform = `translate3d(${p.x - size / 2}px, ${p.y - h * sole}px, 0)`;
         el.style.visibility = "visible";
@@ -618,6 +593,7 @@ export function MascotGuide() {
 
     return () => {
       cancelAnimationFrame(raf);
+      setSeated(false);
       delete document.documentElement.dataset.mascotGuide;
     };
   }, []);
@@ -626,9 +602,6 @@ export function MascotGuide() {
   const layer = front ? "z-[45]" : "z-30";
   return (
     <div aria-hidden className="print:hidden">
-      {nudged ? (
-        <span key={nudged} ref={ring} className="guide-ring invisible z-30" />
-      ) : null}
       <svg
         className={cn(
           "pointer-events-none fixed inset-0 size-full overflow-visible",

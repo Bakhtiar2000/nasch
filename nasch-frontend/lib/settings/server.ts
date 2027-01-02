@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { get } from "../catalogue/server";
 import type { StoreContact } from "../seo";
+import { COCO_DEFAULTS, type CocoConfig } from "../coco/pick";
 import { shopLocation, type ShopLocation } from "../shop-location";
 import {
   socialLinks,
@@ -56,4 +57,29 @@ export async function getWhatsApp(): Promise<WhatsApp | null> {
 export async function getReturnsWindowDays(): Promise<number | null> {
   const v = (await publicSettings())["returns.windowDays"];
   return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
+}
+
+/**
+ * What Coco may say (D-117): the console's switches (on unless switched off)
+ * and the festival greeting, when its text and both days are set.
+ */
+export async function getCocoConfig(): Promise<CocoConfig> {
+  const r = await publicSettings();
+  const on = (k: string, d: boolean) =>
+    typeof r[k] === "boolean" ? (r[k] as boolean) : d;
+  const text = (k: string) =>
+    typeof r[k] === "string" ? (r[k] as string) : "";
+  const greeting = {
+    text: text("coco.greetingText").trim(),
+    from: text("coco.greetingFrom"),
+    to: text("coco.greetingTo"),
+  };
+  return {
+    orderUpdates: on("coco.orderUpdates", COCO_DEFAULTS.orderUpdates),
+    occasions: on("coco.occasions", COCO_DEFAULTS.occasions),
+    welcomeBack: on("coco.welcomeBack", COCO_DEFAULTS.welcomeBack),
+    basket: on("coco.basket", COCO_DEFAULTS.basket),
+    signInNudge: on("coco.signInNudge", COCO_DEFAULTS.signInNudge),
+    greeting: greeting.text && greeting.from && greeting.to ? greeting : null,
+  };
 }

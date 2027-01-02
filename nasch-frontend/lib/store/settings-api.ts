@@ -17,7 +17,7 @@ export interface AdminSetting {
   max?: number;
   maxLength?: number;
   /** A text setting that must be an https address, an international number or opening hours (D-87). */
-  format?: "url" | "digits" | "hours";
+  format?: "url" | "digits" | "hours" | "date";
   value: SettingValue;
   defaultValue: SettingValue;
   source: "default" | "saved";

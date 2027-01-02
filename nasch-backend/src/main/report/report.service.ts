@@ -37,6 +37,7 @@ import {
   type VitalRow,
 } from './report.repository';
 import { dhakaDate, dhakaDayStart } from 'src/common/dhaka-time';
+import { COCO_DEFINITIONS, rollUpCoco } from './coco-report';
 import { rawKeptFrom } from 'src/main/analytics/analytics-retention';
 
 const TOP = 10;
@@ -499,6 +500,17 @@ export class ReportService {
   }
 
   /** Delivery outcomes of the orders that left in the period (M-62, D-95). */
+  /** Coco's greetings (D-117): said, used, hushed, per kind. Counts only. */
+  async coco(q: ReportQueryDto) {
+    const r = this.range(q);
+    return {
+      from: r.from,
+      to: r.to,
+      definitions: COCO_DEFINITIONS,
+      ...rollUpCoco(await this.repo.cocoEvents(r.start, r.end)),
+    };
+  }
+
   async delivery(q: ReportQueryDto) {
     const r = this.range(q);
     const rows = await this.repo.deliveryOutcomes(

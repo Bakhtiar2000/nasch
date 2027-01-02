@@ -1,3 +1,4 @@
+import { isIsoDate } from 'src/common/dhaka-time';
 import { openingHoursProblem } from './opening-hours';
 
 /**
@@ -30,8 +31,11 @@ interface TextSetting extends Base {
   type: 'text';
   maxLength: number;
   default: string;
-  /** A non-empty value must be an https address, digits only, or opening hours (D-87). */
-  format?: 'url' | 'digits' | 'hours';
+  /**
+   * A non-empty value must be an https address, digits only, opening hours
+   * (D-87) or a calendar day, YYYY-MM-DD (D-117).
+   */
+  format?: 'url' | 'digits' | 'hours' | 'date';
 }
 export type SettingDefinition = NumberSetting | BooleanSetting | TextSetting;
 export type SettingValue = number | boolean | string;
@@ -527,6 +531,76 @@ export const SETTING_REGISTRY = {
     default: false,
     isPublic: false,
   },
+  // D-117: what Coco, the mascot, may say to a visitor on the home page. Each
+  // kind of line can be switched off; none of them is ever a pop-up.
+  'coco.orderUpdates': {
+    type: 'boolean',
+    label: 'Coco tells customers about their order',
+    description:
+      'On the home page, Coco says when an order is placed, being prepared or on its way, and asks how it was after delivery. Only the customer who ordered sees it (their account, or the browser a guest ordered from).',
+    default: true,
+    isPublic: true,
+  },
+  'coco.occasions': {
+    type: 'boolean',
+    label: 'Coco mentions saved occasions',
+    description:
+      'Coco reminds a signed-in customer of a birthday or other occasion they saved, from a week before.',
+    default: true,
+    isPublic: true,
+  },
+  'coco.welcomeBack': {
+    type: 'boolean',
+    label: 'Coco welcomes people back',
+    description:
+      'Coco greets returning visitors, and signed-in customers by first name. First-time visitors are never greeted.',
+    default: true,
+    isPublic: true,
+  },
+  'coco.basket': {
+    type: 'boolean',
+    label: 'Coco mentions a basket left from last time',
+    description:
+      'At most once a week, when someone comes back with items still in their basket.',
+    default: true,
+    isPublic: true,
+  },
+  'coco.signInNudge': {
+    type: 'boolean',
+    label: 'Coco suggests signing in',
+    description:
+      'At most once a month, to a guest who keeps coming back: signing in lets him remember them on every device.',
+    default: true,
+    isPublic: true,
+  },
+  'coco.greetingText': {
+    type: 'text',
+    label: 'Festival greeting',
+    description:
+      'A short line Coco says once to every visitor between the two dates below, e.g. "Eid Mubarak! 🌙". Changing the text shows it again. Leave empty for none.',
+    maxLength: 60,
+    default: '',
+    isPublic: true,
+  },
+  'coco.greetingFrom': {
+    type: 'text',
+    label: 'Festival greeting from',
+    description: 'First day, YYYY-MM-DD (Dhaka time).',
+    maxLength: 10,
+    default: '',
+    format: 'date',
+    isPublic: true,
+  },
+  'coco.greetingTo': {
+    type: 'text',
+    label: 'Festival greeting until',
+    description:
+      'Last day, YYYY-MM-DD (Dhaka time). Before the first day, or without both dates, the greeting is not said.',
+    maxLength: 10,
+    default: '',
+    format: 'date',
+    isPublic: true,
+  },
   'feature.loyalty': {
     type: 'boolean',
     label: 'Loyalty programme',
@@ -609,6 +683,8 @@ export function validateSettingValue(
           return `${def.label} must be 8–15 digits, in international format`;
         if (def.format === 'url' && !isHttps(value))
           return `${def.label} must be a full https:// address`;
+        if (def.format === 'date' && !isIsoDate(value))
+          return `${def.label} must be a day written YYYY-MM-DD`;
         if (def.format === 'hours') {
           const problem = openingHoursProblem(value);
           if (problem) return `${def.label}: ${problem}`;

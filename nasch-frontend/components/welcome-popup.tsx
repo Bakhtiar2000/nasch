@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { POPUP_OPENED } from "@/lib/coco/store";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Check, Copy, X } from "lucide-react";
@@ -73,6 +74,8 @@ export function WelcomePopup({ popup }: { popup: PublicPopup }) {
         return;
       }
       setOpen(true);
+      // Coco makes way (D-117): never two voices at once.
+      window.dispatchEvent(new Event(POPUP_OPENED));
     };
     // The cookie question comes first; the pop-up follows once it is answered.
     const fire = () => {

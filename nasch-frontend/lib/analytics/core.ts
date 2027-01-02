@@ -21,6 +21,10 @@ export const BROWSER_EVENTS = [
   // D-114: attention on a page.
   "scroll",
   "user_engagement",
+  // D-117: Coco's greeting; `listName` says which one. Never sent to vendors.
+  "coco_shown",
+  "coco_clicked",
+  "coco_hushed",
 ] as const;
 export type BrowserEvent = (typeof BROWSER_EVENTS)[number];
 
